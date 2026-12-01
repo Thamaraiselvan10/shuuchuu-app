@@ -28,7 +28,6 @@
 
 ### ⚙️ Personalization & Utilities
 - **Customizable UI**: Dark mode, themes, and personalized settings (`Settings`, `Profile`).
-- **Alarms**: Integrated alarm system (`AlarmManager`, `Alarms`).
 - **Offline Support**: Local database support with `sql.js` for data persistence.
 - **Cloud Sync**: Firebase integration for real-time data synchronization.
 
@@ -75,7 +74,7 @@ Move beyond simple to-do lists. With **Project Grouping**, **Prioritization Tags
 │   ├── components/    # Reusable UI components (Modals, Cards, Buttons)
 │   ├── pages/         # Main application views (Dashboard, Tasks, Timer)
 │   ├── context/       # Global state management contexts
-│   ├── services/      # API services and business logic (TaskService, AlarmService)
+│   ├── services/      # API services and business logic (TaskService, HabitService, ...)
 │   ├── data/          # Static data and configuring files
 │   ├── hooks/         # Custom React hooks
 │   └── layouts/       # Main app layouts

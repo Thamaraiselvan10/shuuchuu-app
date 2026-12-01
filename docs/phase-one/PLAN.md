@@ -47,7 +47,7 @@ Shuuchuu is a **Windows desktop app** built with **React and Electron**.
 - No account needed.
 - Free.
 
-**Current sections:** tasks, focus time, goals, habits, calendar, notes, diary, wellness, alarms.
+**Current sections:** tasks, focus time, goals, habits, calendar, notes, diary, wellness.
 
 **Existing behavior from the plan:**
 - Tasks: to-do list with a kanban card view.
@@ -55,7 +55,7 @@ Shuuchuu is a **Windows desktop app** built with **React and Electron**.
 - Habit tracker: streaks.
 - Focus mode: 25-minute floating timer.
 
-**Current routes** (from `src/App.jsx`): `/` dashboard, `/tasks`, `/goals`, `/goals/:id`, `/calendar`, `/diary`, `/alarms`, `/focus`, `/habits`, `/notes`, `/wellness`, `/settings`, `/profile`.
+**Current routes** (from `src/App.jsx`): `/` dashboard, `/tasks`, `/goals`, `/goals/:id`, `/calendar`, `/diary`, `/focus`, `/habits`, `/notes`, `/wellness`, `/settings`, `/profile`.
 
 ---
 
@@ -97,6 +97,7 @@ These decisions come from the plan. Change one only by editing this table and no
 | D-19 | **No default task categories.** Users create their own; a task needs a category, so the first task asks for one first. | Tasks brief, 2026-11-30. |
 | D-20 | **Focus Time redesigned** (replaces "the existing timer stays unchanged"): hourglass dial, 5 to 120 minutes, linked task beside the timer. Approved by the user. | Focus brief, 2026-11-30. |
 | D-21 | Every focus session is **recorded** in `pomodoro_sessions` (finished or stopped early). Breaks are not recorded and no longer count as focus time. | Focus brief, 2026-11-30. |
+| D-22 | The **Alarms section is removed** (page, `alarmService.cjs`, IPC, shortcut, AI tools). Existing databases keep their old `alarms` table untouched; new installs don't create it. | User decision, 2026-12-01. |
 
 ---
 
@@ -118,7 +119,7 @@ These decisions come from the plan. Change one only by editing this table and no
 
 The AI should be able to do **everything in the app by calling tools and acting**, not just chatting.
 
-Tool groups to define: tasks, focus, goals, habits, calendar, notes, diary, wellness, alarms.
+Tool groups to define: tasks, focus, goals, habits, calendar, notes, diary, wellness.
 
 **Status:** `Not started`.
 
@@ -263,9 +264,9 @@ Redesign as a **minimal interface** that feels familiar, like Google Docs or Wor
 | WELL-3 | **Eye rest engine.** Prompts a **two to three minute rest** after long focus sessions. | `Partial` | Focus Time suggests a 2-minute rest after sessions of 45+ minutes (`focusMath.js`). Wellness-side reminders still to do. |
 | WELL-4 | **Wind-down mode**, like the iPhone's. **Off by default**, enabled in Settings. | `Not started` | — |
 
-### ALARM: Alarms
+### ALARM: Alarms (removed)
 
-**Nothing to add in phase one.** Existing alarm features stay as they are (`Alarms.jsx`, `alarmService.cjs`).
+**Removed from the app** (D-22). The Alarms page, background service and IPC are gone. Time-based reminders belong to Calendar and Notifications (`NOTIF-1`).
 
 ---
 

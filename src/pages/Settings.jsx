@@ -736,14 +736,6 @@ const Settings = () => {
 
                             <div className="help-card">
                                 <div className="help-card-header">
-                                    <span className="help-icon">⏰</span>
-                                    <h3>Alarms</h3>
-                                </div>
-                                <p>Set reminders and alarms for important events. Get notified at the right time so you never miss anything important.</p>
-                            </div>
-
-                            <div className="help-card">
-                                <div className="help-card-header">
                                     <span className="help-icon">🔔</span>
                                     <h3>Notifications</h3>
                                 </div>

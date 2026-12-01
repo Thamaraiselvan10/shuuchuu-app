@@ -31,7 +31,6 @@ Items use stable IDs such as `TASK-1`, `AI-2`, `MOM-3`. Use them in commit messa
 main.js              Electron main process (window, tray, mini mode, IPC handlers)
 preload.js           Exposes window.electronAPI through contextBridge
 database.cjs         SQLite (sql.js) setup and queries
-alarmService.cjs     Background alarm service (Electron side)
 index.html           Vite entry HTML
 src/
   main.jsx           React entry
@@ -40,7 +39,7 @@ src/
   pages/             One file per section (Tasks, Goals, Habits, Notes, Diary, ...)
   context/           Global state (Tasks, Goals, Habits, Timer, Settings, Theme, Auth, ...)
   services/          Data access. Currently calls window.electronAPI directly (see below)
-  components/        Reusable UI (Modal, Button, Card, AlarmManager, ...)
+  components/        Reusable UI (Modal, Button, Card, ...)
   components/tasks/  Tasks page redesign: TodayFocusPanel, FocusPicker, ProgressPanel,
                      CategoryCard, RescheduleModal, EstimatePicker, tasks.css (tk- prefix)
   components/focus/  Focus Time redesign: FocusDial (hourglass SVG), FocusTaskPicker, focus.css (fx- prefix)

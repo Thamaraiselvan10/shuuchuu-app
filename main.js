@@ -1,7 +1,6 @@
 const { app, BrowserWindow, ipcMain, protocol, shell, Tray, Menu, nativeImage, Notification, screen, globalShortcut, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const alarmService = require('./alarmService.cjs');
 const dbManager = require('./database.cjs');
 
 // Fix for Windows Notifications to show correct App Name
@@ -266,16 +265,6 @@ app.whenReady().then(async () => {
             return callback(path.normalize(path.join(__dirname, url)));
         } catch (error) {
             console.error(error);
-        }
-    });
-
-    // 2. Start Alarm Service AFTER DB IS READY
-    alarmService.start();
-
-    // Listen for alarms from the service
-    alarmService.on('alarm-triggered', (alarm) => {
-        if (mainWindow) {
-            mainWindow.webContents.send('alarm-triggered', alarm);
         }
     });
 

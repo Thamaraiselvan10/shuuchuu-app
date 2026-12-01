@@ -13,14 +13,12 @@ import { TasksProvider } from './context/TasksContext'
 import { HabitsProvider } from './context/HabitsContext'
 
 import Layout from './layouts/Layout'
-import AlarmManager from './components/AlarmManager';
 import WellnessEngine from './components/wellness/WellnessEngine';
 
 // Static imports
 import Dashboard from './pages/Dashboard';
 import Tasks from './pages/Tasks';
 import Timer from './pages/Timer';
-import Alarms from './pages/Alarms';
 import Calendar from './pages/Calendar';
 import Diary from './pages/Diary';
 import Settings from './pages/Settings';
@@ -113,7 +111,6 @@ function App() {
                                     <AuthProvider>
                                     <TasksProvider>
                                         <HabitsProvider>
-                                            <AlarmManager />
                                             <Router>
                                                 <NavigationHandler isMiniMode={isMiniMode} prevMiniModeRef={prevMiniModeRef} />
                                                 <WellnessEngine />
@@ -128,7 +125,6 @@ function App() {
                                                             <Route path="goals/:id" element={<GoalDetails />} />
                                                             <Route path="calendar" element={<Calendar />} />
                                                             <Route path="diary" element={<Diary />} />
-                                                            <Route path="alarms" element={<Alarms />} />
                                                             <Route path="focus" element={<Timer />} />
                                                             <Route path="habits" element={<Habits />} />
                                                             <Route path="habits/:id" element={<HabitDetails />} />

@@ -36,7 +36,6 @@ export const SettingsProvider = ({ children }) => {
                 goToNotes: { key: 'n', ctrl: false, alt: true, shift: false, meta: false },
                 goToCalendar: { key: 'c', ctrl: false, alt: true, shift: false, meta: false },
                 goToDiary: { key: 'j', ctrl: false, alt: true, shift: false, meta: false }, // j for journal
-                goToAlarms: { key: 'a', ctrl: false, alt: true, shift: false, meta: false },
                 goToWellness: { key: 'w', ctrl: false, alt: true, shift: false, meta: false },
                 goToProfile: { key: 'u', ctrl: false, alt: true, shift: false, meta: false }, // u for user
                 goToSettings: { key: 's', ctrl: false, alt: true, shift: false, meta: false }
@@ -86,7 +85,8 @@ export const SettingsProvider = ({ children }) => {
                 return {
                     ...defaultSettings,
                     ...parsed,
-                    shortcuts: parsed.shortcuts || defaultSettings.shortcuts,
+                    // The Alarms section was removed: drop its saved shortcut.
+                    shortcuts: (({ goToAlarms, ...rest }) => rest)(parsed.shortcuts || defaultSettings.shortcuts),
                     dashboardWidgets: { ...defaultSettings.dashboardWidgets, ...parsed.dashboardWidgets },
                     notes: { ...defaultSettings.notes, ...parsed.notes },
                     wellness: {

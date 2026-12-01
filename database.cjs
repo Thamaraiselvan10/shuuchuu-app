@@ -86,15 +86,6 @@ class DatabaseManager {
               type TEXT DEFAULT 'focus'
             );
 
-            CREATE TABLE IF NOT EXISTS alarms (
-              id TEXT PRIMARY KEY,
-              label TEXT,
-              time TEXT,
-              recurrence TEXT,
-              enabled INTEGER DEFAULT 1,
-              created_at TEXT
-            );
-
             CREATE TABLE IF NOT EXISTS diary_entries (
               id TEXT PRIMARY KEY,
               title TEXT,
@@ -519,7 +510,7 @@ class DatabaseManager {
 
     async exportToJson(filePath) {
         try {
-            const tables = ['tasks', 'task_completions', 'settings', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity', 'events', 'rest_blocks', 'labels', 'note_labels', 'note_links', 'stickers', 'diary_vault', 'wellness_log', 'article_state', 'habits', 'habit_logs', 'notes', 'diary_entries', 'alarms'];
+            const tables = ['tasks', 'task_completions', 'settings', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity', 'events', 'rest_blocks', 'labels', 'note_labels', 'note_links', 'stickers', 'diary_vault', 'wellness_log', 'article_state', 'habits', 'habit_logs', 'notes', 'diary_entries'];
             const data = {};
 
             for (const table of tables) {
@@ -545,6 +536,8 @@ class DatabaseManager {
             const tables = Object.keys(data);
 
             for (const table of tables) {
+                // The Alarms section was removed; old backups may still carry its table.
+                if (table === 'alarms') continue;
                 const rows = data[table];
                 if (!rows || rows.length === 0) continue;
 

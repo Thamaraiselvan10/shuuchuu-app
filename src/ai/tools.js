@@ -13,7 +13,7 @@
  */
 
 export const TOOL_GROUPS = [
-    'tasks', 'focus', 'goals', 'habits', 'calendar', 'notes', 'diary', 'wellness', 'alarms',
+    'tasks', 'focus', 'goals', 'habits', 'calendar', 'notes', 'diary', 'wellness',
 ];
 
 /** @typedef {{ name: string, group: string, description: string, params: Record<string, string>, confirm: boolean, handler: null }} AiTool */
@@ -51,10 +51,6 @@ export const AI_TOOLS = [
 
     // Wellness
     { name: 'wellness.list_articles', group: 'wellness', description: 'List wellness articles.', params: {}, confirm: false, handler: null },
-
-    // Alarms
-    { name: 'alarms.list', group: 'alarms', description: 'List alarms.', params: {}, confirm: false, handler: null },
-    { name: 'alarms.create', group: 'alarms', description: 'Create an alarm.', params: { label: 'string', time: 'HH:mm', days: 'string[]?' }, confirm: true, handler: null },
 ];
 
 /** Look up a tool by name. Returns undefined if unknown. */

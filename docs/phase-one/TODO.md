@@ -25,9 +25,9 @@
 
 Do these first. Several later items depend on them.
 
-- [~] **F-1 Separate the Electron layer.** Services done (`src/platform/index.js`). App, Layout, Timer, TimerContext and MiniTimer now use it too. Still calling `window.electronAPI` directly: Alarms, AlarmManager, Settings. Finish before M1. Android later swaps the implementation only.
+- [~] **F-1 Separate the Electron layer.** Services done (`src/platform/index.js`). App, Layout, Timer, TimerContext and MiniTimer now use it too. Still calling `window.electronAPI` directly: Settings (Alarms was removed, D-22). Finish before M1. Android later swaps the implementation only.
 - [x] **F-4 Configurable AI endpoint.** Add an endpoint setting in `Settings.jsx`, stored in the existing settings context. Default points at local Ollama. (Decision D-5.)
-- [x] **F-2 Tool registry (skeleton, `src/ai/tools.js`).** Create one file that lists the AI tools per section: tasks, focus, goals, habits, calendar, notes, diary, wellness, alarms. Start with names and parameter shapes only. Fill them in during M1.
+- [x] **F-2 Tool registry (skeleton, `src/ai/tools.js`).** Create one file that lists the AI tools per section: tasks, focus, goals, habits, calendar, notes, diary, wellness. Start with names and parameter shapes only. Fill them in during M1.
 - [~] **F-5 Design briefs.** Tasks, Focus, Goals, Habits, Calendar, Notes and Diary done (`briefs/tasks.md`, `briefs/focus.md`, `briefs/goals.md`, `briefs/habits.md`, `briefs/calendar.md`, `briefs/notes.md`, `briefs/diary.md`). Write one short brief per section in `docs/phase-one/briefs/` (one file per section). Each brief covers the psychology principle, the target behavior and the copy tone. Write the brief before the section's milestone starts.
 - [ ] **F-3 Offline test pass.** Write a checklist in `docs/phase-one/OFFLINE_TESTS.md`: disconnect the network, then run each section's main flow. Repeat before each milestone is closed.
 

@@ -6,7 +6,7 @@ import ProfilePopup from '../components/ProfilePopup';
 import DailyBriefingModal from '../components/DailyBriefingModal';
 import FocusRulesModal from '../components/FocusRulesModal';
 import AppreciationMessage from '../components/AppreciationMessage';
-import { Home, CheckSquare, Clock, Target, Repeat, Calendar, FileText, BookOpen, Heart, Bell, Pin, PinOff, ChevronLeft, ChevronsLeft, Wind } from 'lucide-react';
+import { Home, CheckSquare, Clock, Target, Repeat, Calendar, FileText, BookOpen, Heart, Pin, PinOff, ChevronLeft, ChevronsLeft, Wind } from 'lucide-react';
 import './Layout.css';
 
 import { formatDistanceToNow, isSameDay, differenceInMinutes } from 'date-fns';
@@ -151,7 +151,6 @@ const Layout = () => {
         goToNotes: () => navigate('/notes'),
         goToCalendar: () => navigate('/calendar'),
         goToDiary: () => navigate('/diary'),
-        goToAlarms: () => navigate('/alarms'),
         goToWellness: () => navigate('/wellness'),
         goToProfile: () => navigate('/profile'),
         goToSettings: () => navigate('/settings')
@@ -522,7 +521,6 @@ const Layout = () => {
                     <NavLink to="/notes" title="Notes" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><FileText size={18} /> <span>Notes</span></NavLink>
                     <NavLink to="/diary" title="Diary" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><BookOpen size={18} /> <span>Diary</span></NavLink>
                     <NavLink to="/wellness" title="Wellness" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Heart size={18} /> <span>Wellness</span></NavLink>
-                    <NavLink to="/alarms" title="Alarms" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Bell size={18} /> <span>Alarms</span></NavLink>
                 </nav>
             </aside>
             <main className="content">
