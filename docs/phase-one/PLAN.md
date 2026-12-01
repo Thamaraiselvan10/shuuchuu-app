@@ -1,0 +1,433 @@
+# Shuuchuu Phase One Plan
+
+**Working copy of:** `Shuuchuu Phase One Plan.pdf` (the original PDF is kept for reference only).
+**Edit this file, not the PDF.**
+**Status as of:** 2026-11-30
+**Companion files:** [TODO.md](TODO.md) (build checklist), [../../CLAUDE.md](../../CLAUDE.md) (project guide for code work)
+
+---
+
+## 0. How to Read This Document
+
+Items with `F-` IDs (`F-1` to `F-5`) are **engineering foundations** that support the plan. They are defined in [TODO.md](TODO.md), not here.
+
+Every item has a **stable ID** (for example `TASK-2` or `MOM-1`). Use the IDs in commits, PR titles, code comments and [TODO.md](TODO.md), so each piece of work can be traced back to this plan.
+
+**Status legend**
+
+| Status | Meaning |
+|---|---|
+| `Done` | Shipped in phase zero and working. |
+| `Partial` | Some code exists and should be extended or redesigned, not rewritten from scratch. |
+| `Not started` | No code found in the repo yet. |
+| `Deferred` | Waits on a question parked in Section 10. Do not decide it yet. |
+
+The "Starting point" notes come from a file-level check of the repo on 2026-11-30. They say which files exist, not whether the feature works. Confirm behavior when you start an item.
+
+---
+
+## 1. Product Vision
+
+Shuuchuu is an all-in-one productivity app for everyone. The initial launch is a general toolkit with essential utilities and no persona-specific sections.
+
+Later phases add an **extension system**. Users can install persona add-ons (for example a gym extension) that bring that group's tools into the existing app.
+
+The full roadmap has **seven phases**.
+
+- Phase zero, the minimal MVP, is **done**.
+- This document prepares **phase one**.
+
+---
+
+## 2. Phase Zero: What Exists Today
+
+Shuuchuu is a **Windows desktop app** built with **React and Electron**.
+
+- Offline-first.
+- No account needed.
+- Free.
+
+**Current sections:** tasks, focus time, goals, habits, calendar, notes, diary, wellness, alarms.
+
+**Existing behavior from the plan:**
+- Tasks: to-do list with a kanban card view.
+- Dashboard: customizable widgets.
+- Habit tracker: streaks.
+- Focus mode: 25-minute floating timer.
+
+**Current routes** (from `src/App.jsx`): `/` dashboard, `/tasks`, `/goals`, `/goals/:id`, `/calendar`, `/diary`, `/alarms`, `/focus`, `/habits`, `/notes`, `/wellness`, `/settings`, `/profile`.
+
+---
+
+## 3. Platform Strategy
+
+1. Build **desktop first**, then convert to mobile. Web is also supported.
+2. **Android** will use **Capacitor**.
+3. Electron-specific code (for example local file storage) **will not work on Android**.
+4. **Keep that code in a separate layer now**, so the Android swap later is a small change.
+
+> Current state: services call `window.electronAPI` directly (`taskService.js`, `goalService.js`, `habitService.js`, `noteService.js`). This layer does not exist yet. See `F-1` in [TODO.md](TODO.md).
+
+---
+
+## 4. Locked Decisions
+
+These decisions come from the plan. Change one only by editing this table and noting the reason.
+
+| # | Decision | Reason / source |
+|---|---|---|
+| D-1 | Desktop first, mobile later (Capacitor). | Section 3. |
+| D-2 | Offline-first. No account required. | Phase zero. |
+| D-3 | AI runs **locally on Ollama first**, with no online deployment yet. | Section 5, `AI-1`. |
+| D-4 | AI must be able to **act** in the app through tool calls, not just chat. | `AI-2`. |
+| D-5 | AI endpoint address is **configurable in settings** from the start. | `REL-3`. |
+| D-6 | The **API key never lives in the desktop app**. All AI calls go through a small backend the team owns. | `REL-1`. |
+| D-7 | **Goals plans, Tasks does.** Goals and Tasks stay separate. | Section 6, Goals. |
+| D-8 | Today's Focus is picked by the user from a list, not auto-filled. | Section 6, Tasks. |
+| D-9 | Intention setting in Focus Time is **skipped**. Selecting a task already shows its description beside the timer. | Section 6, Focus Time. |
+| D-10 | Users can **never create or track a bad habit**. The AI guides them to a replacement good habit. | Section 6, Habits. |
+| D-11 | Coins are **capped per day**. Game economy is balanced around that cap. | Section 7, Anti-Cheating. |
+| D-12 | Google Calendar sync is **deferred** (OAuth setup and offline-first design). | Section 6, Calendar. |
+| D-13 | First public release happens **after phase two**, not phase seven. | Section 11. |
+| D-14 | Releasing without AI and calling it "coming soon" was **considered and rejected**. | Section 11. |
+| D-15 | Keep the core app **free**. Charging for AI features, extra games and stickers is the leading idea. | Section 11, Market Reality. |
+| D-16 | Today's Focus is **per day** (`tasks.focus_date`). Unfinished tasks are offered back through a carry-over prompt, never moved back automatically. | Tasks brief, 2026-11-30. |
+| D-17 | Task completions are logged in **`task_completions`**, separate from tasks, so progress history survives auto-delete. Momentum and Weekly Recap reuse it. | Tasks brief, 2026-11-30. |
+| D-18 | Every new task **asks for an estimated time** ("Not sure" is allowed). Nudges use it for time-budget and start-by advice. | Tasks brief, 2026-11-30. |
+| D-19 | **No default task categories.** Users create their own; a task needs a category, so the first task asks for one first. | Tasks brief, 2026-11-30. |
+| D-20 | **Focus Time redesigned** (replaces "the existing timer stays unchanged"): hourglass dial, 5 to 120 minutes, linked task beside the timer. Approved by the user. | Focus brief, 2026-11-30. |
+| D-21 | Every focus session is **recorded** in `pomodoro_sessions` (finished or stopped early). Breaks are not recorded and no longer count as focus time. | Focus brief, 2026-11-30. |
+
+---
+
+## 5. Phase One Goals
+
+### AI-1: AI Integration (Local First)
+
+**Goal:** Add an AI assistant using an open-source model. Run it locally first.
+
+- Ollama is already installed with **Llama 3.2**.
+- Consider switching to **Llama 3.1** for better tool calling. Test both.
+- Later, the model moves to a server and is reached over an API.
+
+**Status:** `Not started`. No Ollama or LLM code in `src/`, `main.js` or `preload.js`.
+
+**Dependencies:** `F-1` (Electron layer), `F-2` (tool registry), `F-4` (configurable endpoint).
+
+### AI-2: Tools for Every Section
+
+The AI should be able to do **everything in the app by calling tools and acting**, not just chatting.
+
+Tool groups to define: tasks, focus, goals, habits, calendar, notes, diary, wellness, alarms.
+
+**Status:** `Not started`.
+
+### VA-1: Voice Assistant
+
+A built-in voice assistant that works like a typical assistant. The user talks and the AI acts.
+
+Examples:
+- "Mark my water habit done."
+- "Add a meeting to the calendar tomorrow at 3."
+
+Parts: speech input, intent handling (through the AI tools in `AI-2`), action confirmation before anything changes.
+
+**Status:** `Not started`.
+
+### TA-1: Intelligent Task Assistant
+
+The main phase one feature for the Tasks section.
+
+**Flow:**
+
+1. **Describe.** The user describes a task in plain words. Example: "prepare a presentation for today's training session".
+2. **Clarify.** The AI asks **three or four** questions: the topic, the timeline, the key focus, and what the user expects from the task.
+3. **Schedule.** The AI builds a schedule that fits the user's timeline.
+4. **Subtasks.** The AI creates a full subtask list. Example: research the topic, outline the content, design slides.
+5. **How-to.** Every subtask has a detailed description of how to do it, following professional procedure. Users who do not know the right process can still finish well.
+
+**Design note:** Keep clarifying questions to three or four, so the flow feels quick and not like a form.
+
+**Architecture:** Already designed. It needs to be fitted into the app, not redesigned.
+
+**Status:** `Not started`.
+
+---
+
+## 6. Psychology-Based Redesign and Section Plan
+
+Phase one redesigns **every section** with new designs and ideas. Each section is built around human psychology, so it does its job the way people actually think and behave.
+
+Each section below has a **design brief** to write before building (see `F-5` in [TODO.md](TODO.md)).
+
+### TASK: Tasks
+
+Tasks stays a **simple to-do list with a kanban view**. AI-generated subtasks from Goals land here.
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| TASK-1 | **Today's Focus as a shopping cart.** It starts empty. Clicking add opens a popup listing tasks from all folders with checkboxes. Ticked tasks go into Today's Focus. Users pick only what they will do today. | `Done` | `src/components/tasks/FocusPicker.jsx`, `TodayFocusPanel.jsx`. Per-day via `tasks.focus_date`. Carry-over prompt for unfinished tasks. |
+| TASK-2 | **Gentle limit nudge** when the list passes five or six tasks. | `Done` | Soft limit 5 in the picker. Smart nudges by priority, due time and estimate: `buildNudges()` in `src/utils/taskInsights.js`. |
+| TASK-3 | **Done list** alongside the to-do list (progress visibility). | `Done` | "Done today" reads the `task_completions` log, which survives auto-delete. Also closes `RIT-4`. |
+| TASK-4 | Receive AI-generated subtasks from Goals (`GOAL-2`). | `Not started` | Kanban exists (`TasksContext.jsx`, `TaskWindow.jsx`). |
+
+### GOAL: Goals
+
+Goals is where the **intelligent AI planner** lives.
+
+- The user describes a big goal and answers a few questions.
+- The AI returns a **schedule plus subtasks with how-to guides**.
+- The AI tracks progress and sends subtasks to Tasks.
+- Goals plans. Tasks does. (Decision D-7)
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| GOAL-1 | AI planner: describe goal, answer questions, get schedule and subtasks. | `Not started` (planner). | Goals pages exist (`Goals.jsx`, `GoalDetails.jsx`, `GoalModal.jsx`, `PhaseModal.jsx`, `goalService.js`). Manual phases exist; AI planner does not. |
+| GOAL-2 | AI sends subtasks to Tasks and tracks progress. | `Not started` | — |
+
+### FOCUS: Focus Time
+
+The existing timer **stays unchanged**. Add **one feature only**.
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| FOCUS-1 | **Distraction parking lot.** A quick-capture box in the session for stray thoughts. Placed under the timer for one-tap use. | `Done` | Side panel during a session; after it, each thought can become a task, or all go to Notes. |
+| FOCUS-2 | **Task beside the timer** (the reason intention setting was skipped, D-9). Pick a task; duration starts from its estimate; title and description show during the session; "Did you finish it?" at the end. | `Done` | `FocusTaskPicker.jsx`; ▶ Focus on the Tasks page links the task. |
+| FOCUS-3 | **Hourglass redesign** (D-20). | `Done` | `src/components/focus/FocusDial.jsx`, `focus.css`; mini timer uses the same dial. |
+
+Intention setting is skipped (D-9).
+
+### HABIT: Habits
+
+New users first see **skippable intro slides** on habit psychology, based on *Atomic Habits*:
+
+- What a habit is.
+- How habits form.
+- Good versus bad habits.
+- Replacing a bad habit with a good one, instead of deleting it.
+
+Creating a habit goes **beyond a name and daily check-in**.
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| HABIT-1 | Skippable intro slides on habit psychology. | `Not started` | — |
+| HABIT-2 | **AI habit builder.** Asks about the goal, why it matters, and when and where the habit will happen. | `Not started` | Habit tracker with streaks exists (`Habits.jsx`, `habitService.js`). |
+| HABIT-3 | **Bad habits are never created or tracked** (D-10). If the user describes one, the AI guides them to a replacement good habit. | `Not started` | — |
+| HABIT-4 | Suggestions to include: **habit stacking**, a **two-minute starter version**, **cue setup**, and **identity framing**. | `Not started` | — |
+
+### CAL: Calendar
+
+Calendar is **interconnected with Goals and Tasks**.
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| CAL-1 | Tasks the AI schedules for a goal (for example over five days) appear as **task blocks** on those days. | `Not started` | Calendar page exists (`src/pages/Calendar.jsx`). |
+| CAL-2 | Idea (not committed): AI smart scheduling of free slots. | Idea | — |
+
+Google Calendar sync is deferred (D-12). Revisit after phase one.
+
+### NOTE: Notes
+
+Redesign as a **minimal interface** that feels familiar, like Google Docs or Word. Add a **drawing space** for painting or writing with the cursor.
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| NOTE-1 | Docs-style editor (minimal, familiar). | `Partial` | Notes page exists (`src/pages/Notes.jsx`, `noteService.js`). |
+| NOTE-2 | Drawing space (paint or write with the cursor). | `Not started` | — |
+| NOTE-3 | Link notes to tasks and goals. | `Not started` | — |
+| NOTE-4 | **Quick capture** based on the second-brain idea. Capture takes **under two seconds**. | `Not started` | — |
+| NOTE-5 | **Global hotkey** opens a tiny capture box from anywhere, even when minimized. | `Not started` | `main.js` is the Electron entry; global shortcuts go there. |
+| NOTE-6 | Voice capture. | `Not started` | Depends on `VA-1`. |
+| NOTE-7 | **One unsorted inbox** with no folder decisions. Plus AI sorting that tags captures and suggests links. | `Not started` | Depends on `AI-2`. |
+| NOTE-8 | **Labels** like Google Keep. Each label acts as a folder view. | `Not started` | — |
+
+### DIARY: Diary
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| DIARY-1 | **Privacy lock.** | `Not started` | Diary page exists (`src/pages/Diary.jsx`, `diaryService.js`). |
+| DIARY-2 | **Voice entries.** | `Not started` | — |
+| DIARY-3 | **Photo stickers.** Users turn their photos into stickers for entries. | `Not started` | — |
+| DIARY-4 | **Built-in sticker shop**, bought with coins (`MOM-3`). Offer a few **free starter stickers**. | `Not started` | — |
+
+### WELL: Wellness
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| WELL-1 | **Articles** based on books the user has read. Five to six minute reads. Each has a **read button** so the AI assistant reads it aloud. | `Partial` | Wellness page and articles data exist (`Wellness.jsx`, `src/data/articles.js`). Read-aloud does not exist. |
+| WELL-2 | **Bookmark / read-later** option for articles. | `Not started` | — |
+| WELL-3 | **Eye rest engine.** Prompts a **two to three minute rest** after long focus sessions. | `Partial` | Focus Time suggests a 2-minute rest after sessions of 45+ minutes (`focusMath.js`). Wellness-side reminders still to do. |
+| WELL-4 | **Wind-down mode**, like the iPhone's. **Off by default**, enabled in Settings. | `Not started` | — |
+
+### ALARM: Alarms
+
+**Nothing to add in phase one.** Existing alarm features stay as they are (`Alarms.jsx`, `alarmService.cjs`).
+
+---
+
+## 7. New Sections
+
+### MOM: Momentum (new section)
+
+A progress dashboard that shows logs and a reward timeline.
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| MOM-1 | Progress dashboard with logs and a **reward timeline** that shows the points needed for each reward. | `Not started` | — |
+| MOM-2 | **Achievement badges**, styled like collectible cards. Unlocked automatically by completing tasks, focus sessions and habits. | `Not started` | — |
+| MOM-3 | **Coins.** Earned from the actions in `MOM-2`. Spent in the in-app games (`GAME-1`, `GAME-2`) and the sticker shop (`DIARY-4`). | `Not started` | — |
+| MOM-4 | Balance the economy around the daily coin cap (`ANTI-2`). Small items affordable every day or two. Bigger items (for example a fence or farmhouse) take a week or more. | `Not started` | Do before `GAME-1` and `GAME-2`. |
+
+**Ideas under consideration** (not committed): daily and weekly quests, surprise bonus coins, XP levels with titles.
+
+### STREAK: Streak Freeze
+
+A streak freeze protects a streak when life gets in the way. Breaking a streak can create a give-up mindset.
+
+| ID | Item | Status |
+|---|---|---|
+| STREAK-1 | Streak freeze protects a streak. | `Not started` |
+| STREAK-2 | When a streak does break: a **gentle welcome-back message** and a **small restart bonus**. | `Not started` |
+
+### ANTI: Anti-Cheating Rules
+
+Coins must not be farmed.
+
+| ID | Rule | Status |
+|---|---|---|
+| ANTI-1 | **Minimum effort rules.** Example: a minimum focus time before coins are earned. | `Not started` |
+| ANTI-2 | **Daily caps.** Coins earned per day are limited, so grinding tiny tasks cannot flood the economy. | `Not started` |
+| ANTI-3 | **Task quality checks.** | `Not started` |
+| ANTI-4 | **Diminishing returns** on repeated trivial actions. | `Not started` |
+| ANTI-5 | **Server-side or tamper-safe reward records.** Phase one can use tamper-resistant local records. True server-side records come with the backend (`REL-1`). | `Not started` |
+
+### GAME: In-App Games
+
+Both games are **relaxing and creative**, and are bought with coins.
+
+| ID | Game | Details | Status |
+|---|---|---|---|
+| GAME-1 | **Cozy room builder** | Buy furniture, paintings and plants to decorate a room, then grow it into a house. **2D or 3D** (`Deferred`, see Section 10). | `Not started` |
+| GAME-2 | **Virtual garden** | Starts with a small field. Buy flowers of many types, fences, a farmhouse, **workers that auto-plant**, and tools like **automatic watering**. It is **decorative gardening, not crop farming**. Plants are alive and prompt the user to water them after about **five hours away**. Plants **droop gently but never die**, to avoid guilt. | `Not started` |
+
+### RECAP: Weekly Recap (new section)
+
+A separate weekly overview of hours focused, tasks done and accomplishments.
+
+| ID | Item | Status |
+|---|---|---|
+| RECAP-1 | Weekly overview: hours focused, tasks done, accomplishments. | `Not started` |
+| RECAP-2 | After each task, the app **optionally** prompts for a short reflection on challenges faced. The reflection has a **skip button** and a **voice-note option**. It **never blocks finishing a task**. | `Not started` |
+| RECAP-3 | The AI turns the notes into a **motivating weekly story** of what the user faced and overcame. | `Not started` |
+
+### ASST: Personal Assistant (new section)
+
+A virtual friend the user can chat and talk with. Powered by the **local model** and instructed to behave like a friend.
+
+**Name:** `Deferred`. Floated: **Kai, Buddy, Tomo** (see Section 10).
+
+| ID | Feature | Status |
+|---|---|---|
+| ASST-1 | **Selectable personality:** calm, cheerful or tough-love. | `Not started` |
+| ASST-2 | **Context awareness** of tasks, streaks and mood. | `Not started` |
+| ASST-3 | **Gentle proactive check-ins:** a morning plan and an evening wind-down. | `Not started` |
+| ASST-4 | **Daily mood check-in** that feeds the weekly recap (`RECAP-3`). | `Not started` |
+| ASST-5 | **Memory** of what the user shared. | `Not started` |
+| ASST-6 | **Honest boundaries.** It encourages real-life connections and suggests professional help if needed. | `Not started` |
+
+---
+
+## 8. Notifications, Daily Rituals and Psychology Additions
+
+### NOTIF: Notifications
+
+A **Duolingo-style** system. It detects timing across every section, such as a task due in an hour, habit times and calendar items. It reminds the user at the right moment.
+
+The virtual friend (`ASST`) writes the friendly, personal messages.
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| NOTIF-1 | Timing detection across every section. | `Partial` | `src/services/NotificationService.js` exists, but it only sends generic motivational messages for habits, goals and focus. It does not detect due times. |
+| NOTIF-2 | **Daily cap on nudges** and **quiet hours**. | `Not started` | — |
+| NOTIF-3 | Friendly, personal messages written by the virtual friend. | `Not started` | Depends on `ASST`. |
+
+### RIT: Daily Rituals and Psychology Additions
+
+| ID | Item | Status |
+|---|---|---|
+| RIT-1 | **Daily planning ritual:** a short morning prompt to pick the **top three priorities**. | `Not started` |
+| RIT-2 | **Evening review:** a two-minute look at what went well. | `Not started` |
+| RIT-3 | **Energy-aware scheduling:** users mark when they focus best, and the AI schedules hard work then. | `Not started` |
+| RIT-4 | **Progress visibility:** a done list alongside the to-do list. Same work as `TASK-3`. | `Done` (via TASK-3) |
+
+---
+
+## 9. Settings and Platform Features
+
+| ID | Item | Status | Starting point |
+|---|---|---|---|
+| SET-1 | **Backup and export already exist.** All content exports as JSON and can be imported into another install. Keep as is. | `Done` (per plan; confirm in code) | `Settings.jsx`. |
+| SET-2 | **Keyboard shortcuts already exist** in Settings. Add customization so users choose which keys trigger which shortcut. | `Partial` | `src/hooks/useKeyboardShortcuts.js`. |
+| SET-3 | **Global search** across tasks, notes, diary and habits. | `Not started` | — |
+| SET-4 | **Onboarding tour** for new users. **Comes after phase one.** | Later | — |
+
+---
+
+## 10. Deferred Questions
+
+Parked on 2026-11-30. **Do not decide these yet.** Items that depend on them stay `Deferred` until the user reopens them. Work that does not depend on them continues.
+
+| # | Question | Blocks | Notes |
+|---|---|---|---|
+| Q-1 | **Assistant name:** Kai, Buddy or Tomo? | `ASST` | Undecided. |
+| Q-2 | **Llama 3.1 or 3.2** as the default model? | `AI-1` | Plan says test both for tool calling. Decide after the test. |
+| Q-3 | **Cozy room: 2D or 3D?** | `GAME-1` | Plan says "2D or 3D". |
+| Q-4 | **Which AI features are free, and which sit behind the subscription?** | `REL-4` | Must be decided early, because every AI request costs money. |
+| Q-5 | **Is the AI assistant's voice output required in phase one?** Read-aloud (`WELL-1`) and voice capture (`NOTE-6`) need text-to-speech and speech-to-text. | `VA-1`, `WELL-1`, `NOTE-6` | Plan implies yes; confirm the speech engine. |
+
+---
+
+## 11. Launch and AI Hosting Plan
+
+### Launch Timing
+
+- The **first public release happens after phase two**, not phase seven. Real users can then shape the later phases.
+- The AI model must be **hosted on a small server before that release**, so users have working AI features from day one.
+- The target is **global users**.
+- Original pricing idea: a monthly subscription of **50 rupees**.
+
+### AI Hosting Steps
+
+| Step | ID | Action |
+|---|---|---|
+| 1 | — | Build and test on **local Ollama**, which is free. |
+| 2 | `REL-2` | Before public release, switch to a managed inference API such as **Groq** with **Llama 3.1 8B**. Roughly **$0.05 per million input tokens** and **$0.08 per million output tokens**. No server management. |
+| 3 | `REL-3` | Keep the **AI endpoint address configurable** in Settings from the start (D-5). |
+| 4 | `REL-1` | Route AI calls through a **small backend server the team owns**. Never embed the API key in the desktop app (D-6). Users could extract it and run up the bill. |
+| 5 | `REL-5` | Later, once usage is steady, consider **RunPod** (GPUs at about **60 rupees per hour**). Prefer **serverless billing**: an always-on GPU costs roughly **43,000 rupees a month** even with zero users. |
+| 6 | `REL-4` | Decide early which AI features are free and which sit behind the subscription (Q-4). |
+
+### Market Reality
+
+- Free-to-paid conversion for productivity apps averages **2 to 5%**. The best apps reach **8 to 12%**.
+- Revenue will be small at first. The goal is **learning from 20 to 50 real users** early, then adjusting.
+- Consider charging **only** for AI features, extra games and stickers, and keeping the core free (D-15).
+
+---
+
+## 12. Later Phases (Out of Scope for Phase One)
+
+- Extension and plugin infrastructure.
+- Persona extensions such as **gym, student and doctor**.
+- Android app through **Capacitor**.
+- Server deployment of the AI model.
+- Onboarding tour (`SET-4`).
+- Google Calendar sync (D-12).
+
+**Rule:** if a request is not in Sections 5 to 9, it belongs to a later phase. Add it to the backlog instead of phase one.
+
+---
+
+## 13. Source Note
+
+This file was created from `Shuuchuu Phase One Plan.pdf` (8 pages). All content from the PDF is kept. The ID scheme, status column, locked-decisions table, open questions and "Starting point" notes were added to make the plan easier to build from. If the PDF and this file ever disagree, this file is the working source, and the change should be recorded in Section 4 or 10.

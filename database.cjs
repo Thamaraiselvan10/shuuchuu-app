@@ -196,6 +196,31 @@ class DatabaseManager {
             // Column likely exists, ignore
         }
 
+        // Tasks redesign (TASK-1): Today's Focus is per-day. A task is in
+        // today's focus only when focus_date equals today's YYYY-MM-DD.
+        try {
+            this.db.run('ALTER TABLE tasks ADD COLUMN focus_date TEXT');
+            console.log('Migrated: Added focus_date to tasks');
+        } catch (e) {
+            // Column exists
+        }
+
+        // Tasks redesign (TASK-3, progress stats): one row per completion.
+        // Kept even when the task itself is auto-deleted, so history survives.
+        this.db.run(`
+            CREATE TABLE IF NOT EXISTS task_completions (
+                id TEXT PRIMARY KEY,
+                task_id TEXT,
+                title TEXT,
+                category TEXT,
+                priority INTEGER DEFAULT 0,
+                estimated_minutes INTEGER,
+                was_focus INTEGER DEFAULT 0,
+                completed_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_task_completions_completed_at ON task_completions(completed_at);
+        `);
+
         // Add max_streak to habits
         try {
             this.db.run('ALTER TABLE habits ADD COLUMN max_streak INTEGER DEFAULT 0');
@@ -203,6 +228,54 @@ class DatabaseManager {
         } catch (e) {
             // Column exists
         }
+
+        // Goals & Projects redesign (brief: docs/phase-one/briefs/goals.md).
+        // goals.status is reused as active | someday | achieved.
+        [
+            { name: 'why', type: 'TEXT' },
+            { name: 'emoji', type: 'TEXT' },
+            { name: 'color', type: 'TEXT' },
+            { name: 'start_date', type: 'TEXT' },
+            { name: 'achieved_at', type: 'TEXT' },
+        ].forEach(col => {
+            try {
+                this.db.run(`ALTER TABLE goals ADD COLUMN ${col.name} ${col.type}`);
+                console.log(`Migrated: Added ${col.name} to goals`);
+            } catch (e) {
+                // Column exists
+            }
+        });
+
+        // Steps: small actions inside a milestone (goal_phases row).
+        // assignee_id / actor_id are NULL for "me"; phase two points them at real users.
+        this.db.run(`
+            CREATE TABLE IF NOT EXISTS goal_steps (
+                id TEXT PRIMARY KEY,
+                goal_id TEXT NOT NULL,
+                phase_id TEXT,
+                title TEXT NOT NULL,
+                done INTEGER DEFAULT 0,
+                done_at TEXT,
+                estimate_minutes INTEGER DEFAULT 0,
+                due_at TEXT,
+                assignee_id TEXT,
+                task_id TEXT,
+                order_index INTEGER DEFAULT 0,
+                created_at TEXT,
+                updated_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_goal_steps_goal ON goal_steps(goal_id);
+
+            CREATE TABLE IF NOT EXISTS goal_activity (
+                id TEXT PRIMARY KEY,
+                goal_id TEXT NOT NULL,
+                actor_id TEXT,
+                type TEXT NOT NULL,
+                payload TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_goal_activity_goal ON goal_activity(goal_id, created_at);
+        `);
     }
 
     query(sql, params = []) {
@@ -241,7 +314,7 @@ class DatabaseManager {
 
     async exportToJson(filePath) {
         try {
-            const tables = ['tasks', 'settings', 'pomodoro_sessions', 'goals', 'goal_phases', 'habits', 'habit_logs', 'notes', 'diary_entries', 'alarms'];
+            const tables = ['tasks', 'task_completions', 'settings', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity', 'habits', 'habit_logs', 'notes', 'diary_entries', 'alarms'];
             const data = {};
 
             for (const table of tables) {

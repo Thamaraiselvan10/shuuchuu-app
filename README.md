@@ -143,6 +143,12 @@ The output will be available in the `dist` folder.
 
 ---
 
+## 🗺️ Roadmap & Docs
+
+- [Phase One Plan](docs/phase-one/PLAN.md): what phase one builds, and why.
+- [Phase One Checklist](docs/phase-one/TODO.md): the build order, one item per plan ID.
+- [CLAUDE.md](CLAUDE.md): project layout, rules and known issues for contributors.
+
 ## 🤝 Contributing
 
 Contributions are welcome! Please follow these steps:

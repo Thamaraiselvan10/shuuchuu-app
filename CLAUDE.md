@@ -1,0 +1,92 @@
+# CLAUDE.md: Shuuchuu Project Guide
+
+Read this first in any session. It covers what the app is, where things live, and the rules that matter.
+
+## What this is
+
+**Shuuchuu** is a Windows desktop productivity app built with **Electron + React (Vite)**.
+
+- **Offline-first.** Everything must work without a network. No account is needed.
+- **Data:** SQLite through `sql.js`, running in the Electron main process (`database.cjs`). Renderer code reaches it through `window.electronAPI.dbQuery(...)` (see `preload.js`).
+- **Free** to use. Phase one adds AI features.
+
+## Where to find the plan
+
+| Need | File |
+|---|---|
+| What to build, and why | [docs/phase-one/PLAN.md](docs/phase-one/PLAN.md) |
+| What to build next, in order | [docs/phase-one/TODO.md](docs/phase-one/TODO.md) |
+| Dependencies and install steps | [requirements.md](requirements.md) |
+| Landing page spec | [landing_page_spec.md](landing_page_spec.md) |
+
+Items use stable IDs such as `TASK-1`, `AI-2`, `MOM-3`. Use them in commit messages, PR titles and code comments. Locked decisions (D-1 onward) are in PLAN.md Section 4. Do not change them without updating that table.
+
+## Current phase
+
+**Phase one in progress.** Phase zero (MVP) is done. Status per item is tracked in PLAN.md (status column) and TODO.md (checkboxes). When you finish an item, update both.
+
+## Code layout
+
+```
+main.js              Electron main process (window, tray, mini mode, IPC handlers)
+preload.js           Exposes window.electronAPI through contextBridge
+database.cjs         SQLite (sql.js) setup and queries
+alarmService.cjs     Background alarm service (Electron side)
+index.html           Vite entry HTML
+src/
+  main.jsx           React entry
+  App.jsx            HashRouter and route table (all pages)
+  layouts/           Layout.jsx: sidebar and app shell
+  pages/             One file per section (Tasks, Goals, Habits, Notes, Diary, ...)
+  context/           Global state (Tasks, Goals, Habits, Timer, Settings, Theme, Auth, ...)
+  services/          Data access. Currently calls window.electronAPI directly (see below)
+  components/        Reusable UI (Modal, Button, Card, AlarmManager, ...)
+  components/tasks/  Tasks page redesign: TodayFocusPanel, FocusPicker, ProgressPanel,
+                     CategoryCard, RescheduleModal, EstimatePicker, tasks.css (tk- prefix)
+  components/focus/  Focus Time redesign: FocusDial (hourglass SVG), FocusTaskPicker, focus.css (fx- prefix)
+  utils/             taskInsights.js: pure rules for focus, nudges, stats (no React, no DB)
+                     focusMath.js: dial angles, sand levels, eye-rest rule
+  services/sessionService.js  Focus session records (pomodoro_sessions)
+  platform/          index.js: the only file that touches window.electronAPI (F-1)
+  ai/                tools.js: AI tool registry skeleton (F-2)
+  hooks/             Custom hooks (useTimer, useKeyboardShortcuts)
+  data/              Static content (articles.js, indianHolidays.js)
+public/              Static assets (avatars, music)
+documentation/       Older product docs (PDFs and Project_Documentation.md)
+docs/phase-one/      Plan and build checklist (see above)
+```
+
+## Rules to follow
+
+1. **Keep Electron code in one layer.** Pages, contexts and services must not call `window.electronAPI` directly once `F-1` in TODO.md is done. Until then, put new Electron calls behind the same pattern the existing services use, and note it. Android (Capacitor) comes later and cannot use Electron APIs.
+2. **Offline first.** Any feature must work with the network off. AI features may show "AI not available" offline, but nothing else may depend on the network.
+3. **Never embed API keys in the renderer.** Remote AI calls go through the backend server (`REL-1`). The endpoint address is a setting (`F-4`).
+4. **AI tools are the source of truth for AI actions.** When the AI changes data, it calls a registered tool (`F-2`). It must not write to the database directly. Any change that the user did not explicitly ask for needs a confirmation step.
+5. **Respect the coin economy.** Coins are capped per day (`ANTI-2`). Do not add any reward path that skips the caps.
+6. **Goals plans, Tasks does** (D-7). Do not merge the two sections.
+7. **Do not commit unless asked.** Do not commit `.env`, `node_modules/` or `dist/`.
+
+## Known issues and traps
+
+- **Old copy in the repo: `--win32-x64/`.** This is a stale Electron build with an older copy of `src/` and `electron/`. It is tracked by git and pollutes searches. Do not edit it or search it. Ask the user before deleting it.
+- **Firebase is leftover.** `.env.example`, `firebase.json` and parts of `README.md` mention Firebase cloud sync, but `src/` does not use Firebase. The app is local-only. Do not add Firebase calls without asking.
+- **Fake local user.** `src/context/AuthContext.jsx` creates a local user and has no real sign-in. This matches the no-account rule (D-2).
+- **Missing icon.** `main.js` loads `assets/icon.png`, but the `assets/` folder is not in the repo.
+- **Two `invoke` definitions in `preload.js`.** The second overrides the first. Check before changing either.
+- **Version mismatch.** `package.json` says `1.0.0`, `README.md` badge says `1.3.1`.
+
+## Commands
+
+```bash
+npm install             # install dependencies
+npm run dev             # Vite dev server only (web)
+npm run electron:dev    # Vite + Electron together (desktop, hot reload)
+npm run electron:build  # production build and Windows installer (output in dist/)
+npm run lint            # ESLint (no ESLint config file found in the repo yet)
+```
+
+## Working style for this repo
+
+- Prefer small, focused changes. Reference the item ID in the change.
+- When a plan decision is unclear, check PLAN.md Section 10 (deferred questions). Do not decide those without the user.
+- For a new section redesign, read its design brief in `docs/phase-one/briefs/` first (created by `F-5`).

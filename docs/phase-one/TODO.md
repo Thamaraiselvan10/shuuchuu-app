@@ -1,0 +1,186 @@
+# Phase One Build Checklist
+# Phase One Build Checklist
+
+**Source of requirements:** [PLAN.md](PLAN.md). Every item here has an ID from that plan.
+**Status as of:** 2026-11-30
+
+**How to use this file**
+
+- Work top to bottom. Milestones are ordered by dependency, not by section.
+- Tick a box only when the item works **offline** and meets the definition of done below.
+- When you finish an item, also update its status in [PLAN.md](PLAN.md).
+- Reference IDs in commit messages and PR titles, for example `feat(TASK-1): today's focus picker`.
+
+**Definition of done (every item)**
+
+- [ ] Works offline (phase one is offline-first; see `F-3`).
+- [ ] Electron-specific calls go through the platform layer (see `F-1`), not directly from pages or services.
+- [ ] Any new AI tool is registered in the tool list (see `F-2`).
+- [ ] Design brief written for the section, if the item is a section redesign (see `F-5`).
+- [ ] Status updated in [PLAN.md](PLAN.md).
+
+---
+
+## M0: Foundations
+
+Do these first. Several later items depend on them.
+
+- [~] **F-1 Separate the Electron layer.** Services done (`src/platform/index.js`). App, Layout, Timer, TimerContext and MiniTimer now use it too. Still calling `window.electronAPI` directly: Alarms, AlarmManager, Settings. Finish before M1. Android later swaps the implementation only.
+- [x] **F-4 Configurable AI endpoint.** Add an endpoint setting in `Settings.jsx`, stored in the existing settings context. Default points at local Ollama. (Decision D-5.)
+- [x] **F-2 Tool registry (skeleton, `src/ai/tools.js`).** Create one file that lists the AI tools per section: tasks, focus, goals, habits, calendar, notes, diary, wellness, alarms. Start with names and parameter shapes only. Fill them in during M1.
+- [~] **F-5 Design briefs.** Tasks done (`briefs/tasks.md`). Write one short brief per section in `docs/phase-one/briefs/` (one file per section). Each brief covers the psychology principle, the target behavior and the copy tone. Write the brief before the section's milestone starts.
+- [ ] **F-3 Offline test pass.** Write a checklist in `docs/phase-one/OFFLINE_TESTS.md`: disconnect the network, then run each section's main flow. Repeat before each milestone is closed.
+
+---
+
+## M1: AI Core
+
+- [ ] **AI-1 Connect to Ollama.** Call the local Ollama API through the endpoint from `F-4`. Handle "Ollama not running" gracefully (show a message, do not crash).
+- [ ] **Q-2 Model choice.** Test Llama 3.2 against Llama 3.1 for tool calling using the same 10 prompts. Record results in `docs/phase-one/MODEL_TEST.md`. Choosing the default is `Deferred` (Q-2).
+- [ ] **AI-2 Tools for every section.** Implement the tools registered in `F-2`. Each tool reads or changes one kind of data through the platform layer (`F-1`).
+- [ ] **Action confirmation pattern.** Any AI action that changes data shows a confirmation first. Build one reusable component. Voice (`VA-1`) and chat both use it.
+
+---
+
+## M2: Voice Assistant
+
+- [ ] **VA-1 Voice assistant.** Speech input, intent handling through the `AI-2` tools, and the confirmation step from M1. Speech engine choice is `Deferred` (Q-5).
+
+---
+
+## M3: Task Assistant and Goals Planner
+
+- [ ] **TA-1 Task assistant flow.** Describe, then three or four clarifying questions, then schedule, then subtasks, then how-to descriptions. The architecture is already designed. Fit it into the app; do not redesign it.
+- [ ] **GOAL-1 AI goal planner.** Lives in Goals (`Goals.jsx`, `GoalDetails.jsx`). The user describes a goal, answers questions, and gets a schedule plus subtasks with how-to guides.
+- [ ] **GOAL-2 Send subtasks to Tasks.** The AI sends subtasks to Tasks and tracks progress. Goals plans; Tasks does (D-7).
+- [ ] **TASK-4 Receive subtasks.** Subtasks from Goals appear in the kanban board (`TasksContext.jsx`, `TaskWindow.jsx`).
+- [ ] **CAL-1 Calendar blocks.** Tasks the AI schedules for a goal appear as task blocks on their days (`Calendar.jsx`).
+
+---
+
+## M4: Tasks and Focus
+
+- [x] **TASK-1 Today's Focus shopping cart.** Starts empty. Add opens a popup listing tasks from all folders with checkboxes. Ticked tasks go into Today's Focus (D-8). Done 2026-11-30: per-day `focus_date`, all-categories picker, carry-over prompt. Brief: `briefs/tasks.md`.
+- [x] **TASK-2 Limit nudge.** A gentle nudge when the task list passes five or six tasks. Done 2026-11-30: soft limit 5 in the picker, plus smart nudges by priority, due time and estimate (`src/utils/taskInsights.js`).
+- [x] **TASK-3 Done list.** A done list next to the to-do list. Also closes `RIT-4`. Done 2026-11-30: "Done today" from the new `task_completions` log, which survives auto-delete.
+- [x] **Tasks page redesign (F-5 brief).** Removed Quick Actions, Create Event, Category Overview and pin, the Notes icon and the old stats. Added the progress panel, category cards and the estimate prompt on every new task.
+- [x] **FOCUS-1 Distraction parking lot.** A one-tap quick-capture box in Focus Time. Done 2026-11-30.
+- [x] **FOCUS-2 Task beside the timer.** Task picker, estimate-based duration, "Did you finish it?". Done 2026-11-30.
+- [x] **FOCUS-3 Hourglass redesign + session records** (D-20, D-21). Done 2026-11-30. Brief: `briefs/focus.md`.
+
+---
+
+## M5: Habits
+
+- [ ] **HABIT-1 Intro slides.** Skippable slides on habit psychology: what a habit is, how habits form, good versus bad, replacing rather than deleting.
+- [ ] **HABIT-2 AI habit builder.** Asks about the goal, why it matters, and when and where the habit happens.
+- [ ] **HABIT-3 Bad-habit guard.** Users cannot create or track a bad habit (D-10). If one is described, the AI guides to a replacement.
+- [ ] **HABIT-4 Suggestions.** Habit stacking, a two-minute starter version, cue setup, identity framing.
+
+---
+
+## M6: Notes and Diary
+
+Notes:
+
+- [ ] **NOTE-1 Docs-style editor.** Minimal and familiar, like Google Docs or Word.
+- [ ] **NOTE-2 Drawing space.** Paint or write with the cursor.
+- [ ] **NOTE-3 Links.** Link notes to tasks and goals.
+- [ ] **NOTE-4 Quick capture.** Capture in under two seconds.
+- [ ] **NOTE-5 Global hotkey.** Opens a tiny capture box from anywhere, even when minimized. Register in `main.js`.
+- [ ] **NOTE-6 Voice capture.** Depends on `VA-1`.
+- [ ] **NOTE-7 Inbox and AI sorting.** One unsorted inbox. AI tags captures and suggests links. Depends on `AI-2`.
+- [ ] **NOTE-8 Labels.** Google Keep style. Each label is a folder view.
+
+Diary:
+
+- [ ] **DIARY-1 Privacy lock.**
+- [ ] **DIARY-2 Voice entries.** Depends on `VA-1`.
+- [ ] **DIARY-3 Photo stickers.** Turn photos into stickers for entries.
+- [ ] **DIARY-4 Sticker shop.** Bought with coins (`MOM-3`). Include a few free starter stickers. Build after M7 coins exist.
+
+---
+
+## M7: Wellness
+
+- [ ] **WELL-1 Articles with read-aloud.** Five to six minute reads. Read button sends text to the assistant's voice output. Depends on Q-5 (`Deferred`).
+- [ ] **WELL-2 Read-later bookmarks.**
+- [~] **WELL-3 Eye rest engine.** Prompts a two to three minute rest after long focus sessions. Focus Time part done (2-minute rest after 45+ minute sessions); Wellness reminders still to do.
+- [ ] **WELL-4 Wind-down mode.** Off by default. Enabled in Settings.
+
+---
+
+## M8: Momentum and Game Economy
+
+Order matters here: economy rules first, then games.
+
+- [ ] **MOM-1 Progress dashboard.** Logs and reward timeline showing points needed for each reward.
+- [ ] **MOM-2 Badges.** Collectible-card style. Unlocked by tasks, focus sessions and habits.
+- [ ] **MOM-3 Coins.** Earned from MOM-2 actions. Spent on games and stickers.
+- [ ] **ANTI-1 Minimum effort rules.** Example: minimum focus time before coins are earned.
+- [ ] **ANTI-2 Daily coin cap.**
+- [ ] **ANTI-3 Task quality checks.**
+- [ ] **ANTI-4 Diminishing returns** on repeated trivial actions.
+- [ ] **ANTI-5 Tamper-resistant reward records.** Local for phase one. Server-side comes with `REL-1`.
+- [ ] **MOM-4 Economy balance.** Small items affordable every day or two. Bigger items take a week or more. Write the numbers in `docs/phase-one/ECONOMY.md`.
+- [ ] **STREAK-1 Streak freeze.**
+- [ ] **STREAK-2 Welcome-back message and restart bonus.**
+- [ ] **GAME-1 Cozy room builder.** Format (2D or 3D) is `Deferred` (Q-3).
+- [ ] **GAME-2 Virtual garden.** Decorative, not crop farming. Plants droop but never die. Water prompt after about five hours away.
+
+---
+
+## M9: Weekly Recap and Personal Assistant
+
+- [ ] **RECAP-1 Weekly overview.** Hours focused, tasks done, accomplishments.
+- [ ] **RECAP-2 Optional reflection.** After a task, skippable, with a voice-note option. Never blocks finishing a task.
+- [ ] **RECAP-3 Weekly story.** The AI writes a motivating summary of what the user faced and overcame.
+- [ ] **ASST-1 Personality.** Calm, cheerful or tough-love.
+- [ ] **ASST-2 Context awareness.** Tasks, streaks and mood.
+- [ ] **ASST-3 Proactive check-ins.** Morning plan and evening wind-down.
+- [ ] **ASST-4 Daily mood check-in.** Feeds RECAP-3.
+- [ ] **ASST-5 Memory.** Remembers what the user shared.
+- [ ] **ASST-6 Honest boundaries.** Encourages real-life connections. Suggests professional help when needed.
+
+Assistant name is `Deferred` (Q-1).
+
+---
+
+## M10: Notifications and Daily Rituals
+
+- [ ] **NOTIF-1 Timing detection.** Extend `NotificationService.js` from generic messages to real timing: tasks due soon, habit times, calendar items.
+- [ ] **NOTIF-2 Caps and quiet hours.** Daily cap on nudges. Quiet hours in Settings.
+- [ ] **NOTIF-3 Friendly messages.** Written by the assistant (`ASST`).
+- [ ] **RIT-1 Morning planning ritual.** Short prompt to pick the top three priorities.
+- [ ] **RIT-2 Evening review.** Two minutes on what went well.
+- [ ] **RIT-3 Energy-aware scheduling.** Users mark their best focus times. The AI schedules hard work then.
+- [ ] **RIT-4 Done list.** Already closed by TASK-3.
+
+---
+
+## M11: Settings and Platform
+
+- [ ] **SET-2 Customizable shortcuts.** Users choose which keys trigger which action. Extends `useKeyboardShortcuts.js`.
+- [ ] **SET-3 Global search.** Across tasks, notes, diary and habits.
+
+---
+
+## Before Public Release (after phase two)
+
+These do not block phase one, but they must be done before the first public release (D-13).
+
+- [ ] **REL-1 Backend server.** A small server the team owns. All AI calls go through it. (D-6)
+- [ ] **REL-2 Managed inference.** Switch to Groq with Llama 3.1 8B before release. Roughly $0.05 per million input tokens and $0.08 per million output tokens.
+- [ ] **REL-3 Endpoint setting.** Already built in `F-4`. Confirm it works with the server URL.
+- [ ] **REL-4 Free versus paid AI features.** Choice is `Deferred` (Q-4). Every AI request costs money.
+- [ ] **REL-5 GPU hosting (later).** RunPod, serverless billing only. Revisit once usage is steady.
+
+---
+
+## After Phase One (not in scope now)
+
+- [ ] **SET-4 Onboarding tour.**
+- [ ] Google Calendar sync (D-12).
+- [ ] Extension and plugin system.
+- [ ] Persona extensions: gym, student, doctor.
+- [ ] Android app through Capacitor.

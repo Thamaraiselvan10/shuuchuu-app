@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react'
 import { HashRouter as Router, Routes, Route } from 'react-router-dom'
-import { TimerProvider } from './context/TimerContext'
+import { TimerProvider, useTimerContext } from './context/TimerContext'
+import { getMiniTimerOpen, onMiniTimerChange, publishTimerState, onMiniCommand } from './platform'
 import { ProfileProvider } from './context/ProfileContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { SettingsProvider } from './context/SettingsContext'
@@ -27,7 +28,6 @@ import GoalDetails from './pages/GoalDetails';
 import Habits from './pages/Habits';
 import Notes from './pages/Notes';
 import Wellness from './pages/Wellness';
-import MiniTimer from './pages/MiniTimer';
 
 import { useNavigate } from 'react-router-dom';
 
@@ -46,6 +46,35 @@ const NavigationHandler = ({ isMiniMode, prevMiniModeRef }) => {
     return null;
 };
 
+// Keeps the floating mini timer window in step with this window's timer,
+// and runs the start/pause/resume buttons pressed on it.
+const MiniTimerBridge = () => {
+    const timer = useTimerContext();
+    const { timeLeft, mode, duration, sessionType, linkedTask } = timer;
+
+    const latest = React.useRef(timer);
+    latest.current = timer;
+
+    React.useEffect(() => {
+        publishTimerState({
+            timeLeft,
+            mode,
+            duration,
+            sessionType,
+            linkedTaskTitle: linkedTask?.title || null,
+        });
+    }, [timeLeft, mode, duration, sessionType, linkedTask]);
+
+    React.useEffect(() => onMiniCommand((command) => {
+        const t = latest.current;
+        if (command === 'start') t.startTimer();
+        else if (command === 'pause') t.pauseTimer();
+        else if (command === 'resume') t.resumeTimer();
+    }), []);
+
+    return null;
+};
+
 import { AuthProvider } from './context/AuthContext'
 
 function App() {
@@ -53,25 +82,15 @@ function App() {
     const prevMiniModeRef = React.useRef(false);
 
     React.useEffect(() => {
-        const handleMiniModeChange = (isMini) => {
-            setIsMiniMode(isMini);
-        };
-
-        if (window.electronAPI?.onMiniModeChange) {
-            window.electronAPI.onMiniModeChange(handleMiniModeChange);
-        }
-
-        if (window.electronAPI?.getMiniMode) {
-            window.electronAPI.getMiniMode().then(isMini => {
-                setIsMiniMode(isMini);
-            });
-        }
+        getMiniTimerOpen().then(setIsMiniMode);
+        return onMiniTimerChange(setIsMiniMode);
     }, []);
 
     return (
         <ThemeProvider>
             <SettingsProvider>
                 <TimerProvider>
+                    <MiniTimerBridge />
                     <ProfileProvider>
                         <GoalsProvider>
                             <ToastProvider>
@@ -83,10 +102,8 @@ function App() {
                                             <Router>
                                                 <NavigationHandler isMiniMode={isMiniMode} prevMiniModeRef={prevMiniModeRef} />
 
-                                                {isMiniMode ? (
-                                                    <MiniTimer />
-                                                ) : (
-                                                    <Routes>
+                                                {/* While the mini timer floats, this window is minimized but keeps its pages (and the timer) running. */}
+                                                <Routes>
                                                         {/* Removed Login and RequireAuth — App is local only now */}
                                                         <Route path="/" element={<Layout />}>
                                                             <Route index element={<Dashboard />} />
@@ -104,7 +121,6 @@ function App() {
                                                             <Route path="profile" element={<Profile />} />
                                                         </Route>
                                                     </Routes>
-                                                )}
                                             </Router>
                                         </HabitsProvider>
                                     </TasksProvider>

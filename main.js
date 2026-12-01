@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, shell, Tray, Menu, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, shell, Tray, Menu, nativeImage, Notification, screen } = require('electron');
 const path = require('path');
 const alarmService = require('./alarmService.cjs');
 const dbManager = require('./database.cjs');
@@ -11,6 +11,97 @@ if (process.platform === 'win32') {
 let mainWindow;
 let tray;
 let isMiniMode = false;
+
+// Floating mini timer (like the Windows Clock focus-session compact view).
+// The main window keeps running the timer; the mini window only mirrors it.
+let miniWindow = null;
+let miniBounds = null;        // last position, so the widget reopens where the user left it
+let lastTimerState = null;    // latest snapshot published by the main window renderer
+const MINI_WIDTH = 260;
+const MINI_HEIGHT = 330;
+
+const isDev = () => process.env.NODE_ENV === 'development' || !app.isPackaged;
+
+function loadRenderer(win, query) {
+    if (isDev()) {
+        const qs = query ? `?${new URLSearchParams(query).toString()}` : '';
+        win.loadURL(`http://localhost:5173/${qs}`);
+    } else {
+        win.loadFile(path.join(__dirname, 'dist/index.html'), query ? { query } : undefined);
+    }
+}
+
+function createMiniWindow() {
+    if (miniWindow) return miniWindow;
+
+    let bounds = miniBounds;
+    if (!bounds) {
+        const { workArea } = screen.getPrimaryDisplay();
+        bounds = {
+            x: workArea.x + workArea.width - MINI_WIDTH - 24,
+            y: workArea.y + workArea.height - MINI_HEIGHT - 24,
+        };
+    }
+
+    miniWindow = new BrowserWindow({
+        x: bounds.x,
+        y: bounds.y,
+        width: MINI_WIDTH,
+        height: MINI_HEIGHT,
+        frame: false,
+        resizable: false,
+        maximizable: false,
+        minimizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,           // the minimized main app stays in the taskbar
+        alwaysOnTop: true,
+        show: false,
+        backgroundColor: '#1a1a1a',
+        title: 'Shuuchuu Timer',
+        webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            nodeIntegration: false,
+            contextIsolation: true,
+        },
+        icon: path.join(__dirname, 'assets/icon.png'),
+    });
+    miniWindow.setAlwaysOnTop(true, 'screen-saver');
+    loadRenderer(miniWindow, { view: 'mini' });
+
+    miniWindow.once('ready-to-show', () => miniWindow?.showInactive());
+    miniWindow.on('moved', () => {
+        if (miniWindow) miniBounds = miniWindow.getBounds();
+    });
+    // Closing the widget (Alt+F4 etc.) brings the full app back.
+    miniWindow.on('closed', () => {
+        miniWindow = null;
+        if (isMiniMode) setMiniMode(false);
+    });
+    return miniWindow;
+}
+
+function setMiniMode(shouldEnter) {
+    if (shouldEnter === isMiniMode) return isMiniMode;
+    isMiniMode = shouldEnter;
+
+    if (shouldEnter) {
+        createMiniWindow();
+        mainWindow?.minimize();
+    } else {
+        if (miniWindow) {
+            miniBounds = miniWindow.getBounds();
+            miniWindow.close();
+        }
+        if (mainWindow) {
+            if (mainWindow.isMinimized()) mainWindow.restore(); // keeps its maximized state
+            mainWindow.show();
+            mainWindow.focus();
+        }
+    }
+
+    mainWindow?.webContents.send('mini-mode-change', isMiniMode);
+    return isMiniMode;
+}
 
 function createWindow() {
     mainWindow = new BrowserWindow({
@@ -25,18 +116,23 @@ function createWindow() {
             nodeIntegration: false,
             contextIsolation: true,
             devTools: true,
+            // The timer runs here even while the window is minimized behind the
+            // floating mini timer, so its ticks must not be throttled.
+            backgroundThrottling: false,
         },
         icon: path.join(__dirname, 'assets/icon.png')
     });
 
-    if (process.env.NODE_ENV === 'development' || !app.isPackaged) {
-        mainWindow.loadURL('http://localhost:5173');
-    } else {
-        mainWindow.loadFile(path.join(__dirname, 'dist/index.html'));
-    }
+    loadRenderer(mainWindow);
 
     mainWindow.on('closed', () => {
         mainWindow = null;
+        miniWindow?.close();
+    });
+
+    // Opening the app from the taskbar while the mini timer floats = back to full app.
+    mainWindow.on('restore', () => {
+        if (isMiniMode) setMiniMode(false);
     });
 
     // Optimization: Don't show until ready to prevent flicker
@@ -52,7 +148,13 @@ function createTray() {
     
     tray = new Tray(resizedIcon || nativeImage.createEmpty());
     const contextMenu = Menu.buildFromTemplate([
-        { label: 'Show App', click: () => mainWindow?.show() },
+        {
+            label: 'Show App',
+            click: () => {
+                if (isMiniMode) setMiniMode(false);
+                else mainWindow?.show();
+            }
+        },
         { label: 'Quit', click: () => app.quit() }
     ]);
     tray.setToolTip('Shuuchuu');
@@ -128,27 +230,24 @@ ipcMain.handle('db-query', async (event, sql, params) => {
     return await dbManager.query(sql, params);
 });
 
-// Mini Mode Handlers
-ipcMain.handle('mini-mode-toggle', async (event, shouldEnter) => {
-    isMiniMode = shouldEnter;
-    
-    if (shouldEnter) {
-        mainWindow.setMinimumSize(320, 480);
-        mainWindow.setSize(320, 480);
-        mainWindow.setAlwaysOnTop(true, 'screen-saver');
-    } else {
-        mainWindow.setMinimumSize(1200, 800);
-        mainWindow.setSize(1200, 800);
-        mainWindow.setAlwaysOnTop(false);
-        mainWindow.center();
-    }
-    
-    // Notify renderer
-    mainWindow.webContents.send('mini-mode-change', isMiniMode);
-    return isMiniMode;
-});
+// Mini Mode Handlers: pin = minimize the app and float a small timer window.
+ipcMain.handle('mini-mode-toggle', async (event, shouldEnter) => setMiniMode(Boolean(shouldEnter)));
 
 ipcMain.handle('get-mini-mode', () => isMiniMode);
+
+// Main window renderer -> mini window: timer snapshot (about once a second).
+ipcMain.on('timer-state', (event, state) => {
+    lastTimerState = state;
+    if (miniWindow && !miniWindow.isDestroyed()) {
+        miniWindow.webContents.send('timer-state', state);
+    }
+});
+ipcMain.handle('get-timer-state', () => lastTimerState);
+
+// Mini window -> main window renderer: start / pause / resume.
+ipcMain.on('mini-command', (event, command) => {
+    mainWindow?.webContents.send('mini-command', command);
+});
 
 ipcMain.handle('show-notification', (event, { title, body }) => {
     new Notification({ title, body }).show();

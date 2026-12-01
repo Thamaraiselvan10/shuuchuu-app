@@ -1,3 +1,6 @@
+import { isDesktop, sendNativeNotification } from "../platform";
+import { isInTodayFocus } from "../utils/taskInsights";
+
 /**
  * NotificationService - Handles periodic motivational notifications
  * for habits, focus tasks, and goals
@@ -66,8 +69,8 @@ export const sendNotification = (title, body, icon = '🔔') => {
 
     try {
         // For Electron apps, use Electron's notification
-        if (window.electronAPI?.sendNotification) {
-            window.electronAPI.sendNotification({ title, body });
+        if (isDesktop()) {
+            sendNativeNotification({ title, body });
             return null;
         }
 
@@ -135,7 +138,7 @@ export const sendMotivationalNotification = (settings, data, onNotification = nu
     // Get pending items
     // Fix: completedToday is camelCase from habitService
     const pendingHabits = habits.filter(h => !h.completedToday && !h.completed_today); // Check both just in case
-    const focusTasks = tasks.filter(t => t.is_today_focus && t.status !== 'completed');
+    const focusTasks = tasks.filter(t => isInTodayFocus(t) && t.status !== 'completed');
     const activeGoals = goals.filter(g => g.status === 'active');
 
     let notificationSent = false;

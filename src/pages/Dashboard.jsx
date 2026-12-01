@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useTasks } from '../context/TasksContext';
+import { isInTodayFocus } from '../utils/taskInsights';
 import { useGoals } from '../context/GoalsContext';
 import { useTimerContext } from '../context/TimerContext';
 import { useProfile } from '../context/ProfileContext';
@@ -84,7 +85,7 @@ const Dashboard = () => {
 
     const pendingTasks = tasks.filter(t => t.status === 'pending');
     const completedTasks = tasks.filter(t => t.status === 'completed');
-    const todaysFocusTasks = tasks.filter(t => t.is_today_focus === 1 && t.status !== 'completed');
+    const todaysFocusTasks = tasks.filter(t => isInTodayFocus(t) && t.status !== 'completed');
 
     // Today's tasks
     const today = new Date();

@@ -1,6 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-
-const db = window.electronAPI;
+import { dbQuery, isDesktop } from "../platform";
 
 // LocalStorage Fallback Helper
 const getLocalEntries = () => {
@@ -14,8 +13,8 @@ const saveLocalEntries = (entries) => {
 
 export const diaryService = {
     getAll: async () => {
-        if (db) {
-            return await db.dbQuery('SELECT * FROM diary_entries ORDER BY created_at DESC');
+        if (isDesktop()) {
+            return await dbQuery('SELECT * FROM diary_entries ORDER BY created_at DESC');
         } else {
             const entries = getLocalEntries();
             return entries.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -23,8 +22,8 @@ export const diaryService = {
     },
 
     search: async (query) => {
-        if (db) {
-            return await db.dbQuery(`
+        if (isDesktop()) {
+            return await dbQuery(`
         SELECT * FROM diary_entries 
         WHERE title LIKE ? OR content LIKE ? 
         ORDER BY created_at DESC
@@ -50,12 +49,12 @@ export const diaryService = {
             updated_at: new Date().toISOString()
         };
 
-        if (db) {
+        if (isDesktop()) {
             const sql = `
         INSERT INTO diary_entries (id, title, content, mood, attachments, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `;
-            await db.dbQuery(sql, [
+            await dbQuery(sql, [
                 newEntry.id, newEntry.title, newEntry.content, newEntry.mood,
                 newEntry.attachments, newEntry.created_at, newEntry.updated_at
             ]);
@@ -73,11 +72,11 @@ export const diaryService = {
             updates.attachments = JSON.stringify(updates.attachments);
         }
 
-        if (db) {
+        if (isDesktop()) {
             const fields = Object.keys(updates).map(key => `${key} = ?`).join(', ');
             const values = [...Object.values(updates), new Date().toISOString(), id];
             const sql = `UPDATE diary_entries SET ${fields}, updated_at = ? WHERE id = ?`;
-            await db.dbQuery(sql, values);
+            await dbQuery(sql, values);
         } else {
             const entries = getLocalEntries();
             const index = entries.findIndex(e => e.id === id);
@@ -90,8 +89,8 @@ export const diaryService = {
     },
 
     delete: async (id) => {
-        if (db) {
-            await db.dbQuery('DELETE FROM diary_entries WHERE id = ?', [id]);
+        if (isDesktop()) {
+            await dbQuery('DELETE FROM diary_entries WHERE id = ?', [id]);
         } else {
             const entries = getLocalEntries();
             const filtered = entries.filter(e => e.id !== id);

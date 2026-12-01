@@ -107,6 +107,7 @@ const Settings = () => {
         { id: 'music', label: 'Focus Music', icon: <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" /></svg> },
         { id: 'notifications', label: 'Notifications', icon: <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg> },
         { id: 'shortcuts', label: 'Shortcuts', icon: <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg> },
+        { id: 'ai', label: 'AI Assistant', icon: <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><circle cx="12" cy="12" r="9" strokeWidth={2} /><path strokeLinecap="round" strokeWidth={2} d="M9 10h.01M15 10h.01M9 15c1 1 5 1 6 0" /></svg> },
         { id: 'data', label: 'Data', icon: <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg> },
         { id: 'help', label: 'Help & Guide', icon: <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> },
         { id: 'about', label: 'About', icon: <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> }
@@ -618,6 +619,33 @@ const Settings = () => {
                         </div>
                     </div>
                 )}
+
+                                {activeTab === 'ai' && (
+                    <div className="content-section">
+                        <h2>AI Assistant</h2>
+                        <p className="description">Where the AI assistant sends its requests. Keep the default while using local Ollama.</p>
+
+                        <div className="settings-list" style={{ marginTop: '20px' }}>
+                            <div className="setting-item-row">
+                                <div className="setting-meta">
+                                    <div className="setting-title">Endpoint address</div>
+                                    <div className="setting-desc">Your local Ollama server by default. Later this points to the Shuuchuu backend.</div>
+                                </div>
+                                <div className="setting-control">
+                                    <input
+                                        type="text"
+                                        value={settings.aiEndpoint ?? ''}
+                                        onChange={(e) => updateSettings({ aiEndpoint: e.target.value.trim() })}
+                                        placeholder="http://localhost:11434"
+                                        style={{ minWidth: '260px' }}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+
 
                 {activeTab === 'data' && (
                     <div className="content-section">

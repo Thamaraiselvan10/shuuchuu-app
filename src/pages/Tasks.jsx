@@ -1,19 +1,52 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { format } from 'date-fns';
+import { AlertCircle, Plus } from 'lucide-react';
 import { useTasks } from '../context/TasksContext';
 import { useToast } from '../context/ToastContext';
+import { useTimerContext } from '../context/TimerContext';
 import Button from '../components/Button';
 import Modal from '../components/Modal';
-import Input from '../components/Input';
-import DesktopIcon from '../components/DesktopIcon';
 import TaskWindow from '../components/TaskWindow';
 import IconPicker from '../components/IconPicker';
-import { format } from 'date-fns';
-import { Timer, AlertCircle } from 'lucide-react';
+import TodayFocusPanel from '../components/tasks/TodayFocusPanel';
+import ProgressPanel from '../components/tasks/ProgressPanel';
+import FocusPicker from '../components/tasks/FocusPicker';
+import RescheduleModal from '../components/tasks/RescheduleModal';
+import CategoryCard from '../components/tasks/CategoryCard';
+import NewTaskModal from '../components/tasks/NewTaskModal';
+import {
+    dayKey, isInTodayFocus, getCarryOverCandidates, getFocusProgress, buildNudges,
+    computeProgress, categoryStats, completionsOnDay, truncate, MAX_VISIBLE_NUDGES,
+    LEGACY_DEFAULT_CATEGORIES,
+} from '../utils/taskInsights';
+import '../components/tasks/tasks.css';
+
+// Per-viewer UI memory. Storage can be unavailable; the page works without it.
+const readStore = (key, fallback) => {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw === null ? fallback : JSON.parse(raw);
+    } catch {
+        return fallback;
+    }
+};
+const writeStore = (key, value) => {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        // ignore
+    }
+};
 
 const Tasks = () => {
-    const { tasks, addTask, deleteTask, toggleTaskStatus, updateTask, updateTaskStatus, updateTaskPriority } = useTasks();
+    const {
+        tasks, completions, loading, addTask, deleteTask, toggleTaskStatus, updateTask,
+        updateTaskStatus, updateTaskPriority, setTodayFocus,
+    } = useTasks();
     const { showToast } = useToast();
+    const timer = useTimerContext();
+    const navigate = useNavigate();
 
     // Categories with icons
     const [categories, setCategories] = useState(() => {
@@ -42,14 +75,8 @@ const Tasks = () => {
             console.error('Failed to load categories:', e);
         }
 
-        return [
-            { name: 'General', icon: '📝' },
-            { name: 'Work', icon: '💼' },
-            { name: 'Personal', icon: '👤' },
-            { name: 'Study', icon: '📚' },
-            { name: 'Goal', icon: '🎯' },
-            { name: 'Events', icon: '📅' }
-        ];
+        // No ready-made categories: the user creates their own (ownership, own mental model).
+        return [];
     });
 
     // Window management state - persist open windows across navigation
@@ -76,17 +103,9 @@ const Tasks = () => {
     const [isNewCategoryModalOpen, setIsNewCategoryModalOpen] = useState(false);
     const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-    const [isFocusModalOpen, setIsFocusModalOpen] = useState(false);
+    const [isPickerOpen, setIsPickerOpen] = useState(false);
+    const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
     const [isCategoryLimitModalOpen, setIsCategoryLimitModalOpen] = useState(false);
-    const [pinnedCategories, setPinnedCategories] = useState(() => {
-        try {
-            const saved = localStorage.getItem('pinnedCategories');
-            return saved ? JSON.parse(saved) : [];
-        } catch {
-            return [];
-        }
-    });
-    const [isPinCategoryModalOpen, setIsPinCategoryModalOpen] = useState(false);
     const [isContentBlurred, setIsContentBlurred] = useState(() => {
         const saved = localStorage.getItem('isContentBlurred');
         return saved ? JSON.parse(saved) : false;
@@ -95,11 +114,6 @@ const Tasks = () => {
     const toggleContentBlur = () => {
         setIsContentBlurred(!isContentBlurred);
     };
-
-    // Persist pinned categories
-    useEffect(() => {
-        localStorage.setItem('pinnedCategories', JSON.stringify(pinnedCategories));
-    }, [pinnedCategories]);
 
     // Persist blur state and auto-clean
     useEffect(() => {
@@ -113,52 +127,53 @@ const Tasks = () => {
         localStorage.setItem('isContentBlurred', JSON.stringify(isContentBlurred));
     }, [isContentBlurred]);
 
-    const toggleCategoryPin = (catName) => {
-        if (pinnedCategories.includes(catName)) {
-            setPinnedCategories(pinnedCategories.filter(c => c !== catName));
-        } else {
-            if (pinnedCategories.length < 5) {
-                setPinnedCategories([...pinnedCategories, catName]);
-            } else {
-                showToast('You can only pin up to 5 categories', 'warning');
-            }
-        }
-    };
-    const [selectedCategoryForFocus, setSelectedCategoryForFocus] = useState(null);
-    const [selectedTasksForFocus, setSelectedTasksForFocus] = useState([]);
     const [itemToDelete, setItemToDelete] = useState(null);
     const [deleteType, setDeleteType] = useState(null); // 'task' or 'category'
 
-    // New task form
-    const [newTask, setNewTask] = useState({
-        title: '',
-        description: '',
-        category: 'General',
-        priority: 0,
-        due_at: ''
-    });
-
-    // Event Creation State
-    const [isEventModalOpen, setIsEventModalOpen] = useState(false);
-    const [newEvent, setNewEvent] = useState({
-        title: '',
-        category: 'Event',
-        due_at: ''
-    });
-
-    // Event specific categories
-    const eventCategories = ['Event', 'Work', 'Personal', 'Health', 'Learning', 'Meeting', 'Deadline'];
+    // New task form: which category it opens with, and whether "Add to today" starts on.
+    const [taskFormDefaults, setTaskFormDefaults] = useState({ category: '', toToday: false });
+    // When there are no categories yet, creating a task first asks for a category,
+    // then continues to the task form.
+    const [pendingTaskAfterCategory, setPendingTaskAfterCategory] = useState(null);
 
     // New category form
     const [newCategory, setNewCategory] = useState({ name: '', icon: '📁' });
 
-    // Selected icon for context menu
-    const [selectedIcon, setSelectedIcon] = useState(null);
+    // Context menu
     const [contextMenu, setContextMenu] = useState(null);
 
     // Refs
-    const descRef = useRef(null);
     const containerRef = useRef(null);
+
+    // One-time cleanup: older versions created General, Work, Personal, Study,
+    // Goal and Events automatically. Remove the ones that hold no tasks.
+    useEffect(() => {
+        if (loading || readStore('task_default_categories_pruned', false)) return;
+        const used = new Set(tasks.map(t => t.category));
+        setCategories(prev => prev.filter(c => !LEGACY_DEFAULT_CATEGORIES.includes(c.name) || used.has(c.name)));
+        writeStore('task_default_categories_pruned', true);
+    }, [loading, tasks]);
+
+    // "Now" ticks every minute so nudges, due labels and the day rollover stay current.
+    const [now, setNow] = useState(() => new Date());
+    useEffect(() => {
+        const id = setInterval(() => setNow(new Date()), 60000);
+        return () => clearInterval(id);
+    }, []);
+    const today = dayKey(now);
+
+    // Dismissed nudges reset every day.
+    const [dismissedNudges, setDismissedNudges] = useState(() => {
+        const saved = readStore('tasks_nudges_dismissed', null);
+        return saved && saved.day === dayKey() ? saved.ids : [];
+    });
+    const [carryDismissedDay, setCarryDismissedDay] = useState(() => readStore('tasks_carryover_dismissed_day', null));
+    const [doneOpen, setDoneOpen] = useState(() => readStore('tasks_done_today_open', true));
+    const [highlightFocus, setHighlightFocus] = useState(false);
+
+    useEffect(() => {
+        writeStore('tasks_nudges_dismissed', { day: today, ids: dismissedNudges });
+    }, [dismissedNudges, today]);
 
     // Save categories to localStorage
     useEffect(() => {
@@ -185,14 +200,13 @@ const Tasks = () => {
         sessionStorage.setItem('desktop_window_sizes', JSON.stringify(windowSizes));
     }, [windowSizes]);
 
-    // Check URL params and auto-open Focus window if ?focus=true
+    // ?focus=true (from the Dashboard) briefly highlights Today's Focus, which now leads the page.
     const [searchParams] = useSearchParams();
     useEffect(() => {
         if (searchParams.get('focus') === 'true') {
-            // Small delay to ensure component is mounted
-            setTimeout(() => {
-                openFocusWindow();
-            }, 100);
+            setHighlightFocus(true);
+            const id = setTimeout(() => setHighlightFocus(false), 1600);
+            return () => clearTimeout(id);
         }
     }, [searchParams]);
 
@@ -205,7 +219,7 @@ const Tasks = () => {
                 const newCategories = usedCategories
                     .filter(name => !existingNames.includes(name))
                     .map(name => ({ name, icon: getDefaultIcon(name) }));
-                return [...prev, ...newCategories];
+                return newCategories.length ? [...prev, ...newCategories] : prev;
             });
         }
     }, [tasks]);
@@ -226,7 +240,27 @@ const Tasks = () => {
         return iconMap[name] || '📁';
     }
 
-    // Window management functions
+    // ---------- Derived data ----------
+    const categoriesByName = useMemo(
+        () => Object.fromEntries(categories.map(c => [c.name, c])),
+        [categories]
+    );
+    const focusProgress = useMemo(
+        () => getFocusProgress({ tasks, completions, now }),
+        [tasks, completions, now]
+    );
+    const nudges = useMemo(
+        () => buildNudges({ focusTasks: focusProgress.open, now, dismissedIds: dismissedNudges }).slice(0, MAX_VISIBLE_NUDGES),
+        [focusProgress.open, now, dismissedNudges]
+    );
+    const carryOverAll = useMemo(() => getCarryOverCandidates(tasks, now), [tasks, now]);
+    const carryOver = carryDismissedDay === today ? [] : carryOverAll;
+    const carryOverIds = useMemo(() => new Set(carryOverAll.map(t => t.id)), [carryOverAll]);
+    const doneToday = useMemo(() => completionsOnDay(completions, now), [completions, now]);
+    const stats = useMemo(() => computeProgress({ completions, tasks, now }), [completions, tasks, now]);
+    const focusMinutesToday = timer?.getTodayMinutes ? timer.getTodayMinutes() : 0;
+
+    // ---------- Window management ----------
     const openCategoryWindow = (category) => {
         if (minimizedWindows.includes(category.name)) {
             // Restore from minimized
@@ -284,40 +318,52 @@ const Tasks = () => {
         setWindowSizes(prev => ({ ...prev, [name]: size }));
     };
 
-    // Task functions
-    const handleCreateTask = async () => {
-        if (!newTask.title.trim()) return;
-
-        const taskToCreate = {
-            ...newTask,
-            due_at: newTask.due_at ? new Date(newTask.due_at).toISOString() : null
-        };
-
-        await addTask(taskToCreate);
-        setNewTask({ title: '', description: '', category: 'General', priority: 0, due_at: '' });
-        setIsNewTaskModalOpen(false);
-        showToast('Task created successfully!', 'success');
-    };
-
-    const handleCreateEvent = async () => {
-        if (!newEvent.title.trim() || !newEvent.due_at) {
-            showToast('Please provide a title and date', 'error');
+    // Open Today's Focus as a board window
+    const openFocusWindow = () => {
+        const focusWindowName = "Today's Focus";
+        if (minimizedWindows.includes(focusWindowName)) {
+            setMinimizedWindows(prev => prev.filter(n => n !== focusWindowName));
+            bringToFront(focusWindowName);
             return;
         }
 
-        const eventToCreate = {
-            title: newEvent.title,
-            description: 'Event created from Quick Actions',
-            category: newEvent.category,
-            priority: 1, // Medium priority by default for events
-            due_at: new Date(newEvent.due_at).toISOString(),
-            status: 'pending'
-        };
+        if (!openWindows.find(w => w.name === focusWindowName)) {
+            setOpenWindows(prev => [...prev, {
+                name: focusWindowName,
+                icon: '📌',
+                type: 'focus', // Special identifier
+                zIndex: Math.max(...prev.map(w => w.zIndex || 0), 0) + 1
+            }]);
+            setWindowPositions(prev => ({
+                ...prev,
+                [focusWindowName]: { x: 100, y: 100 }
+            }));
+        } else {
+            bringToFront(focusWindowName);
+        }
+    };
 
-        await addTask(eventToCreate);
-        setNewEvent({ title: '', category: 'Event', due_at: '' });
-        setIsEventModalOpen(false);
-        showToast('Event created successfully!', 'success');
+    // ---------- Task actions ----------
+    const openNewTaskModal = (categoryName, { toToday = false } = {}) => {
+        if (categories.length === 0) {
+            // Categories come first, and the user names them.
+            setPendingTaskAfterCategory({ toToday });
+            setIsNewCategoryModalOpen(true);
+            return;
+        }
+        const valid = categories.some(c => c.name === categoryName);
+        setTaskFormDefaults({ category: valid ? categoryName : categories[0].name, toToday });
+        setIsNewTaskModalOpen(true);
+    };
+
+    const handleCreateTask = async (taskToCreate, { addToToday }) => {
+        try {
+            await addTask(taskToCreate);
+            setIsNewTaskModalOpen(false);
+            showToast(addToToday ? 'Task created and added to today' : 'Task created', 'success');
+        } catch {
+            showToast('Could not save the task. Restart the app if this keeps happening.', 'error');
+        }
     };
 
     const handleDeleteTask = async (id) => {
@@ -341,7 +387,73 @@ const Tasks = () => {
         setDeleteType(null);
     };
 
-    // Category functions
+    const handleCompleteFocusTask = async (task) => {
+        await updateTaskStatus(task.id, 'completed');
+        const remaining = focusProgress.open.length - 1;
+        showToast(
+            remaining > 0 ? `Done: ${truncate(task.title, 32)}. ${remaining} to go.` : 'That\'s everything you picked for today.',
+            'success'
+        );
+    };
+
+    // ▶ Focus: commit to the task (In progress) and open Focus Time.
+    const handleStartFocus = useCallback(async (task) => {
+        if (task.status === 'pending') {
+            await updateTaskStatus(task.id, 'progress');
+        }
+        navigate('/focus', { state: { autoStart: true, taskId: task.id, taskTitle: task.title, timestamp: Date.now() } });
+    }, [updateTaskStatus, navigate]);
+
+    const handleRemoveFromFocus = async (task) => {
+        await setTodayFocus([task.id], false);
+        showToast(`Moved out of today. It's still in ${task.category || 'its category'}.`, 'info');
+    };
+
+    const handlePickerConfirm = async (ids) => {
+        await setTodayFocus(ids, true);
+        setIsPickerOpen(false);
+        showToast(ids.length === 1 ? 'Added 1 task to today' : `Added ${ids.length} tasks to today`, 'success');
+    };
+
+    const handleCarryAdd = async () => {
+        const ids = carryOverAll.map(t => t.id);
+        await setTodayFocus(ids, true);
+        showToast(ids.length === 1 ? 'Added it back to today' : `Added ${ids.length} tasks back to today`, 'success');
+    };
+
+    // "Not now": clear the old focus flag. The tasks stay in their categories, untouched.
+    const handleCarryDismiss = async () => {
+        setCarryDismissedDay(today);
+        writeStore('tasks_carryover_dismissed_day', today);
+        await setTodayFocus(carryOverAll.map(t => t.id), false);
+    };
+
+    const handleNudgeAction = (nudge) => {
+        if (nudge.action === 'reschedule') {
+            setIsRescheduleOpen(true);
+            return;
+        }
+        const task = focusProgress.open.find(t => t.id === nudge.taskId);
+        if (task) handleStartFocus(task);
+    };
+
+    const handleNudgeDismiss = (nudge) => {
+        setDismissedNudges(prev => (prev.includes(nudge.id) ? prev : [...prev, nudge.id]));
+    };
+
+    const handleSetDue = async (task, iso) => {
+        await updateTask(task.id, { due_at: iso });
+        showToast(iso ? `New date set for ${truncate(task.title, 32)}` : 'Date removed', 'success');
+    };
+
+    const toggleDoneOpen = () => {
+        setDoneOpen(prev => {
+            writeStore('tasks_done_today_open', !prev);
+            return !prev;
+        });
+    };
+
+    // ---------- Category actions ----------
     const CATEGORY_LIMIT = 15;
 
     const handleCreateCategory = () => {
@@ -368,9 +480,24 @@ const Tasks = () => {
         setNewCategory({ name: '', icon: '📁' });
         setIsNewCategoryModalOpen(false);
         showToast('Category created!', 'success');
+
+        if (isNewTaskModalOpen) {
+            // Created from inside the task form: select it there.
+            setTaskFormDefaults(prev => ({ ...prev, category: category.name }));
+        } else if (pendingTaskAfterCategory) {
+            // First category: continue straight to the task the user wanted to add.
+            setTaskFormDefaults({ category: category.name, toToday: pendingTaskAfterCategory.toToday });
+            setPendingTaskAfterCategory(null);
+            setIsNewTaskModalOpen(true);
+        }
     };
 
-    const handleIconContextMenu = (e, category) => {
+    const closeCategoryModal = () => {
+        setIsNewCategoryModalOpen(false);
+        setPendingTaskAfterCategory(null);
+    };
+
+    const handleCategoryMenu = (e, category) => {
         e.preventDefault();
         setContextMenu({
             type: 'category',
@@ -378,7 +505,6 @@ const Tasks = () => {
             y: e.clientY,
             data: category
         });
-        setSelectedIcon(category.name);
     };
 
     const handleTaskContextMenu = (e, task) => {
@@ -410,361 +536,103 @@ const Tasks = () => {
         return tasks.filter(t => t.category === categoryName);
     };
 
-    // Get task count for a category
-    const getTaskCount = (categoryName) => {
-        return tasks.filter(t => t.category === categoryName && t.status !== 'completed').length;
-    };
-
-    // Open task modal with pre-selected category
-    const openNewTaskModal = (categoryName = 'General') => {
-        setNewTask(prev => ({ ...prev, category: categoryName }));
-        setIsNewTaskModalOpen(true);
-    };
-
-    // Focus Mode Logic
-    const handleAddToFocus = async () => {
-        try {
-            await Promise.all(selectedTasksForFocus.map(taskId =>
-                updateTask(taskId, { is_today_focus: 1 })
-            ));
-            setIsFocusModalOpen(false);
-            setSelectedTasksForFocus([]);
-            showToast('Tasks added to Today\'s Focus', 'success');
-        } catch (error) {
-            showToast('Failed to update tasks', 'error');
-        }
-    };
-
-    const toggleTaskSelection = (taskId) => {
-        setSelectedTasksForFocus(prev =>
-            prev.includes(taskId)
-                ? prev.filter(id => id !== taskId)
-                : [...prev, taskId]
-        );
-    };
-
-    const removeFromFocus = async (e, task) => {
-        e.stopPropagation();
-        await updateTask(task.id, { is_today_focus: 0 });
-        showToast('Removed from focus', 'info');
-    };
-
-    // Open Today's Focus Window
-    const openFocusWindow = () => {
-        const focusWindowName = "Today's Focus";
-        if (minimizedWindows.includes(focusWindowName)) {
-            setMinimizedWindows(prev => prev.filter(n => n !== focusWindowName));
-            bringToFront(focusWindowName);
-            return;
-        }
-
-        if (!openWindows.find(w => w.name === focusWindowName)) {
-            setOpenWindows(prev => [...prev, {
-                name: focusWindowName,
-                icon: '📌',
-                type: 'focus', // Special identifier
-                zIndex: Math.max(...prev.map(w => w.zIndex || 0), 0) + 1
-            }]);
-            setWindowPositions(prev => ({
-                ...prev,
-                [focusWindowName]: { x: 100, y: 100 }
-            }));
-        } else {
-            bringToFront(focusWindowName);
-        }
-    };
-
     return (
-        <div className="desktop-container" ref={containerRef} onClick={() => setSelectedIcon(null)}>
+        <div className="desktop-container" ref={containerRef}>
             {/* Desktop Background Grid Pattern */}
             <div className="desktop-background"></div>
 
-            {/* Desktop Icons Area */}
-            <div className={`desktop-icons-area ${isContentBlurred ? 'blurred' : ''}`}>
-                {/* Desktop Icons */}
-                <DesktopIcon
-                    icon="📝"
-                    name="Notes"
-                    onDoubleClick={() => navigate('/notes')}
-                    isSelected={selectedIcon === "Notes"}
-                    onSelect={() => setSelectedIcon("Notes")}
-                />
-                <DesktopIcon
-                    icon="📌"
-                    name="Today's Focus"
-                    taskCount={tasks.filter(t => t.is_today_focus === 1 && t.status !== 'completed').length}
-                    onDoubleClick={openFocusWindow}
-                    onContextMenu={(e) => { e.preventDefault(); }}
-                    isSelected={selectedIcon === "Today's Focus"}
-                    onSelect={() => setSelectedIcon("Today's Focus")}
-                />
-                {categories.map((category) => (
-                    <DesktopIcon
-                        key={category.name}
-                        icon={category.icon}
-                        name={category.name}
-                        taskCount={getTaskCount(category.name)}
-                        onDoubleClick={() => openCategoryWindow(category)}
-                        onContextMenu={(e) => handleIconContextMenu(e, category)}
-                        isSelected={selectedIcon === category.name}
-                        onSelect={() => setSelectedIcon(category.name)}
+            <div className={`tk-page tk-scroll ${isContentBlurred ? 'blurred' : ''}`}>
+                <header className="tk-header">
+                    <div>
+                        <h1 className="tk-title">Tasks</h1>
+                        <p className="tk-date">{format(now, 'EEEE, d MMMM')}</p>
+                    </div>
+                    <button type="button" className="tk-btn tk-btn-primary tk-btn-lg" onClick={() => openNewTaskModal()}>
+                        <Plus size={16} /> New task
+                    </button>
+                </header>
+
+                <div className="tk-top">
+                    <TodayFocusPanel
+                        now={now}
+                        progress={focusProgress}
+                        nudges={nudges}
+                        carryOver={carryOver}
+                        categoriesByName={categoriesByName}
+                        doneToday={doneToday}
+                        hasAnyTasks={tasks.some(t => t.status !== 'completed')}
+                        highlight={highlightFocus}
+                        doneOpen={doneOpen}
+                        onToggleDone={toggleDoneOpen}
+                        onComplete={handleCompleteFocusTask}
+                        onStartFocus={handleStartFocus}
+                        onRemove={handleRemoveFromFocus}
+                        onOpenPicker={() => setIsPickerOpen(true)}
+                        onCreateTask={() => openNewTaskModal(undefined, { toToday: true })}
+                        onOpenWindow={openFocusWindow}
+                        onCarryAdd={handleCarryAdd}
+                        onCarryDismiss={handleCarryDismiss}
+                        onNudgeAction={handleNudgeAction}
+                        onNudgeDismiss={handleNudgeDismiss}
                     />
-                ))}
-
-                {/* Add Category Icon */}
-                <div
-                    className="desktop-icon add-icon"
-                    onDoubleClick={() => setIsNewCategoryModalOpen(true)}
-                    title="Add new category"
-                >
-                    <div className="desktop-icon-image add">
-                        <span className="desktop-icon-emoji">➕</span>
-                    </div>
-                    <div className="desktop-icon-label">New Category</div>
-                </div>
-            </div>
-
-            {/* Productivity Dashboard - Below Icons */}
-            <div className={`productivity-dashboard ${isContentBlurred ? 'blurred' : ''}`}>
-                {/* Stats Cards - Dashboard Style */}
-                <div className="stats-row">
-                    <div className="dash-stat-card">
-                        <div className="dash-stat-icon" style={{ background: 'rgba(46, 204, 113, 0.15)' }}>
-                            <span style={{ color: '#2ecc71' }}>✓</span>
-                        </div>
-                        <div className="dash-stat-content">
-                            <span className="dash-stat-value">{tasks.filter(t => t.status === 'completed').length}/{tasks.length}</span>
-                            <span className="dash-stat-label">Tasks Done</span>
-                        </div>
-                    </div>
-                    <div className="dash-stat-card">
-                        <div className="dash-stat-icon" style={{ background: 'rgba(155, 89, 182, 0.15)' }}>
-                            <span style={{ color: '#9b59b6' }}>📋</span>
-                        </div>
-                        <div className="dash-stat-content">
-                            <span className="dash-stat-value">{tasks.filter(t => t.status === 'pending').length}</span>
-                            <span className="dash-stat-label">To Do</span>
-                        </div>
-                    </div>
-                    <div className="dash-stat-card">
-                        <div className="dash-stat-icon" style={{ background: 'rgba(52, 152, 219, 0.15)' }}>
-                            <span style={{ color: '#3498db' }}>🚀</span>
-                        </div>
-                        <div className="dash-stat-content">
-                            <span className="dash-stat-value">{tasks.filter(t => t.status === 'progress').length}</span>
-                            <span className="dash-stat-label">In Progress</span>
-                        </div>
-                    </div>
-                    <div className="dash-stat-card">
-                        <div className="dash-stat-icon" style={{ background: 'rgba(255, 77, 77, 0.15)' }}>
-                            <span style={{ color: '#ff4d4d' }}>⚠</span>
-                        </div>
-                        <div className="dash-stat-content">
-                            <span className="dash-stat-value">
-                                {tasks.filter(t => t.due_at && new Date(t.due_at) < new Date() && t.status !== 'completed').length}
-                            </span>
-                            <span className="dash-stat-label">Overdue</span>
-                        </div>
-                    </div>
+                    <ProgressPanel
+                        stats={stats}
+                        focusMinutesToday={focusMinutesToday}
+                        dailyGoalHours={timer?.dailyGoalHours}
+                        onReschedule={() => setIsRescheduleOpen(true)}
+                    />
                 </div>
 
-                {/* Quick Actions & Recent Tasks */}
-                <div className="dashboard-widgets">
-                    {/* Quick Actions */}
-                    <div className="widget quick-actions">
-                        <h3>⚡ Quick Actions</h3>
-                        <div className="action-buttons">
-                            <button onClick={() => openNewTaskModal()} className="action-btn primary">
-                                <span>➕</span> New Task
-                            </button>
-                            <button onClick={() => setIsNewCategoryModalOpen(true)} className="action-btn">
-                                <span>📁</span> New Category
-                            </button>
-                            <button onClick={() => setIsEventModalOpen(true)} className="action-btn">
-                                <span>📅</span> Create Event
-                            </button>
-
-                        </div>
+                <section className="tk-cats-section" aria-labelledby="tk-cats-title">
+                    <div className="tk-section-head">
+                        <h2 id="tk-cats-title" className="tk-section-title">
+                            Categories <span className="tk-pill">{categories.length}</span>
+                        </h2>
+                        {categories.length > 0 && <span className="tk-section-hint">Open a category to see its board</span>}
                     </div>
-
-                    {/* Recent/Today's Tasks */}
-                    <div className="widget recent-tasks">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                            <h3 style={{ margin: 0 }}>📌 Today's Focus</h3>
-                            <div style={{ display: 'flex', gap: '8px' }}>
-                                <button
-                                    onClick={openFocusWindow}
-                                    className="action-btn-icon"
-                                    title="Open Full View"
-                                    style={{
-                                        background: 'var(--nav-hover-bg)',
-                                        border: '1px solid var(--border-color)',
-                                        borderRadius: '50%',
-                                        width: '28px',
-                                        height: '28px',
-                                        cursor: 'pointer',
-                                        color: 'var(--text-color)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center'
-                                    }}
-                                >
-                                    ⤢
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        setSelectedCategoryForFocus(categories[0]?.name);
-                                        setIsFocusModalOpen(true);
-                                    }}
-                                    className="action-btn-icon"
-                                    title="Add tasks to focus"
-                                    style={{
-                                        background: 'var(--nav-hover-bg)',
-                                        border: '1px solid var(--border-color)',
-                                        borderRadius: '50%',
-                                        width: '28px',
-                                        height: '28px',
-                                        cursor: 'pointer',
-                                        color: 'var(--text-color)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center'
-                                    }}
-                                >
-                                    ＋
-                                </button>
+                    {categories.length === 0 && (
+                        <div className="tk-card tk-cats-empty">
+                            <span className="tk-empty-icon"><Plus size={22} /></span>
+                            <div>
+                                <h3>Make this space yours</h3>
+                                <p>
+                                    Categories are your own lists: a class, a project, home, a side hustle.
+                                    Create your first one, then add tasks to it.
+                                </p>
                             </div>
+                            <button type="button" className="tk-btn tk-btn-primary" onClick={() => setIsNewCategoryModalOpen(true)}>
+                                <Plus size={15} /> Create a category
+                            </button>
                         </div>
-                        <div className="recent-list">
-                            {tasks
-                                .filter(t => t.is_today_focus === 1 && t.status !== 'completed')
-                                .sort((a, b) => {
-                                    if (a.priority !== b.priority) return b.priority - a.priority;
-                                    if (a.due_at && b.due_at) return new Date(a.due_at) - new Date(b.due_at);
-                                    return 0;
-                                })
-                                .slice(0, 4)
-                                .map(task => (
-                                    <div key={task.id} className="recent-task-item">
-                                        <span className={`priority-dot p${task.priority}`}></span>
-                                        <span className="recent-task-title">{task.title}</span>
-                                        <span className="recent-task-category">{task.category}</span>
-                                        <button
-                                            onClick={(e) => removeFromFocus(e, task)}
-                                            style={{
-                                                background: 'transparent',
-                                                border: 'none',
-                                                color: '#ff4444',
-                                                cursor: 'pointer',
-                                                opacity: 0.6,
-                                                fontSize: '12px',
-                                                marginLeft: 'auto',
-                                                padding: '4px'
-                                            }}
-                                            title="Remove from focus"
-                                        >
-                                            ×
-                                        </button>
-                                    </div>
-                                ))
-                            }
-                            {tasks.filter(t => t.is_today_focus === 1 && t.status !== 'completed').length === 0 && (
-                                <div className="no-tasks-msg">
-                                    <p>Select tasks to focus on today!</p>
-                                    <Button onClick={() => setIsFocusModalOpen(true)} style={{ marginTop: '10px', fontSize: '0.8rem' }}>Select Tasks</Button>
-                                </div>
-                            )}
-                        </div>
+                    )}
+                    <div className="tk-cats" hidden={categories.length === 0}>
+                        {categories.map(category => (
+                            <CategoryCard
+                                key={category.name}
+                                category={category}
+                                stats={categoryStats({ tasks, completions, categoryName: category.name, now })}
+                                onOpen={openCategoryWindow}
+                                onAddTask={(name) => openNewTaskModal(name)}
+                                onMore={handleCategoryMenu}
+                            />
+                        ))}
+                        <button
+                            type="button"
+                            className="tk-cat tk-cat-new"
+                            onClick={() => setIsNewCategoryModalOpen(true)}
+                        >
+                            <span className="tk-cat-new-icon"><Plus size={18} /></span>
+                            New category
+                        </button>
                     </div>
-
-                    {/* Category Overview */}
-                    {/* Category Overview */}
-                    <div className="widget category-overview">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                            <h3 style={{ margin: 0 }}>📊 Category Overview</h3>
-                            {pinnedCategories.length < 5 && (
-                                <button
-                                    onClick={() => setIsPinCategoryModalOpen(true)}
-                                    className="action-btn-icon"
-                                    title="Pin Category"
-                                    style={{
-                                        background: 'var(--nav-hover-bg)',
-                                        border: '1px solid var(--border-color)',
-                                        borderRadius: '50%',
-                                        width: '24px',
-                                        height: '24px',
-                                        cursor: 'pointer',
-                                        color: 'var(--text-color)',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        fontSize: '12px'
-                                    }}
-                                >
-                                    ＋
-                                </button>
-                            )}
-                        </div>
-
-                        {pinnedCategories.length === 0 ? (
-                            <div className="no-tasks-msg" style={{ padding: '20px 0' }}>
-                                <p style={{ marginBottom: '10px' }}>Pin up to 5 categories to specificially track their progress.</p>
-                                <Button onClick={() => setIsPinCategoryModalOpen(true)} style={{ fontSize: '0.8rem' }}>
-                                    <span>📌</span> Pin Category
-                                </Button>
-                            </div>
-                        ) : (
-                            <div className="category-bars">
-                                {pinnedCategories.map(catName => {
-                                    const cat = categories.find(c => c.name === catName);
-                                    if (!cat) return null;
-
-                                    const count = getTaskCount(cat.name);
-                                    const maxCount = Math.max(...categories.map(c => getTaskCount(c.name)), 1);
-                                    const percentage = (count / maxCount) * 100;
-                                    return (
-                                        <div key={cat.name} className="category-bar-item" style={{ position: 'relative' }}>
-                                            <div className="bar-label">
-                                                <span>{cat.icon} {cat.name}</span>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                    <span>{count}</span>
-                                                    <button
-                                                        onClick={() => toggleCategoryPin(cat.name)}
-                                                        style={{
-                                                            background: 'transparent',
-                                                            border: 'none',
-                                                            color: 'var(--text-color)',
-                                                            opacity: 0.3,
-                                                            cursor: 'pointer',
-                                                            padding: 0,
-                                                            display: 'flex',
-                                                            alignItems: 'center'
-                                                        }}
-                                                        onMouseEnter={(e) => e.target.style.opacity = '1'}
-                                                        onMouseLeave={(e) => e.target.style.opacity = '0.3'}
-                                                        title="Unpin"
-                                                    >
-                                                        ×
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            <div className="bar-track">
-                                                <div className="bar-fill" style={{ width: `${percentage}%` }}></div>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-                </div>
+                </section>
             </div>
 
             {/* Open Windows */}
             {openWindows.map((window) => {
                 const isFocusWindow = window.type === 'focus';
                 const windowTasks = isFocusWindow
-                    ? tasks.filter(t => t.is_today_focus === 1)
+                    ? tasks.filter(t => isInTodayFocus(t, now))
                     : getTasksForCategory(window.name);
 
                 return (
@@ -818,17 +686,6 @@ const Tasks = () => {
                     })}
                 </div>
             )}
-
-            {/* Floating Action Buttons */}
-            <div className="desktop-fab-container">
-                <button
-                    className="desktop-fab primary"
-                    onClick={() => openNewTaskModal()}
-                    title="Add new task"
-                >
-                    <span>+</span>
-                </button>
-            </div>
 
             {/* Context Menu */}
             {contextMenu && (
@@ -896,84 +753,47 @@ const Tasks = () => {
                 </div>
             )}
 
-            {/* New Task Modal */}
-            <Modal isOpen={isNewTaskModalOpen} onClose={() => setIsNewTaskModalOpen(false)} title="New Task">
-                <div style={{ display: 'flex', gap: '24px' }}>
-                    {/* Left Column: Title & Description */}
-                    <div style={{ flex: 1.5, display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-color)' }}>Title</label>
-                            <input
-                                type="text"
-                                value={newTask.title}
-                                onChange={e => setNewTask({ ...newTask, title: e.target.value })}
-                                placeholder="What needs to be done?"
-                                className="anime-input"
-                                autoFocus
-                                onKeyDown={(e) => e.key === 'Enter' && descRef.current?.focus()}
-                            />
-                        </div>
-                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-color)' }}>Description</label>
-                            <textarea
-                                ref={descRef}
-                                value={newTask.description}
-                                onChange={e => setNewTask({ ...newTask, description: e.target.value })}
-                                placeholder="Add details..."
-                                className="anime-input"
-                                style={{ flex: 1, minHeight: '100px', resize: 'none', fontFamily: 'inherit' }}
-                            />
-                        </div>
-                    </div>
+            {/* Today's Focus picker (TASK-1, TASK-2) */}
+            <FocusPicker
+                isOpen={isPickerOpen}
+                onClose={() => setIsPickerOpen(false)}
+                tasks={tasks}
+                categories={categories}
+                carryOverIds={carryOverIds}
+                openFocusCount={focusProgress.open.length}
+                now={now}
+                onConfirm={handlePickerConfirm}
+                onCreateTask={() => { setIsPickerOpen(false); openNewTaskModal(undefined, { toToday: true }); }}
+            />
 
-                    {/* Right Column: Category, Priority, Due Date */}
-                    <div style={{ flex: 0.8, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-color)' }}>Category</label>
-                            <select
-                                value={newTask.category}
-                                onChange={e => setNewTask({ ...newTask, category: e.target.value })}
-                                className="anime-input"
-                                style={{ width: '100%', cursor: 'pointer' }}
-                            >
-                                {categories.map(cat => (
-                                    <option key={cat.name} value={cat.name}>{cat.icon} {cat.name}</option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-color)' }}>Priority</label>
-                            <select
-                                value={newTask.priority}
-                                onChange={e => setNewTask({ ...newTask, priority: parseInt(e.target.value) })}
-                                className="anime-input"
-                                style={{ width: '100%', cursor: 'pointer' }}
-                            >
-                                <option value={0}>🟢 Low</option>
-                                <option value={1}>🟡 Medium</option>
-                                <option value={2}>🔴 High</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500', color: 'var(--text-color)' }}>Due Date</label>
-                            <input
-                                type="datetime-local"
-                                value={newTask.due_at}
-                                onChange={e => setNewTask({ ...newTask, due_at: e.target.value })}
-                                className="anime-input"
-                                style={{ width: '100%' }}
-                                onKeyDown={(e) => e.key === 'Enter' && handleCreateTask()}
-                            />
-                        </div>
-                    </div>
-                </div>
-                <div style={{ marginTop: '20px' }}>
-                    <Button onClick={handleCreateTask} style={{ width: '100%' }}>Save Task</Button>
-                </div>
-            </Modal>
+            {/* Needs a new date */}
+            <RescheduleModal
+                isOpen={isRescheduleOpen}
+                onClose={() => setIsRescheduleOpen(false)}
+                tasks={stats.needNewDate}
+                categoriesByName={categoriesByName}
+                now={now}
+                onSetDue={handleSetDue}
+            />
+
+            {/* New Task */}
+            <NewTaskModal
+                isOpen={isNewTaskModalOpen}
+                onClose={() => setIsNewTaskModalOpen(false)}
+                categories={categories}
+                initialCategory={taskFormDefaults.category}
+                initialToToday={taskFormDefaults.toToday}
+                onCreate={handleCreateTask}
+                onNewCategory={() => setIsNewCategoryModalOpen(true)}
+            />
 
             {/* New Category Modal */}
-            <Modal isOpen={isNewCategoryModalOpen} onClose={() => setIsNewCategoryModalOpen(false)} title="New Category">
+            <Modal isOpen={isNewCategoryModalOpen} onClose={closeCategoryModal} title={categories.length === 0 ? 'Create your first category' : 'New Category'}>
+                {categories.length === 0 && (
+                    <p className="tk-picker-intro" style={{ marginBottom: '16px' }}>
+                        Group your tasks the way you think about your life. You can add more categories any time.
+                    </p>
+                )}
                 <div style={{ marginBottom: '15px' }}>
                     <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Category Name</label>
                     <input
@@ -1012,47 +832,6 @@ const Tasks = () => {
                 />
             )}
 
-            {/* Create Event Modal */}
-            <Modal isOpen={isEventModalOpen} onClose={() => setIsEventModalOpen(false)} title="Create New Event">
-                <div style={{ marginBottom: '15px' }}>
-                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Event Title</label>
-                    <input
-                        type="text"
-                        value={newEvent.title}
-                        onChange={e => setNewEvent({ ...newEvent, title: e.target.value })}
-                        placeholder="e.g. Team Meeting"
-                        className="anime-input"
-                        autoFocus
-                    />
-                </div>
-                <div style={{ marginBottom: '15px' }}>
-                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Date & Time</label>
-                    <input
-                        type="datetime-local"
-                        value={newEvent.due_at}
-                        onChange={e => setNewEvent({ ...newEvent, due_at: e.target.value })}
-                        className="anime-input"
-                        style={{ width: '100%' }}
-                    />
-                </div>
-                <div style={{ marginBottom: '20px' }}>
-                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Category</label>
-                    <select
-                        value={newEvent.category}
-                        onChange={e => setNewEvent({ ...newEvent, category: e.target.value })}
-                        className="anime-input"
-                        style={{ width: '100%', cursor: 'pointer' }}
-                    >
-                        {eventCategories.map(cat => (
-                            <option key={cat} value={cat}>{cat}</option>
-                        ))}
-                    </select>
-                </div>
-                <div style={{ marginTop: '20px', textAlign: 'right' }}>
-                    <Button onClick={handleCreateEvent}>Create Event</Button>
-                </div>
-            </Modal>
-
             {/* Delete Confirmation Modal */}
             <Modal isOpen={isDeleteModalOpen} onClose={() => setIsDeleteModalOpen(false)} title={`Delete ${deleteType === 'task' ? 'Task' : 'Category'}`}>
                 <div style={{ padding: '20px', textAlign: 'center' }}>
@@ -1065,105 +844,6 @@ const Tasks = () => {
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
                         <Button onClick={() => setIsDeleteModalOpen(false)} style={{ background: 'var(--card-bg)', color: 'var(--text-color)' }}>Cancel</Button>
                         <Button onClick={confirmDelete} style={{ background: '#ff4444', color: 'white' }}>Delete</Button>
-                    </div>
-                </div>
-            </Modal>
-
-            {/* Focus Selection Modal */}
-            <Modal isOpen={isFocusModalOpen} onClose={() => setIsFocusModalOpen(false)} title="Set Today's Focus">
-                <div style={{ display: 'flex', height: '400px', gap: '20px' }}>
-                    {/* Left: Categories */}
-                    <div style={{
-                        width: '200px',
-                        borderRight: '1px solid rgba(255,255,255,0.1)',
-                        paddingRight: '15px',
-                        overflowY: 'auto'
-                    }}>
-                        <h4 style={{ marginTop: 0, color: '#aaa', fontSize: '0.9rem' }}>CATEGORIES</h4>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                            {categories.map(cat => (
-                                <button
-                                    key={cat.name}
-                                    onClick={() => setSelectedCategoryForFocus(cat.name)}
-                                    style={{
-                                        textAlign: 'left',
-                                        padding: '10px',
-                                        background: selectedCategoryForFocus === cat.name ? 'rgba(73, 136, 196, 0.2)' : 'transparent',
-                                        border: 'none',
-                                        borderRadius: '8px',
-                                        color: selectedCategoryForFocus === cat.name ? '#4988C4' : '#e0e0e0',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '10px'
-                                    }}
-                                >
-                                    <span>{cat.icon}</span>
-                                    {cat.name}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Right: Tasks */}
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                        <h4 style={{ marginTop: 0, color: '#aaa', fontSize: '0.9rem' }}>
-                            TASKS IN "{selectedCategoryForFocus}"
-                        </h4>
-                        <div style={{ flex: 1, overflowY: 'auto', paddingRight: '5px' }}>
-                            {getTasksForCategory(selectedCategoryForFocus)
-                                .filter(t => t.status !== 'completed' && (!t.is_today_focus)) // Filter out completed and already focused
-                                .length === 0 ? (
-                                <div style={{ textAlign: 'center', marginTop: '50px', color: '#666' }}>
-                                    No available tasks in this category
-                                </div>
-                            ) : (
-                                getTasksForCategory(selectedCategoryForFocus)
-                                    .filter(t => t.status !== 'completed' && (!t.is_today_focus))
-                                    .map(task => (
-                                        <div
-                                            key={task.id}
-                                            onClick={() => toggleTaskSelection(task.id)}
-                                            style={{
-                                                padding: '12px',
-                                                marginBottom: '8px',
-                                                background: selectedTasksForFocus.includes(task.id) ? 'rgba(46, 204, 113, 0.15)' : 'rgba(255,255,255,0.03)',
-                                                border: selectedTasksForFocus.includes(task.id) ? '1px solid #2ecc71' : '1px solid transparent',
-                                                borderRadius: '8px',
-                                                cursor: 'pointer',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '10px'
-                                            }}
-                                        >
-                                            <div style={{
-                                                width: '18px',
-                                                height: '18px',
-                                                borderRadius: '4px',
-                                                border: selectedTasksForFocus.includes(task.id) ? 'none' : '2px solid #555',
-                                                background: selectedTasksForFocus.includes(task.id) ? '#2ecc71' : 'transparent',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                color: 'white',
-                                                fontSize: '12px'
-                                            }}>
-                                                {selectedTasksForFocus.includes(task.id) && '✓'}
-                                            </div>
-                                            <span>{task.title}</span>
-                                        </div>
-                                    ))
-                            )}
-                        </div>
-                        <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '15px', marginTop: '10px', textAlign: 'right' }}>
-                            <Button
-                                onClick={handleAddToFocus}
-                                disabled={selectedTasksForFocus.length === 0}
-                                style={{ opacity: selectedTasksForFocus.length === 0 ? 0.5 : 1 }}
-                            >
-                                Add to Focus ({selectedTasksForFocus.length})
-                            </Button>
-                        </div>
                     </div>
                 </div>
             </Modal>
@@ -1192,7 +872,7 @@ const Tasks = () => {
                         You've Reached the Limit
                     </h3>
                     <p style={{
-                        color: 'rgba(255, 255, 255, 0.7)',
+                        color: 'var(--text-muted)',
                         lineHeight: '1.6',
                         fontSize: '0.95rem',
                         margin: '0 0 24px'
@@ -1201,7 +881,7 @@ const Tasks = () => {
                         Too many categories can be overwhelming — focus on what truly matters!
                     </p>
                     <p style={{
-                        color: 'rgba(255, 255, 255, 0.5)',
+                        color: 'var(--text-muted)',
                         fontSize: '0.85rem',
                         fontStyle: 'italic',
                         margin: '0 0 24px'
@@ -1220,51 +900,6 @@ const Tasks = () => {
                 </div>
             </Modal>
 
-            {/* Pin Category Modal */}
-            <Modal isOpen={isPinCategoryModalOpen} onClose={() => setIsPinCategoryModalOpen(false)} title="Manage Pinned Categories">
-                <div style={{ padding: '20px', minWidth: '350px' }}>
-                    <p style={{ marginBottom: '15px', color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem' }}>
-                        Select up to 5 categories to pin to your overview ({pinnedCategories.length}/5):
-                    </p>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', maxHeight: '300px', overflowY: 'auto' }}>
-                        {categories.map(cat => {
-                            const isPinned = pinnedCategories.includes(cat.name);
-                            return (
-                                <button
-                                    key={cat.id}
-                                    onClick={() => toggleCategoryPin(cat.name)}
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '8px',
-                                        padding: '10px',
-                                        background: isPinned ? 'rgba(46, 204, 113, 0.15)' : 'var(--card-bg)',
-                                        border: isPinned ? '1px solid #2ecc71' : '1px solid var(--border-color)',
-                                        borderRadius: '8px',
-                                        color: isPinned ? '#2ecc71' : 'var(--text-color)',
-                                        cursor: 'pointer',
-                                        textAlign: 'left',
-                                        transition: 'all 0.2s',
-                                        opacity: (!isPinned && pinnedCategories.length >= 5) ? 0.5 : 1
-                                    }}
-                                    className="category-select-btn"
-                                    disabled={!isPinned && pinnedCategories.length >= 5}
-                                >
-                                    <span>{cat.icon}</span>
-                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: isPinned ? 600 : 400 }}>{cat.name}</span>
-                                    {isPinned && <span style={{ marginLeft: 'auto', fontSize: '12px' }}>✓</span>}
-                                </button>
-                            );
-                        })}
-                    </div>
-                    <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>
-                        <Button onClick={() => setIsPinCategoryModalOpen(false)} style={{ padding: '8px 24px' }}>
-                            Done
-                        </Button>
-                    </div>
-                </div>
-            </Modal>
-
             <style>{`
                 .desktop-container {
                     width: 100%;
@@ -1277,16 +912,14 @@ const Tasks = () => {
                     flex-direction: column;
                 }
 
-                .desktop-icons-area.blurred,
-                .productivity-dashboard.blurred,
+                .tk-scroll.blurred,
                 .minimized-dock.blurred {
                     filter: blur(8px);
                     pointer-events: none;
                     transition: filter 0.3s ease;
                 }
 
-                .desktop-icons-area,
-                .productivity-dashboard,
+                .tk-scroll,
                 .minimized-dock {
                     transition: filter 0.3s ease;
                 }
@@ -1297,285 +930,10 @@ const Tasks = () => {
                     left: 0;
                     right: 0;
                     bottom: 0;
-                    background-image: 
+                    background-image:
                         radial-gradient(circle at 20% 30%, rgba(73, 136, 196, 0.04) 0%, transparent 50%),
                         radial-gradient(circle at 80% 70%, rgba(73, 136, 196, 0.04) 0%, transparent 50%);
                     pointer-events: none;
-                }
-
-                .desktop-icons-area {
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 10px;
-                    padding: 16px 24px 12px;
-                    align-content: flex-start;
-                    flex-shrink: 0;
-                }
-
-                /* Productivity Dashboard */
-                .productivity-dashboard {
-                    padding: 0 24px 24px;
-                    flex: 1;
-                    display: flex;
-                    flex-direction: column;
-                    overflow: hidden;
-                    min-height: 0;
-                }
-
-                .stats-row {
-                    display: flex;
-                    gap: 12px;
-                    margin-bottom: 16px;
-                    flex-wrap: wrap;
-                    flex-shrink: 0;
-                }
-
-                /* Dashboard Style Stat Cards */
-                .dash-stat-card {
-                    flex: 1;
-                    min-width: 160px;
-                    background: var(--card-bg);
-                    border-radius: 10px;
-                    padding: 14px 18px;
-                    display: flex;
-                    align-items: center;
-                    gap: 14px;
-                    border: 1px solid var(--border-color);
-                    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-                    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-                }
-
-                .dash-stat-card:hover {
-                    background: var(--card-elevated);
-                    transform: translateY(-1px);
-                    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-                }
-
-                .dash-stat-icon {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 10px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    font-size: 18px;
-                    flex-shrink: 0;
-                }
-
-                .dash-stat-content {
-                    display: flex;
-                    flex-direction: column;
-                }
-
-                .dash-stat-value {
-                    font-size: 18px;
-                    font-weight: 700;
-                    color: var(--text-color);
-                    line-height: 1.2;
-                }
-
-                .dash-stat-label {
-                    font-size: 12px;
-                    color: var(--text-color);
-                    opacity: 0.5;
-                    margin-top: 1px;
-                }
-
-                .dashboard-widgets {
-                    display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-                    gap: 16px;
-                    flex: 1;
-                    min-height: 0;
-                    overflow: hidden;
-                }
-
-                .widget {
-                    background: var(--card-bg);
-                    border-radius: 12px;
-                    padding: 16px;
-                    border: 1px solid var(--border-color);
-                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-                    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-                    display: flex;
-                    flex-direction: column;
-                    overflow: hidden;
-                    min-height: 0;
-                }
-                
-                .widget:hover {
-                    border-color: rgba(73, 136, 196, 0.15);
-                }
-
-                .widget h3 {
-                    margin: 0 0 12px 0;
-                    font-size: 13px;
-                    font-weight: 600;
-                    color: var(--text-color);
-                    flex-shrink: 0;
-                }
-
-                /* Quick Actions Widget */
-                .widget.quick-actions,
-                .widget.recent-tasks,
-                .widget.category-overview {
-                    height: fit-content;
-                }
-
-                .action-buttons {
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 10px;
-                }
-
-                .action-btn {
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
-                    padding: 10px 16px;
-                    background: var(--card-elevated);
-                    border: 1px solid var(--border-color);
-                    border-radius: 10px;
-                    color: var(--text-color);
-                    cursor: pointer;
-                    font-size: 13px;
-                    font-weight: 500;
-                    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-                }
-
-                .action-btn:hover {
-                    background: #4a4a4a;
-                    border-color: rgba(73, 136, 196, 0.3);
-                    transform: translateY(-1px);
-                }
-
-                .action-btn.primary {
-                    background: linear-gradient(135deg, #4988C4 0%, #3a7ab8 100%);
-                    border-color: #4988C4;
-                    color: white;
-                }
-
-                .action-btn.primary:hover {
-                    background: linear-gradient(135deg, #5a9ad4 0%, #4988C4 100%);
-                    box-shadow: 0 4px 15px rgba(73, 136, 196, 0.35);
-                }
-
-                /* Recent Tasks Widget */
-                .recent-list {
-                    display: flex;
-                    flex-direction: column;
-                    gap: 8px;
-                    flex: 1;
-                    overflow-y: auto;
-                    min-height: 0;
-                }
-
-                .recent-task-item {
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                    padding: 10px 14px;
-                    background: var(--card-elevated);
-                    border-radius: 10px;
-                    transition: all 0.15s;
-                }
-
-                .recent-task-item:hover {
-                    background: rgba(0, 0, 0, 0.3);
-                }
-
-                .priority-dot {
-                    width: 8px;
-                    height: 8px;
-                    border-radius: 50%;
-                    flex-shrink: 0;
-                }
-
-                .priority-dot.p0 { background: #2ecc71; }
-                .priority-dot.p1 { background: #ffa502; }
-                .priority-dot.p2 { background: #ff4d4d; }
-
-                .recent-task-title {
-                    flex: 1;
-                    font-size: 13px;
-                    font-weight: 500;
-                    color: var(--text-color);
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                }
-
-                .recent-task-category {
-                    font-size: 11px;
-                    color: var(--text-color);
-                    opacity: 0.5;
-                    background: var(--nav-hover-bg);
-                    padding: 3px 8px;
-                    border-radius: 6px;
-                }
-
-                .no-tasks-msg {
-                    text-align: center;
-                    padding: 20px;
-                    font-size: 13px;
-                    color: var(--text-color);
-                    opacity: 0.6;
-                }
-
-                /* Category Overview Widget */
-                .category-bars {
-                    display: flex;
-                    flex-direction: column;
-                    gap: 12px;
-                }
-
-                .category-bar-item {
-                    display: flex;
-                    flex-direction: column;
-                    gap: 6px;
-                }
-
-                .bar-label {
-                    display: flex;
-                    justify-content: space-between;
-                    font-size: 12px;
-                    color: var(--text-color);
-                }
-
-                .bar-label span:first-child {
-                    font-weight: 500;
-                }
-
-                .bar-label span:last-child {
-                    opacity: 0.6;
-                }
-
-                .bar-track {
-                    height: 6px;
-                    background: rgba(255, 255, 255, 0.1);
-                    border-radius: 3px;
-                    overflow: hidden;
-                }
-
-                .bar-fill {
-                    height: 100%;
-                    background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-                    border-radius: 3px;
-                    transition: width 0.3s ease;
-                }
-
-                .desktop-icon.add-icon {
-                    opacity: 0.5;
-                    transition: all 0.2s;
-                }
-
-                .desktop-icon.add-icon:hover {
-                    opacity: 1;
-                }
-
-                .desktop-icon.add-icon .desktop-icon-image.add {
-                    border: 2px dashed var(--border-color);
-                    background: transparent;
                 }
 
                 .minimized-dock {
@@ -1592,6 +950,7 @@ const Tasks = () => {
                     border-radius: 16px;
                     border: 1px solid var(--border-color);
                     box-shadow: var(--glass-shadow);
+                    z-index: 5;
                 }
 
                 .dock-item {
@@ -1621,39 +980,6 @@ const Tasks = () => {
                     font-weight: 500;
                 }
 
-                .desktop-fab-container {
-                    position: absolute;
-                    bottom: 30px;
-                    right: 30px;
-                    display: flex;
-                    flex-direction: column;
-                    gap: 12px;
-                }
-
-                .desktop-fab {
-                    width: 56px;
-                    height: 56px;
-                    border-radius: 50%;
-                    border: none;
-                    cursor: pointer;
-                    font-size: 24px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    transition: all 0.3s;
-                    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-                }
-
-                .desktop-fab.primary {
-                    background: var(--primary-color);
-                    color: white;
-                }
-
-                .desktop-fab:hover {
-                    transform: scale(1.1);
-                    box-shadow: 0 6px 30px rgba(var(--primary-rgb), 0.4);
-                }
-
                 .context-menu {
                     position: fixed;
                     background: rgba(28, 28, 32, 0.95);
@@ -1663,7 +989,7 @@ const Tasks = () => {
                     border-radius: 14px;
                     padding: 6px;
                     min-width: 200px;
-                    box-shadow: 
+                    box-shadow:
                         0 20px 50px -12px rgba(0, 0, 0, 0.6),
                         0 0 0 1px rgba(255, 255, 255, 0.06),
                         inset 0 1px 0 rgba(255, 255, 255, 0.04);
@@ -1691,7 +1017,7 @@ const Tasks = () => {
                 .context-menu-title {
                     font-size: 13px;
                     font-weight: 600;
-                    color: var(--text-color);
+                    color: #f1f1f1;
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
@@ -1777,8 +1103,8 @@ const Tasks = () => {
                     align-items: center;
                     gap: 12px;
                     padding: 12px 20px;
-                    background: rgba(255, 255, 255, 0.05);
-                    border: 1px solid rgba(255, 255, 255, 0.1);
+                    background: var(--input-bg);
+                    border: 1px solid var(--border-color);
                     border-radius: 12px;
                     cursor: pointer;
                     transition: all 0.2s;
@@ -1786,7 +1112,6 @@ const Tasks = () => {
                 }
 
                 .selected-icon-btn:hover {
-                    background: rgba(255, 255, 255, 0.08);
                     border-color: var(--primary-color);
                 }
 
@@ -1811,21 +1136,23 @@ const Tasks = () => {
                     font-family: inherit;
                     box-sizing: border-box;
                 }
-                
+
                 .anime-input:focus {
                     outline: none;
                     border-color: var(--primary-color);
-                    background: rgba(255, 255, 255, 0.08);
                     box-shadow: 0 0 0 4px rgba(var(--primary-rgb), 0.15);
                 }
 
                 .anime-input::placeholder {
-                    color: rgba(255, 255, 255, 0.3);
+                    color: var(--text-muted);
                 }
 
-                /* Fix for date input in dark mode */
                 input[type="datetime-local"] {
                     color-scheme: dark;
+                }
+
+                [data-theme='light'] input[type="datetime-local"] {
+                    color-scheme: light;
                 }
             `}</style>
         </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useProfile } from '../context/ProfileContext';
 import { useAuth } from '../context/AuthContext';
 import ProfilePopup from '../components/ProfilePopup';
@@ -17,6 +17,7 @@ import { useGoals } from '../context/GoalsContext';
 import { useHabits } from '../context/HabitsContext';
 
 import { useSettings } from '../context/SettingsContext';
+import { setMiniTimer } from '../platform';
 import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts'
 ;
 import { startNotificationService, stopNotificationService, requestNotificationPermission } from '../services/NotificationService';
@@ -119,7 +120,7 @@ const Layout = () => {
 
     const pendingTaskCount = tasks.filter(t => t.status === 'pending').length;
     const habitsPendingCount = habits.filter(h => !h.completedToday).length;
-    const goalsActiveCount = goals.filter(g => g.status !== 'completed').length;
+    const goalsActiveCount = goals.filter(g => !g.status || g.status === 'active').length;
     const todayEventsCount = tasks.filter(t => t.due_at && isSameDay(new Date(t.due_at), new Date())).length;
     // Shortcuts
     useKeyboardShortcuts({
@@ -256,11 +257,16 @@ const Layout = () => {
     const { duration } = useTimerContext(); // Ensure duration is available
 
     // Listen for timer completion
+    const location = useLocation();
+    const onFocusPage = location.pathname === '/focus';
     useEffect(() => {
         if (mode === 'completed') {
-            setShowCompletionModal(true);
+            // The Focus Time page shows its own completion panel (task check-in, eye rest),
+            // so there the popup is skipped and the alarm rings once instead of looping.
+            setShowCompletionModal(!onFocusPage);
             setRandomQuote(completionQuotes[Math.floor(Math.random() * completionQuotes.length)]);
             if (alarmAudioRef.current) {
+                alarmAudioRef.current.loop = !onFocusPage;
                 alarmAudioRef.current.currentTime = 0;
                 alarmAudioRef.current.play().catch(e => console.error("Alarm play failed:", e));
             }
@@ -405,7 +411,8 @@ const Layout = () => {
 
     const handleCloseModal = () => {
         setShowCompletionModal(false);
-        setMode('setup');
+        // Keep the 'completed' state so the Focus Time page can still ask
+        // "Did you finish it?" and offer the eye-rest break.
         if (alarmAudioRef.current) {
             alarmAudioRef.current.pause();
             alarmAudioRef.current.currentTime = 0;
@@ -500,8 +507,8 @@ const Layout = () => {
                         {pendingTaskCount > 0 && <span className="nav-badge">{pendingTaskCount}</span>}
                     </NavLink>
                     <NavLink to="/focus" title="Focus Time" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Clock size={18} /> <span>Focus Time</span></NavLink>
-                    <NavLink to="/goals" title="Goals" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
-                        <Target size={18} /> <span>Goals</span>
+                    <NavLink to="/goals" title="Goals & Projects" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
+                        <Target size={18} /> <span>Goals &amp; Projects</span>
                         {goalsActiveCount > 0 && <span className="nav-badge">{goalsActiveCount}</span>}
                     </NavLink>
                     <NavLink to="/habits" title="Habits" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
@@ -524,7 +531,7 @@ const Layout = () => {
                     {/* Rescue Button for Stuck State */}
                     {isRescueMode && (
                         <button
-                            onClick={() => window.electronAPI.toggleMiniMode(false)}
+                            onClick={() => setMiniTimer(false)}
                             style={{
                                 position: 'absolute',
                                 left: '50%',

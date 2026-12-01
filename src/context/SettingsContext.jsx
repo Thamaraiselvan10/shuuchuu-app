@@ -58,7 +58,8 @@ export const SettingsProvider = ({ children }) => {
             notifyAboutGoals: true,
             // Tasks auto-delete
             autoDeleteDoneTasks: true,
-            autoDeleteDoneTasksHours: 1
+            autoDeleteDoneTasksHours: 1,
+            aiEndpoint: "http://localhost:11434", // F-4: local Ollama by default; later the backend (REL-1)
         };
 
         const saved = localStorage.getItem('app-settings');

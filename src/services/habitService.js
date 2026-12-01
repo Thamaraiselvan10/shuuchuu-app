@@ -1,12 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
+import { dbQuery } from "../platform";
 import { format, subDays, isSameDay, parseISO } from 'date-fns';
-
-const dbQuery = async (sql, params = []) => {
-    if (window.electronAPI) {
-        return await window.electronAPI.dbQuery(sql, params);
-    }
-    return [];
-};
 
 export const habitService = {
     getAll: async () => {
