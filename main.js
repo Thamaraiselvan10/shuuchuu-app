@@ -1,5 +1,6 @@
-const { app, BrowserWindow, ipcMain, protocol, shell, Tray, Menu, nativeImage, Notification, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, shell, Tray, Menu, nativeImage, Notification, screen, globalShortcut, dialog } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const alarmService = require('./alarmService.cjs');
 const dbManager = require('./database.cjs');
 
@@ -103,6 +104,81 @@ function setMiniMode(shouldEnter) {
     return isMiniMode;
 }
 
+// Quick capture (NOTE-4, NOTE-5): a global hotkey opens a tiny box from anywhere,
+// even when the app is minimized. The window is kept hidden between uses so it opens instantly.
+const DEFAULT_CAPTURE_HOTKEY = 'CommandOrControl+Shift+Space';
+let captureWindow = null;
+let captureHotkey = null;
+let captureShownAt = 0;
+
+function showCaptureWindow() {
+    if (captureWindow && !captureWindow.isDestroyed()) {
+        const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+        const [w] = captureWindow.getSize();
+        captureWindow.setPosition(Math.round(workArea.x + (workArea.width - w) / 2), Math.round(workArea.y + workArea.height * 0.22));
+        captureShownAt = Date.now();
+        captureWindow.show();
+        captureWindow.focus();
+        captureWindow.webContents.send('capture-open');
+        return;
+    }
+    const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const width = 580;
+    const height = 176;
+    captureWindow = new BrowserWindow({
+        x: Math.round(workArea.x + (workArea.width - width) / 2),
+        y: Math.round(workArea.y + workArea.height * 0.22),
+        width,
+        height,
+        frame: false,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        show: false,
+        backgroundColor: '#1f1f22',
+        title: 'Shuuchuu capture',
+        webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            nodeIntegration: false,
+            contextIsolation: true,
+        },
+    });
+    captureWindow.setAlwaysOnTop(true, 'screen-saver');
+    loadRenderer(captureWindow, { view: 'capture' });
+    captureWindow.once('ready-to-show', () => {
+        captureShownAt = Date.now();
+        captureWindow?.show();
+        captureWindow?.focus();
+    });
+    // Clicking away hides the box. A focus flicker right after opening (another app
+    // grabbing focus back) is ignored, so the box never flashes and vanishes.
+    captureWindow.on('blur', () => {
+        if (!captureWindow) return;
+        if (Date.now() - captureShownAt < 500) { captureWindow.focus(); return; }
+        captureWindow.hide();
+    });
+    captureWindow.on('closed', () => { captureWindow = null; });
+}
+
+/** (Re)register the capture hotkey. Returns false if Windows or another app already uses it. */
+function registerCaptureHotkey(accelerator) {
+    if (captureHotkey) {
+        try { globalShortcut.unregister(captureHotkey); } catch (e) { /* not registered */ }
+        captureHotkey = null;
+    }
+    if (!accelerator) return true;
+    try {
+        const ok = globalShortcut.register(accelerator, showCaptureWindow);
+        if (ok) captureHotkey = accelerator;
+        return ok;
+    } catch (e) {
+        return false;
+    }
+}
+
 function createWindow() {
     mainWindow = new BrowserWindow({
         width: 1200,
@@ -128,7 +204,13 @@ function createWindow() {
     mainWindow.on('closed', () => {
         mainWindow = null;
         miniWindow?.close();
+        captureWindow?.destroy(); // hidden between uses; must not keep the app alive
     });
+
+    // Tell the renderer when the window goes out of sight (Diary auto-lock). The page
+    // visibility API can't be used: backgroundThrottling is off for the timer.
+    mainWindow.on('minimize', () => mainWindow?.webContents.send('app-hidden'));
+    mainWindow.on('hide', () => mainWindow?.webContents.send('app-hidden'));
 
     // Opening the app from the taskbar while the mini timer floats = back to full app.
     mainWindow.on('restore', () => {
@@ -174,6 +256,8 @@ app.whenReady().then(async () => {
 
     createWindow();
     createTray();
+    // The renderer re-sends the user's chosen hotkey on start (Notes settings).
+    registerCaptureHotkey(DEFAULT_CAPTURE_HOTKEY);
 
     // Register custom protocol for local assets
     protocol.registerFileProtocol('app', (request, callback) => {
@@ -202,6 +286,8 @@ app.whenReady().then(async () => {
     });
     console.timeEnd('Startup Duration');
 });
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
@@ -244,13 +330,42 @@ ipcMain.on('timer-state', (event, state) => {
 });
 ipcMain.handle('get-timer-state', () => lastTimerState);
 
+// Save a text file the user picks the location for (Diary export).
+ipcMain.handle('save-text-file', async (event, { defaultName, content, filters }) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+        defaultPath: path.join(app.getPath('documents'), defaultName || 'export.txt'),
+        filters: filters || [{ name: 'All files', extensions: ['*'] }],
+    });
+    if (canceled || !filePath) return { saved: false };
+    fs.writeFileSync(filePath, content, 'utf8');
+    return { saved: true, filePath };
+});
+
+// Quick capture
+ipcMain.handle('set-capture-hotkey', (event, accelerator) => registerCaptureHotkey(accelerator || null));
+ipcMain.on('capture-close', () => captureWindow?.hide());
+// Any window changed notes (capture box, Focus Time) -> tell the main window to reload.
+ipcMain.on('notes-changed', () => mainWindow?.webContents.send('notes-changed'));
+
 // Mini window -> main window renderer: start / pause / resume.
 ipcMain.on('mini-command', (event, command) => {
     mainWindow?.webContents.send('mini-command', command);
 });
 
-ipcMain.handle('show-notification', (event, { title, body }) => {
-    new Notification({ title, body }).show();
+// Windows notification. Optional `route` (e.g. '/wellness?practice=eyes'):
+// clicking brings the app back and opens that page.
+ipcMain.handle('show-notification', (event, { title, body, route }) => {
+    const n = new Notification({ title, body, silent: false });
+    n.on('click', () => {
+        if (!mainWindow) return;
+        if (isMiniMode) setMiniMode(false);
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        if (route) mainWindow.webContents.send('navigate', route);
+    });
+    n.show();
     return true;
 });
 

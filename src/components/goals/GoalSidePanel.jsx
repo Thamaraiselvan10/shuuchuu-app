@@ -15,7 +15,7 @@ const PACE_COPY = {
  * Right column of a goal: Progress (with pace), People, Logbook.
  * Logbook = progress principle: a visible record of small wins.
  */
-const GoalSidePanel = ({ progress, milestonesDone, milestonesTotal, stepsDone, stepsTotal, pace, members, activity, achieved }) => {
+const GoalSidePanel = ({ progress, milestonesDone, milestonesTotal, stepsDone, stepsTotal, pace, members, activity, achieved, habits = [], onOpenHabit, onAddHabit, notes = [], onOpenNote, onNewNote }) => {
     const pct = Math.round(progress * 100);
     const paceInfo = pace ? PACE_COPY[pace.verdict] : null;
 
@@ -41,6 +41,49 @@ const GoalSidePanel = ({ progress, milestonesDone, milestonesTotal, stepsDone, s
                         <p className="gl-pace tone-neutral">Finish a few steps and a pace forecast appears here.</p>
                     )
                 )}
+            </section>
+
+            <section className="gl-panel">
+                <span className="tk-eyebrow">Supporting habits</span>
+                {habits.length === 0 ? (
+                    <p className="gl-hint">Big goals are built by small daily habits. Link one from the habit builder.</p>
+                ) : (
+                    <ul className="gl-habits">
+                        {habits.map(h => (
+                            <li key={h.id}>
+                                <button type="button" onClick={() => onOpenHabit?.(h)}>
+                                    <span className="gl-habit-emoji">{h.emoji || '🌱'}</span>
+                                    <span className="gl-habit-title">{h.title}</span>
+                                    <span className={`gl-habit-state ${h.completedToday ? 'is-done' : ''}`}>
+                                        {h.completedToday ? 'Done today' : h.stats?.streak ? `🔥 ${h.stats.streak}` : 'Today'}
+                                    </span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {onAddHabit && (
+                    <button type="button" className="tk-btn tk-btn-ghost gl-invite" onClick={onAddHabit}>Go to Habits</button>
+                )}
+            </section>
+
+            <section className="gl-panel">
+                <span className="tk-eyebrow">Notes</span>
+                {notes.length === 0 ? (
+                    <p className="gl-hint">Research, ideas and meeting notes for this goal live here.</p>
+                ) : (
+                    <ul className="gl-habits">
+                        {notes.map(n => (
+                            <li key={n.id}>
+                                <button type="button" onClick={() => onOpenNote?.(n)}>
+                                    <span className="gl-habit-emoji">📝</span>
+                                    <span className="gl-habit-title">{n.title || 'Untitled'}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {onNewNote && <button type="button" className="tk-btn tk-btn-ghost gl-invite" onClick={onNewNote}>New note for this goal</button>}
             </section>
 
             <section className="gl-panel">

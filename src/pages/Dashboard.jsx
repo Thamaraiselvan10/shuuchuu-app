@@ -14,6 +14,8 @@ import Modal from '../components/Modal';
 import Button from '../components/Button';
 import { format, getDayOfYear, isToday, startOfDay, endOfDay, isWithinInterval } from 'date-fns';
 import { articles } from '../data/articles';
+import { extrasFor } from '../data/articleExtras';
+import ArticleCover from '../components/wellness/ArticleCover';
 import {
     CheckCircle, Calendar, Clock, Target, FileText, Repeat, StickyNote, Check,
     Play, Plus, Zap, TrendingUp, Flame, ArrowRight, Sparkles, Sun, Moon, Coffee, Info, Maximize2
@@ -70,7 +72,7 @@ const Dashboard = () => {
         const fetchNotes = async () => {
             try {
                 const notes = await noteService.getAll();
-                setRecentNotes(notes.slice(0, 3));
+                setRecentNotes(notes.filter(n => !n.trashed_at && !n.archived).slice(0, 3));
             } catch (err) {
                 console.error('Failed to fetch notes:', err);
             }
@@ -108,7 +110,7 @@ const Dashboard = () => {
     const activeGoals = goals.filter(g => g.status === 'in-progress' || g.status === 'active').slice(0, 2);
 
     // Habits completed today
-    const habitsCompletedToday = habits.filter(h => h.logs?.some(log => isToday(new Date(log.completed_at)))).length;
+    const habitsCompletedToday = habits.filter(h => h.completedToday).length;
 
     // Calculate Focus Score
     // 40% - Daily Focus Time Goal
@@ -288,9 +290,10 @@ const Dashboard = () => {
                 {(widgets.dailyArticle !== false) && dailyArticle && (
                     <div
                         className="bento-card bento-md article-card"
-                        style={{ backgroundImage: `linear-gradient(135deg, rgba(0,0,0,0.7), rgba(0,0,0,0.4)), url(${dailyArticle.image})` }}
+                        style={{ backgroundImage: `linear-gradient(135deg, rgba(0,0,0,0.45), rgba(0,0,0,0.25)), linear-gradient(135deg, ${extrasFor(dailyArticle.id).colors[0]}, ${extrasFor(dailyArticle.id).colors[1]})` }}
                         onClick={() => navigate(`/wellness?articleId=${dailyArticle.id}`)}
                     >
+                        <ArticleCover id={dailyArticle.id} color={extrasFor(dailyArticle.id).colors[1]} />
                         <div className="article-badge">Daily Read</div>
                         <div className="article-content">
                             <h4>{dailyArticle.title}</h4>
@@ -311,7 +314,7 @@ const Dashboard = () => {
                                 <p className="empty-state">Build routine!</p>
                             ) : (
                                 habits.slice(0, 4).map(habit => {
-                                    const isDone = habit.logs?.some(log => isToday(new Date(log.completed_at)));
+                                    const isDone = habit.completedToday;
                                     return (
                                         <div
                                             key={habit.id}
@@ -1665,7 +1668,10 @@ const Dashboard = () => {
                     justify-content: flex-end;
                     cursor: pointer;
                     min-height: 160px;
+                    position: relative;
+                    overflow: hidden;
                 }
+                .article-card > .article-content { position: relative; text-shadow: 0 1px 6px rgba(0,0,0,0.4); }
 
                 .article-card:hover { transform: scale(1.02) translateY(-4px); }
 

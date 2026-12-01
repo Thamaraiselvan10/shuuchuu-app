@@ -35,6 +35,10 @@ export const CelebrationProvider = ({ children }) => {
                 title = 'Milestone Reached!';
                 subtitle = 'One Step Closer to Your Goal';
                 break;
+            case 'habit_milestone':
+                title = 'Habit Milestone!';
+                subtitle = customData || 'You kept showing up';
+                break;
             case 'goal_achieved':
                 title = 'Goal Achieved!';
                 subtitle = customData ? `You finished "${customData}"` : 'You did what you set out to do';

@@ -1,7 +1,7 @@
-# Design Brief: Goals
+# Design Brief: Goals & Projects
 
 **Plan items:** GOAL-1 (AI planner, entry point only), GOAL-2 (send steps to Tasks), D-7. Foundation: F-5.
-**Status:** Draft, awaiting approval.
+**Approved:** 2026-12-01. Section name: **Goals & Projects** (sidebar and header). Built as GOAL-3.
 **Looking ahead:** Team goals (projects shared with friends, members, assigned steps) arrive in **phase two** with the synced database. This redesign builds the UI so that phase two only fills in data. It adds no network calls (offline-first).
 
 ## Job of the page

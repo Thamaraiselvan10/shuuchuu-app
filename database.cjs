@@ -246,6 +246,196 @@ class DatabaseManager {
             }
         });
 
+        // Habits redesign (brief: docs/phase-one/briefs/habits.md).
+        [
+            { table: 'habits', name: 'emoji', type: 'TEXT' },
+            { table: 'habits', name: 'color', type: 'TEXT' },
+            { table: 'habits', name: 'identity', type: 'TEXT' },
+            { table: 'habits', name: 'tiny_version', type: 'TEXT' },
+            { table: 'habits', name: 'full_version', type: 'TEXT' },
+            { table: 'habits', name: 'cue_type', type: 'TEXT' },          // after | time
+            { table: 'habits', name: 'cue', type: 'TEXT' },
+            { table: 'habits', name: 'place', type: 'TEXT' },
+            { table: 'habits', name: 'schedule_type', type: 'TEXT' },     // daily | weekdays | weekly
+            { table: 'habits', name: 'schedule_days', type: 'TEXT' },     // "1,3,5" (0 = Sunday)
+            { table: 'habits', name: 'weekly_target', type: 'INTEGER' },
+            { table: 'habits', name: 'time_of_day', type: 'TEXT' },       // morning | afternoon | evening | anytime
+            { table: 'habits', name: 'goal_id', type: 'TEXT' },
+            { table: 'habits', name: 'status', type: 'TEXT' },            // active | paused | archived
+            { table: 'habits', name: 'is_replacement', type: 'INTEGER DEFAULT 0' },
+            { table: 'habits', name: 'paused_at', type: 'TEXT' },
+            { table: 'habits', name: 'updated_at', type: 'TEXT' },
+            { table: 'habit_logs', name: 'kind', type: 'TEXT' },          // done | more | skip (NULL = done)
+            { table: 'habit_logs', name: 'day', type: 'TEXT' },           // yyyy-MM-dd (local)
+        ].forEach(col => {
+            try {
+                this.db.run(`ALTER TABLE ${col.table} ADD COLUMN ${col.name} ${col.type}`);
+                console.log(`Migrated: Added ${col.name} to ${col.table}`);
+            } catch (e) {
+                // Column exists
+            }
+        });
+
+        // Calendar redesign (brief: docs/phase-one/briefs/calendar.md).
+        // A task's due_at is its deadline; planned_start/planned_minutes is when it will be done.
+        ['planned_start TEXT', 'planned_minutes INTEGER'].forEach(col => {
+            try {
+                this.db.run(`ALTER TABLE tasks ADD COLUMN ${col}`);
+                console.log(`Migrated: Added ${col} to tasks`);
+            } catch (e) {
+                // Column exists
+            }
+        });
+        this.db.run(`
+            CREATE TABLE IF NOT EXISTS events (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                start_at TEXT NOT NULL,
+                end_at TEXT,
+                all_day INTEGER DEFAULT 0,
+                place TEXT,
+                color TEXT,
+                repeat TEXT,
+                exdates TEXT,
+                notes TEXT,
+                created_at TEXT,
+                updated_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_events_start ON events(start_at);
+
+            CREATE TABLE IF NOT EXISTS rest_blocks (
+                id TEXT PRIMARY KEY,
+                start_at TEXT NOT NULL,
+                end_at TEXT NOT NULL,
+                all_day INTEGER DEFAULT 0,
+                label TEXT,
+                created_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS app_migrations (
+                id TEXT PRIMARY KEY,
+                ran_at TEXT
+            );
+        `);
+        this.runOnce('calendar-events-from-tasks', () => {
+            // The old calendar saved events as tasks in fixed categories. Move the clearly
+            // event-like ones (Event, Meeting) into the events table, once.
+            const stmt = this.db.prepare("SELECT * FROM tasks WHERE category IN ('Event', 'Meeting') AND due_at IS NOT NULL");
+            const rows = [];
+            while (stmt.step()) rows.push(stmt.getAsObject());
+            stmt.free();
+            rows.forEach(t => {
+                const start = new Date(t.due_at);
+                if (Number.isNaN(start.getTime())) return;
+                const end = new Date(start.getTime() + 60 * 60 * 1000);
+                this.db.run(
+                    'INSERT OR IGNORE INTO events (id, title, start_at, end_at, all_day, color, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [t.id, t.title, start.toISOString(), end.toISOString(), 0, t.category === 'Meeting' ? 'teal' : 'violet', t.description || null, t.created_at, new Date().toISOString()]
+                );
+                this.db.run('DELETE FROM tasks WHERE id = ?', [t.id]);
+            });
+            if (rows.length) console.log(`Migrated: moved ${rows.length} calendar events out of tasks`);
+        });
+
+        // Wellness redesign (brief: docs/phase-one/briefs/wellness.md).
+        this.db.run(`
+            CREATE TABLE IF NOT EXISTS wellness_log (
+                id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                seconds INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_wellness_log_created ON wellness_log(created_at);
+            CREATE TABLE IF NOT EXISTS article_state (
+                article_id INTEGER PRIMARY KEY,
+                bookmarked INTEGER DEFAULT 0,
+                progress REAL DEFAULT 0,
+                read_at TEXT,
+                updated_at TEXT
+            );
+        `);
+
+        // Diary redesign (brief: docs/phase-one/briefs/diary.md).
+        [
+            'entry_date TEXT', "entry_type TEXT DEFAULT 'free'", 'prompt TEXT', 'mood_score INTEGER', 'emotions TEXT',
+            'tags TEXT', 'stickers TEXT', 'word_count INTEGER DEFAULT 0', 'encrypted INTEGER DEFAULT 0', 'cipher TEXT',
+        ].forEach(col => {
+            try {
+                this.db.run(`ALTER TABLE diary_entries ADD COLUMN ${col}`);
+                console.log(`Migrated: Added ${col.split(' ')[0]} to diary_entries`);
+            } catch (e) {
+                // Column exists
+            }
+        });
+        this.db.run(`
+            CREATE TABLE IF NOT EXISTS stickers (
+                id TEXT PRIMARY KEY,
+                name TEXT,
+                src TEXT NOT NULL,
+                kind TEXT DEFAULT 'photo',
+                created_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS diary_vault (
+                id TEXT PRIMARY KEY,
+                salt_pin TEXT NOT NULL,
+                wrapped_pin TEXT NOT NULL,
+                salt_rec TEXT NOT NULL,
+                wrapped_rec TEXT NOT NULL,
+                auto_lock_min INTEGER DEFAULT 5,
+                created_at TEXT
+            );
+        `);
+        this.runOnce('diary-mood-scale', () => {
+            // Old 5-icon moods -> 1..5 scale (+ an emotion word), and a day key from created_at.
+            const map = { happy: [4, 'content'], neutral: [3, null], sad: [2, 'sad'], productive: [4, 'proud'], stressed: [2, 'stressed'] };
+            const stmt = this.db.prepare('SELECT id, mood, created_at FROM diary_entries WHERE mood_score IS NULL');
+            const rows = [];
+            while (stmt.step()) rows.push(stmt.getAsObject());
+            stmt.free();
+            rows.forEach(r => {
+                const [score, emotion] = map[r.mood] || [3, null];
+                const d = new Date(r.created_at || Date.now());
+                const pad = (n) => String(n).padStart(2, '0');
+                const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+                this.db.run('UPDATE diary_entries SET mood_score = ?, emotions = ?, entry_date = COALESCE(entry_date, ?), entry_type = COALESCE(entry_type, ?) WHERE id = ?',
+                    [score, JSON.stringify(emotion ? [emotion] : []), day, 'free', r.id]);
+            });
+        });
+
+        // Notes redesign (brief: docs/phase-one/briefs/notes.md).
+        [
+            'plain_text TEXT', 'color TEXT', 'pinned INTEGER DEFAULT 0', 'archived INTEGER DEFAULT 0',
+            'trashed_at TEXT', 'inbox INTEGER DEFAULT 0', "kind TEXT DEFAULT 'note'", 'sketch TEXT',
+        ].forEach(col => {
+            try {
+                this.db.run(`ALTER TABLE notes ADD COLUMN ${col}`);
+                console.log(`Migrated: Added ${col.split(' ')[0]} to notes`);
+            } catch (e) {
+                // Column exists
+            }
+        });
+        this.db.run(`
+            CREATE TABLE IF NOT EXISTS labels (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                color TEXT,
+                created_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS note_labels (
+                note_id TEXT NOT NULL,
+                label_id TEXT NOT NULL,
+                PRIMARY KEY (note_id, label_id)
+            );
+            CREATE TABLE IF NOT EXISTS note_links (
+                id TEXT PRIMARY KEY,
+                note_id TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                created_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_note_links_target ON note_links(target_type, target_id);
+        `);
+
         // Steps: small actions inside a milestone (goal_phases row).
         // assignee_id / actor_id are NULL for "me"; phase two points them at real users.
         this.db.run(`
@@ -276,6 +466,21 @@ class DatabaseManager {
             );
             CREATE INDEX IF NOT EXISTS idx_goal_activity_goal ON goal_activity(goal_id, created_at);
         `);
+    }
+
+    /** Run a data migration exactly once (recorded in app_migrations). */
+    runOnce(id, fn) {
+        const stmt = this.db.prepare('SELECT id FROM app_migrations WHERE id = ?');
+        stmt.bind([id]);
+        const done = stmt.step();
+        stmt.free();
+        if (done) return;
+        try {
+            fn();
+            this.db.run('INSERT INTO app_migrations (id, ran_at) VALUES (?, ?)', [id, new Date().toISOString()]);
+        } catch (e) {
+            console.error(`Migration ${id} failed:`, e);
+        }
     }
 
     query(sql, params = []) {
@@ -314,7 +519,7 @@ class DatabaseManager {
 
     async exportToJson(filePath) {
         try {
-            const tables = ['tasks', 'task_completions', 'settings', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity', 'habits', 'habit_logs', 'notes', 'diary_entries', 'alarms'];
+            const tables = ['tasks', 'task_completions', 'settings', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity', 'events', 'rest_blocks', 'labels', 'note_labels', 'note_links', 'stickers', 'diary_vault', 'wellness_log', 'article_state', 'habits', 'habit_logs', 'notes', 'diary_entries', 'alarms'];
             const data = {};
 
             for (const table of tables) {

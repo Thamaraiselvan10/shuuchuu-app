@@ -28,7 +28,7 @@ Do these first. Several later items depend on them.
 - [~] **F-1 Separate the Electron layer.** Services done (`src/platform/index.js`). App, Layout, Timer, TimerContext and MiniTimer now use it too. Still calling `window.electronAPI` directly: Alarms, AlarmManager, Settings. Finish before M1. Android later swaps the implementation only.
 - [x] **F-4 Configurable AI endpoint.** Add an endpoint setting in `Settings.jsx`, stored in the existing settings context. Default points at local Ollama. (Decision D-5.)
 - [x] **F-2 Tool registry (skeleton, `src/ai/tools.js`).** Create one file that lists the AI tools per section: tasks, focus, goals, habits, calendar, notes, diary, wellness, alarms. Start with names and parameter shapes only. Fill them in during M1.
-- [~] **F-5 Design briefs.** Tasks done (`briefs/tasks.md`). Write one short brief per section in `docs/phase-one/briefs/` (one file per section). Each brief covers the psychology principle, the target behavior and the copy tone. Write the brief before the section's milestone starts.
+- [~] **F-5 Design briefs.** Tasks, Focus, Goals, Habits, Calendar, Notes and Diary done (`briefs/tasks.md`, `briefs/focus.md`, `briefs/goals.md`, `briefs/habits.md`, `briefs/calendar.md`, `briefs/notes.md`, `briefs/diary.md`). Write one short brief per section in `docs/phase-one/briefs/` (one file per section). Each brief covers the psychology principle, the target behavior and the copy tone. Write the brief before the section's milestone starts.
 - [ ] **F-3 Offline test pass.** Write a checklist in `docs/phase-one/OFFLINE_TESTS.md`: disconnect the network, then run each section's main flow. Repeat before each milestone is closed.
 
 ---
@@ -52,9 +52,11 @@ Do these first. Several later items depend on them.
 
 - [ ] **TA-1 Task assistant flow.** Describe, then three or four clarifying questions, then schedule, then subtasks, then how-to descriptions. The architecture is already designed. Fit it into the app; do not redesign it.
 - [ ] **GOAL-1 AI goal planner.** Lives in Goals (`Goals.jsx`, `GoalDetails.jsx`). The user describes a goal, answers questions, and gets a schedule plus subtasks with how-to guides.
-- [ ] **GOAL-2 Send subtasks to Tasks.** The AI sends subtasks to Tasks and tracks progress. Goals plans; Tasks does (D-7).
-- [ ] **TASK-4 Receive subtasks.** Subtasks from Goals appear in the kanban board (`TasksContext.jsx`, `TaskWindow.jsx`).
-- [ ] **CAL-1 Calendar blocks.** Tasks the AI schedules for a goal appear as task blocks on their days (`Calendar.jsx`).
+- [~] **GOAL-2 Send subtasks to Tasks.** The AI sends subtasks to Tasks and tracks progress. Goals plans; Tasks does (D-7). Manual part done 2026-12-01: each goal step has "→ Tasks" (task lands in a list named after the goal), and a step ticks itself when its task is done. AI part waits for GOAL-1.
+- [~] **TASK-4 Receive subtasks.** Subtasks from Goals appear in the kanban board (`TasksContext.jsx`, `TaskWindow.jsx`). Steps sent by hand already arrive (in the goal's list); AI-sent ones wait for GOAL-2.
+- [x] **GOAL-3 Goals & Projects redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/goals.md`. Active / Someday / Achieved, momentum strip, cards + timeline, guided new-goal flow, journey path with milestones and steps, pace forecast, logbook. Team slots (avatars, assignee, People, "With friends") shown as "just you" until phase two.
+- [~] **CAL-1 Calendar blocks.** Tasks the AI schedules for a goal appear as task blocks on their days (`Calendar.jsx`). Groundwork done 2026-12-01: tasks have `planned_start`/`planned_minutes` and show as blocks; goal steps dragged onto the grid become planned tasks. The AI part waits for GOAL-1.
+- [x] **CAL-3 Calendar redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/calendar.md`. Day/Week time grid, Month, Agenda; layers (events, tasks, goals, habits, focus, holidays); drag to plan/move/resize; To plan panel with offline Find a time (CAL-2 basic); day load vs working hours; planned vs actual focus; rest blocks; weekly big-rocks planner; plain-words quick add; real `events` table (old Event/Meeting tasks moved once).
 
 ---
 
@@ -72,10 +74,11 @@ Do these first. Several later items depend on them.
 
 ## M5: Habits
 
-- [ ] **HABIT-1 Intro slides.** Skippable slides on habit psychology: what a habit is, how habits form, good versus bad, replacing rather than deleting.
-- [ ] **HABIT-2 AI habit builder.** Asks about the goal, why it matters, and when and where the habit happens.
-- [ ] **HABIT-3 Bad-habit guard.** Users cannot create or track a bad habit (D-10). If one is described, the AI guides to a replacement.
-- [ ] **HABIT-4 Suggestions.** Habit stacking, a two-minute starter version, cue setup, identity framing.
+- [x] **HABIT-1 Intro slides.** Skippable slides on habit psychology: what a habit is, how habits form, good versus bad, replacing rather than deleting. Done 2026-12-01 (`HabitIntro.jsx`; first visit, reopen from "How habits work").
+- [~] **HABIT-2 AI habit builder.** Asks about the goal, why it matters, and when and where the habit happens. Manual guided builder done 2026-12-01 (identity, tiny version, cue, schedule, goal link); "Build with AI" button waits for the AI.
+- [~] **HABIT-3 Bad-habit guard.** Users cannot create or track a bad habit (D-10). If one is described, the AI guides to a replacement. Offline "Break a bad habit" path done 2026-12-01: the urge becomes the cue, only the replacement is saved. AI conversation later.
+- [x] **HABIT-4 Suggestions.** Habit stacking, a two-minute starter version, cue setup, identity framing. Done 2026-12-01 in the builder, plus a 12-habit offline library.
+- [x] **HABIT-5 Habits redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/habits.md`. Today by time of day, never-miss-twice streaks, habit strength (~66 days), rest days, pause/archive, year heatmap, insights, weekly review, fresh starts, goal links, partner slot (Soon). Reminders wait for NOTIF-1.
 
 ---
 
@@ -83,21 +86,22 @@ Do these first. Several later items depend on them.
 
 Notes:
 
-- [ ] **NOTE-1 Docs-style editor.** Minimal and familiar, like Google Docs or Word.
-- [ ] **NOTE-2 Drawing space.** Paint or write with the cursor.
-- [ ] **NOTE-3 Links.** Link notes to tasks and goals.
-- [ ] **NOTE-4 Quick capture.** Capture in under two seconds.
-- [ ] **NOTE-5 Global hotkey.** Opens a tiny capture box from anywhere, even when minimized. Register in `main.js`.
+- [x] **NOTE-1 Docs-style editor.** Minimal and familiar, like Google Docs or Word. Done 2026-12-01: TipTap editor, toolbar, typing shortcuts, "/" menu, templates, autosave, focus mode.
+- [x] **NOTE-2 Drawing space.** Paint or write with the cursor. Done 2026-12-01: sketch pad (pen with pressure, highlighter, eraser, undo), as a block in notes or a sketch note.
+- [x] **NOTE-3 Links.** Link notes to tasks and goals. Done 2026-12-01: `note_links` (task, goal, event), goal page Notes section, Calendar "Take notes", `[[` note links with "Mentioned in", checklist line → Task.
+- [x] **NOTE-4 Quick capture.** Capture in under two seconds. Done 2026-12-01: capture bar → Inbox.
+- [x] **NOTE-5 Global hotkey.** Opens a tiny capture box from anywhere, even when minimized. Register in `main.js`. Done 2026-12-01: Ctrl+Shift+Space (changeable in Notes), always-on-top capture window kept hidden between uses.
 - [ ] **NOTE-6 Voice capture.** Depends on `VA-1`.
-- [ ] **NOTE-7 Inbox and AI sorting.** One unsorted inbox. AI tags captures and suggests links. Depends on `AI-2`.
-- [ ] **NOTE-8 Labels.** Google Keep style. Each label is a folder view.
+- [~] **NOTE-7 Inbox and AI sorting.** One unsorted inbox. AI tags captures and suggests links. Depends on `AI-2`. Inbox + manual "Sort the inbox" flow done 2026-12-01; AI sorting waits for AI-2.
+- [x] **NOTE-8 Labels.** Google Keep style. Each label is a folder view. Done 2026-12-01, plus note colors, pins, List/Board views, Archive, 30-day Trash.
 
 Diary:
 
-- [ ] **DIARY-1 Privacy lock.**
+- [x] **DIARY-1 Privacy lock.** Done 2026-12-01: PIN + AES-GCM encryption (WebCrypto), one-time recovery code, auto-lock on idle and on minimize, change PIN, turn off.
 - [ ] **DIARY-2 Voice entries.** Depends on `VA-1`.
-- [ ] **DIARY-3 Photo stickers.** Turn photos into stickers for entries.
-- [ ] **DIARY-4 Sticker shop.** Bought with coins (`MOM-3`). Include a few free starter stickers. Build after M7 coins exist.
+- [x] **DIARY-3 Photo stickers.** Turn photos into stickers for entries. Done 2026-12-01: photo → circle/rounded/heart/star cut-out with a white border; drag, resize, rotate on the page.
+- [~] **DIARY-4 Sticker shop.** Bought with coins (`MOM-3`). Include a few free starter stickers. Build after M7 coins exist. Free starter pack (20) done 2026-12-01; shop button shown as Soon.
+- [x] **DIARY-5 Diary redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/diary.md`. Formats (free, daily prompt, gratitude, evening review, check-in), mood 1–5 + emotion words + tags, "That day in Shuuchuu", Year in Pixels, trend, better-days hints, On this day, days written, gentle support card, export (.md/.html).
 
 ---
 

@@ -88,6 +88,72 @@ export const onMiniCommand = (callback) => {
     return api.onMiniCommand(callback);
 };
 
+/**
+ * Save text to a file the user chooses. Desktop: native Save dialog.
+ * Browser: a download. Resolves { saved, filePath? }.
+ */
+export const saveTextFile = async ({ defaultName, content, filters, mime = 'text/plain' }) => {
+    const api = bridge();
+    if (api && typeof api.saveTextFile === 'function') return api.saveTextFile({ defaultName, content, filters });
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = defaultName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { saved: true };
+};
+
+/** A notification was clicked and wants a page opened. Returns an unsubscribe. */
+export const onNavigate = (callback) => {
+    const api = bridge();
+    if (!api || typeof api.onNavigate !== 'function') return noop;
+    return api.onNavigate(callback);
+};
+
+/** Main window minimized or hidden (Diary auto-lock). Returns an unsubscribe. */
+export const onAppHidden = (callback) => {
+    const api = bridge();
+    if (!api || typeof api.onAppHidden !== 'function') return noop;
+    return api.onAppHidden(callback);
+};
+
+/* ---------- Quick capture (NOTE-4, NOTE-5) ---------- */
+
+/** True when this renderer is the global-hotkey capture box. */
+export const isCaptureWindow = () =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'capture';
+
+/** Register the global capture hotkey (Electron accelerator). Resolves false if it's taken. */
+export const setCaptureHotkey = async (accelerator) => {
+    const api = bridge();
+    if (!api || typeof api.setCaptureHotkey !== 'function') return false;
+    return await api.setCaptureHotkey(accelerator);
+};
+
+export const closeCaptureWindow = () => {
+    const api = bridge();
+    if (api && typeof api.closeCapture === 'function') api.closeCapture();
+};
+
+/** Tell the main window that notes changed (it reloads the list). */
+export const notifyNotesChanged = () => {
+    const api = bridge();
+    if (api && typeof api.notifyNotesChanged === 'function') api.notifyNotesChanged();
+};
+
+export const onNotesChanged = (callback) => {
+    const api = bridge();
+    if (!api || typeof api.onNotesChanged !== 'function') return noop;
+    return api.onNotesChanged(callback);
+};
+
+export const onCaptureOpen = (callback) => {
+    const api = bridge();
+    if (!api || typeof api.onCaptureOpen !== 'function') return noop;
+    return api.onCaptureOpen(callback);
+};
+
 /** Generic IPC call to the Electron main process. Returns undefined outside desktop. */
 export const invokeNative = async (channel, ...args) => {
     const api = bridge();

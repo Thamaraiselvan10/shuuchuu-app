@@ -12,7 +12,7 @@ export const QUIET_DAYS = 10;
 
 export const GOAL_COLORS = ['blue', 'teal', 'green', 'amber', 'coral', 'rose', 'violet', 'slate'];
 
-export const GOAL_EMOJIS = ['🎯', '🚀', '📚', '💪', '🎨', '💻', '🎵', '✍️', '🌱', '🏃', '💰', '🧠', '🏠', '✈️', '🎓', '🛠️'];
+export const GOAL_EMOJIS = ['🎯', '🚀', '📚', '💪', '🎨', '💻', '🎸', '✍️', '🌱', '🏃', '💰', '🧠', '🏠', '✈️', '🎓', '🛠️'];
 
 export const HORIZONS = [
     { id: '1m', label: '1 month', days: 30 },

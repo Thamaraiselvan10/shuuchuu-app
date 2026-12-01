@@ -14,8 +14,8 @@ import Quote from '../components/Quote';
 import FocusDial from '../components/focus/FocusDial';
 import FocusTaskPicker from '../components/focus/FocusTaskPicker';
 import { sessionService } from '../services/sessionService';
-import { noteService } from '../services/noteService';
-import { isDesktop, setMiniTimer } from '../platform';
+import { noteService, textToHtml } from '../services/noteService';
+import { isDesktop, setMiniTimer, notifyNotesChanged } from '../platform';
 import {
     formatClock, remainingFraction, durationForTask, shouldSuggestEyeRest, EYE_REST_MINUTES, clamp, DIAL_MIN, DIAL_MAX,
 } from '../utils/focusMath';
@@ -216,10 +216,13 @@ const FocusTime = () => {
         if (parked.length === 0) return;
         try {
             const when = new Date().toLocaleString();
+            // Unsorted captures: they land in the Notes Inbox as a checklist.
             await noteService.create({
                 title: `Parked thoughts · ${when}`,
-                content: parked.map((p) => `• ${p.text}`).join('\n'),
+                content: `<ul data-type="taskList">${parked.map((p) => `<li data-type="taskItem" data-checked="false"><p>${textToHtml(p.text).replace(/<\/?p>/g, '')}</p></li>`).join('')}</ul>`,
+                inbox: 1,
             });
+            notifyNotesChanged();
             clearParked();
             showToast('Saved to Notes', 'success');
         } catch {

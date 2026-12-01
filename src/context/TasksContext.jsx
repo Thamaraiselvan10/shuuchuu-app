@@ -88,6 +88,23 @@ export const TasksProvider = ({ children }) => {
         refreshTasks();
     }, [refreshTasks]);
 
+    // Calendar redesign, one time: events that used to be tasks moved to the
+    // events table (database.cjs). Drop their now-empty lists from Tasks.
+    useEffect(() => {
+        if (loading || localStorage.getItem('calendar_event_lists_cleaned')) return;
+        try {
+            const raw = localStorage.getItem('task_categories_v2');
+            const list = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(list)) {
+                const keep = list.filter(c => !['Event', 'Meeting'].includes(c.name) || tasks.some(t => t.category === c.name));
+                if (keep.length !== list.length) localStorage.setItem('task_categories_v2', JSON.stringify(keep));
+            }
+            localStorage.setItem('calendar_event_lists_cleaned', '1');
+        } catch {
+            // storage unavailable
+        }
+    }, [loading, tasks]);
+
     // Poll for updates (every minute)
     useEffect(() => {
         const interval = setInterval(refreshTasks, 60000);

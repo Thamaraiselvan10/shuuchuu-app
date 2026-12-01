@@ -60,6 +60,22 @@ export const SettingsProvider = ({ children }) => {
             autoDeleteDoneTasks: true,
             autoDeleteDoneTasksHours: 1,
             aiEndpoint: "http://localhost:11434", // F-4: local Ollama by default; later the backend (REL-1)
+            // Wellness (brief: docs/phase-one/briefs/wellness.md)
+            wellness: {
+                breaks: { enabled: true, everyMin: 50 },
+                windDown: { enabled: false, bedtime: '23:00', leadMin: 45 },
+            },
+            // Notes quick capture (NOTE-5): Electron accelerator for the global hotkey
+            notes: {
+                captureHotkey: 'CommandOrControl+Shift+Space',
+            },
+            // Calendar (brief: docs/phase-one/briefs/calendar.md)
+            calendar: {
+                workStart: '09:00',
+                workEnd: '18:00',
+                showHolidays: true,
+                layers: { events: true, tasks: true, goals: true, habits: true, focus: true, holidays: true },
+            },
         };
 
         const saved = localStorage.getItem('app-settings');
@@ -71,7 +87,17 @@ export const SettingsProvider = ({ children }) => {
                     ...defaultSettings,
                     ...parsed,
                     shortcuts: parsed.shortcuts || defaultSettings.shortcuts,
-                    dashboardWidgets: { ...defaultSettings.dashboardWidgets, ...parsed.dashboardWidgets }
+                    dashboardWidgets: { ...defaultSettings.dashboardWidgets, ...parsed.dashboardWidgets },
+                    notes: { ...defaultSettings.notes, ...parsed.notes },
+                    wellness: {
+                        breaks: { ...defaultSettings.wellness.breaks, ...parsed.wellness?.breaks },
+                        windDown: { ...defaultSettings.wellness.windDown, ...parsed.wellness?.windDown },
+                    },
+                    calendar: {
+                        ...defaultSettings.calendar,
+                        ...parsed.calendar,
+                        layers: { ...defaultSettings.calendar.layers, ...parsed.calendar?.layers },
+                    },
                 };
             } catch (e) {
                 console.error("Failed to parse settings", e);

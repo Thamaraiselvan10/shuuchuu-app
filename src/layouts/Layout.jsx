@@ -119,7 +119,7 @@ const Layout = () => {
     };
 
     const pendingTaskCount = tasks.filter(t => t.status === 'pending').length;
-    const habitsPendingCount = habits.filter(h => !h.completedToday).length;
+    const habitsPendingCount = habits.filter(h => h.stats?.dueToday && !h.completedToday && h.stats?.todayKind !== 'skip').length;
     const goalsActiveCount = goals.filter(g => !g.status || g.status === 'active').length;
     const todayEventsCount = tasks.filter(t => t.due_at && isSameDay(new Date(t.due_at), new Date())).length;
     // Shortcuts

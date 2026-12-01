@@ -10,6 +10,7 @@ This document outlines all the major dependencies currently used in the applicat
 *   **`react-router-dom`** (`^6.16.0`): The standard routing library for React. Handles all client-side navigation seamlessly between pages like Dashboard, Tasks, Goals, Habits, and Calendar.
 *   **`recharts`** (`^2.8.0`): A composable charting library. Essential for rendering data visualizations and metrics on the Dashboard or within Habit trackers.
 *   **`framer-motion`** (`^10.16.4`): A robust animation library for React, utilized to handle smooth transitions and complex motion in UI elements.
+*   **TipTap** (`^3.35.1`): `@tiptap/react`, `@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-list`, `@tiptap/extensions`, `@tiptap/extension-highlight`. The Docs-style rich text editor in Notes (NOTE-1): headings, lists, checklists, links, highlight, typing shortcuts, the "/" menu, `[[` note links and sketch blocks. Bundled with the app, so it works fully offline.
 
 ### 2. Data Management & Logistics
 *   **`sql.js`** (`^1.13.0`): A standalone, complete SQLite database compiled to WebAssembly. This is the heart of the offline database, allowing the app to read, write, and execute SQL entirely locally without requiring a dedicated background server.
@@ -42,7 +43,7 @@ If you are setting up this project from scratch and prefer not to rely on the ex
 
 **1. Install Production Dependencies:**
 ```bash
-npm install @dnd-kit/core @dnd-kit/sortable @dnd-kit/utilities date-fns electron-progressbar framer-motion lucide-react react-router-dom recharts sql.js uuid
+npm install @dnd-kit/core @dnd-kit/sortable @dnd-kit/utilities date-fns electron-progressbar framer-motion lucide-react react-router-dom recharts sql.js uuid @tiptap/react @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/extension-list @tiptap/extensions @tiptap/extension-highlight
 ```
 
 **2. Install Development Dependencies:**

@@ -44,8 +44,20 @@ src/
   components/tasks/  Tasks page redesign: TodayFocusPanel, FocusPicker, ProgressPanel,
                      CategoryCard, RescheduleModal, EstimatePicker, tasks.css (tk- prefix)
   components/focus/  Focus Time redesign: FocusDial (hourglass SVG), FocusTaskPicker, focus.css (fx- prefix)
+  components/diary/  Diary redesign: LockScreen, VaultModal, MoodBar, Stickers, DiaryPanels, diary.css (dy- prefix)
+                     Encryption lives in services/diaryVault.js (WebCrypto; key only in memory)
+  components/notes/  Notes redesign: NoteEditor (TipTap), SketchPad/SketchNode, SortInbox, CaptureBox
+                     (global-hotkey window, ?view=capture), notes.css (nt- prefix)
+  components/calendar/ Calendar redesign: TimeGrid (day/week, drag), MonthGrid, AgendaList, SidePanel,
+                     ItemModal, ItemPopover, WeekPlanner, calendar.css (cl- prefix)
+  components/habits/ Habits redesign: HabitBuilder, HabitRow, HabitIntro, habits.css (hb- prefix)
+  components/goals/  Goals & Projects redesign: GoalCard, GoalTimeline, GoalWizard, JourneyPath,
+                     MilestonePanel (steps), GoalSidePanel, people.jsx (team slots), goals.css (gl- prefix)
   utils/             taskInsights.js: pure rules for focus, nudges, stats (no React, no DB)
                      focusMath.js: dial angles, sand levels, eye-rest rule
+                     goalInsights.js: horizon, pace forecast, stall detection, goal-gradient copy
+                     habitInsights.js: never-miss-twice streaks, habit strength, schedules, heatmap
+                     calendarInsights.js: repeats, overlap layout, day load, Find a time, quick-add parser
   services/sessionService.js  Focus session records (pomodoro_sessions)
   platform/          index.js: the only file that touches window.electronAPI (F-1)
   ai/                tools.js: AI tool registry skeleton (F-2)
@@ -73,6 +85,7 @@ docs/phase-one/      Plan and build checklist (see above)
 - **Fake local user.** `src/context/AuthContext.jsx` creates a local user and has no real sign-in. This matches the no-account rule (D-2).
 - **Missing icon.** `main.js` loads `assets/icon.png`, but the `assets/` folder is not in the repo.
 - **Two `invoke` definitions in `preload.js`.** The second overrides the first. Check before changing either.
+- **Settings backup/restore buttons are broken.** `Settings.jsx` calls IPC `db-backup` / `db-restore`, but `main.js` registers no such handlers (`database.cjs` has `exportToJson` / `importFromJson` unused). Fix with the Settings redesign.
 - **Version mismatch.** `package.json` says `1.0.0`, `README.md` badge says `1.3.1`.
 
 ## Commands

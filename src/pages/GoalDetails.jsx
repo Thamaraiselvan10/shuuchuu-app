@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Pencil, Moon, Sun, Trophy, RotateCcw, Trash2, Plus } from 'lucide-react';
 import { useGoals } from '../context/GoalsContext';
 import { useTasks } from '../context/TasksContext';
+import { useHabits } from '../context/HabitsContext';
 import { useToast } from '../context/ToastContext';
 import { useCelebration } from '../context/CelebrationContext';
 import Modal from '../components/Modal';
@@ -11,6 +12,8 @@ import JourneyPath from '../components/goals/JourneyPath';
 import MilestonePanel from '../components/goals/MilestonePanel';
 import MilestoneModal from '../components/goals/MilestoneModal';
 import GoalSidePanel from '../components/goals/GoalSidePanel';
+import { useSendStepToTasks } from '../components/goals/useSendStepToTasks';
+import { noteService } from '../services/noteService';
 import Menu from '../components/goals/Menu';
 import { AvatarStack, useGoalMembers } from '../components/goals/people';
 import { colorOf, currentMilestoneIndex, goalProgress, goalStatus, horizonOf, paceForecast } from '../utils/goalInsights';
@@ -23,30 +26,19 @@ import '../components/goals/goals.css';
  * milestone's steps, with Progress / People / Logbook on the side.
  */
 
-/** Register the goal as a list in Tasks (with its emoji) so sent steps land in a named folder. */
-const ensureTaskCategory = (name, icon) => {
-    try {
-        const raw = localStorage.getItem('task_categories_v2');
-        const list = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(list) && !list.some(c => c.name === name)) {
-            localStorage.setItem('task_categories_v2', JSON.stringify([...list, { name, icon: icon || '🎯' }]));
-        }
-    } catch {
-        // Tasks will still pick the category up from the task itself.
-    }
-};
-
 const GoalDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { showToast } = useToast();
     const { triggerCelebration } = useCelebration();
-    const { tasks, completions, addTask } = useTasks();
+    const { tasks, completions } = useTasks();
+    const sendStep = useSendStepToTasks();
+    const { habits } = useHabits();
     const {
         goals, loading, updateGoal, deleteGoal, refreshGoals,
         getGoalPhases, addPhase, updatePhase, deletePhase, reorderPhases,
         getGoalSteps, addStep, updateStep, setStepDone, deleteStep, reorderSteps,
-        getActivity, logActivity,
+        getActivity,
     } = useGoals();
 
     const goal = goals.find(g => g.id === id) || null;
@@ -73,6 +65,10 @@ const GoalDetails = () => {
     }, [id]);
 
     useEffect(() => { load(); }, [load]);
+
+    // Notes linked to this goal (NOTE-3).
+    const [linkedNotes, setLinkedNotes] = useState([]);
+    useEffect(() => { noteService.notesFor('goal', id).then(setLinkedNotes); }, [id]);
 
     // Unknown goal id (deleted, bad link): back to the list once goals have loaded.
     useEffect(() => {
@@ -216,19 +212,8 @@ const GoalDetails = () => {
     };
 
     const sendToTasks = async (step) => {
-        const category = goal.title.slice(0, 40);
-        ensureTaskCategory(category, goal.emoji);
         const phase = phases.find(p => p.id === step.phase_id);
-        const task = await addTask({
-            title: step.title,
-            category,
-            priority: 1,
-            estimated_minutes: step.estimate_minutes || 0,
-            due_at: step.due_at || null,
-            description: `Step from goal "${goal.title}"${phase ? `, milestone "${phase.title}"` : ''}.`,
-        });
-        if (task?.id) await updateStep(step.id, { task_id: task.id });
-        await logActivity(goal.id, 'step_sent', { title: step.title });
+        const { category } = await sendStep({ step, goalTitle: goal.title, goalEmoji: goal.emoji, phaseTitle: phase?.title });
         await refreshAll();
         showToast(`Sent to Tasks, in the "${category}" list`, 'success');
     };
@@ -375,6 +360,15 @@ const GoalDetails = () => {
                         members={members}
                         activity={activity}
                         achieved={achieved}
+                        habits={habits.filter(h => h.goal_id === goal.id)}
+                        onOpenHabit={(h) => navigate(`/habits/${h.id}`)}
+                        onAddHabit={() => navigate('/habits')}
+                        notes={linkedNotes}
+                        onOpenNote={(n) => navigate(`/notes?note=${n.id}`)}
+                        onNewNote={async () => {
+                            const noteId = await noteService.createLinked({ title: `${goal.title}: notes`, content: '', targetType: 'goal', targetId: goal.id });
+                            navigate(`/notes?note=${noteId}`);
+                        }}
                     />
                 </div>
             </div>

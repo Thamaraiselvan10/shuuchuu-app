@@ -18,18 +18,22 @@ export const taskService = {
             status: 'pending',
             due_at: task.due_at || null,
             estimated_minutes: task.estimated_minutes || 0,
+            // Calendar: when the task will be done (due_at stays the deadline).
+            planned_start: task.planned_start || null,
+            planned_minutes: task.planned_minutes || null,
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString()
         };
 
         const sql = `
-      INSERT INTO tasks (id, title, description, category, priority, is_today_focus, focus_date, status, due_at, estimated_minutes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (id, title, description, category, priority, is_today_focus, focus_date, status, due_at, estimated_minutes, planned_start, planned_minutes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
         await dbQuery(sql, [
             newTask.id, newTask.title, newTask.description, newTask.category, newTask.priority, newTask.is_today_focus,
-            newTask.focus_date, newTask.status, newTask.due_at, newTask.estimated_minutes, newTask.created_at, newTask.updated_at
+            newTask.focus_date, newTask.status, newTask.due_at, newTask.estimated_minutes, newTask.planned_start,
+            newTask.planned_minutes, newTask.created_at, newTask.updated_at
         ]);
 
         return newTask;

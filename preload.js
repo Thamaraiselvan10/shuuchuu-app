@@ -27,6 +27,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
         ipcRenderer.on('mini-command', handler);
         return () => ipcRenderer.removeListener('mini-command', handler);
     },
+    saveTextFile: (opts) => ipcRenderer.invoke('save-text-file', opts),
+    // Was referenced by platform.sendNativeNotification but never defined, so desktop
+    // notifications silently did nothing. { title, body, route? }
+    sendNotification: (payload) => ipcRenderer.invoke('show-notification', payload),
+    onNavigate: (callback) => {
+        const handler = (event, route) => callback(route);
+        ipcRenderer.on('navigate', handler);
+        return () => ipcRenderer.removeListener('navigate', handler);
+    },
+    onAppHidden: (callback) => {
+        const handler = () => callback();
+        ipcRenderer.on('app-hidden', handler);
+        return () => ipcRenderer.removeListener('app-hidden', handler);
+    },
+
+    // Quick capture + notes sync (listeners return an unsubscribe)
+    setCaptureHotkey: (accelerator) => ipcRenderer.invoke('set-capture-hotkey', accelerator),
+    closeCapture: () => ipcRenderer.send('capture-close'),
+    notifyNotesChanged: () => ipcRenderer.send('notes-changed'),
+    onNotesChanged: (callback) => {
+        const handler = () => callback();
+        ipcRenderer.on('notes-changed', handler);
+        return () => ipcRenderer.removeListener('notes-changed', handler);
+    },
+    onCaptureOpen: (callback) => {
+        const handler = () => callback();
+        ipcRenderer.on('capture-open', handler);
+        return () => ipcRenderer.removeListener('capture-open', handler);
+    },
     onMiniModeChanged: (callback) => {
         const handler = (event, isMini) => callback(isMini);
         ipcRenderer.on('mini-mode-change', handler);

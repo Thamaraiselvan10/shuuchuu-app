@@ -173,7 +173,8 @@
 }
 .tk-btn-ghost:hover:not(:disabled) { background: var(--tk-hover); }
 
-.tk-btn-quiet { border-color: transparent; color: var(--text-muted); }
+.tk-btn-quiet { background: transparent; border-color: transparent; color: var(--text-muted); }
+.tk-btn-quiet:hover:not(:disabled) { background: var(--tk-hover); color: var(--text-color); }
 
 .tk-icon-btn {
     display: inline-flex;

@@ -169,7 +169,7 @@ Tasks stays a **simple to-do list with a kanban view**. AI-generated subtasks fr
 | TASK-1 | **Today's Focus as a shopping cart.** It starts empty. Clicking add opens a popup listing tasks from all folders with checkboxes. Ticked tasks go into Today's Focus. Users pick only what they will do today. | `Done` | `src/components/tasks/FocusPicker.jsx`, `TodayFocusPanel.jsx`. Per-day via `tasks.focus_date`. Carry-over prompt for unfinished tasks. |
 | TASK-2 | **Gentle limit nudge** when the list passes five or six tasks. | `Done` | Soft limit 5 in the picker. Smart nudges by priority, due time and estimate: `buildNudges()` in `src/utils/taskInsights.js`. |
 | TASK-3 | **Done list** alongside the to-do list (progress visibility). | `Done` | "Done today" reads the `task_completions` log, which survives auto-delete. Also closes `RIT-4`. |
-| TASK-4 | Receive AI-generated subtasks from Goals (`GOAL-2`). | `Not started` | Kanban exists (`TasksContext.jsx`, `TaskWindow.jsx`). |
+| TASK-4 | Receive AI-generated subtasks from Goals (`GOAL-2`). | `Partial` (manual sends arrive) | Kanban exists (`TasksContext.jsx`, `TaskWindow.jsx`). |
 
 ### GOAL: Goals
 
@@ -182,8 +182,9 @@ Goals is where the **intelligent AI planner** lives.
 
 | ID | Item | Status | Starting point |
 |---|---|---|---|
-| GOAL-1 | AI planner: describe goal, answer questions, get schedule and subtasks. | `Not started` (planner). | Goals pages exist (`Goals.jsx`, `GoalDetails.jsx`, `GoalModal.jsx`, `PhaseModal.jsx`, `goalService.js`). Manual phases exist; AI planner does not. |
-| GOAL-2 | AI sends subtasks to Tasks and tracks progress. | `Not started` | — |
+| GOAL-1 | AI planner: describe goal, answer questions, get schedule and subtasks. | `Not started` (planner). | Redesigned pages exist (GOAL-3). "Plan with AI" buttons are in place (disabled) in the new-goal flow and empty state. Output should create milestones and steps. |
+| GOAL-2 | AI sends subtasks to Tasks and tracks progress. | `Partial` | Manual "→ Tasks" per step and done-sync work (`GoalDetails.jsx`, `goal_steps.task_id`). AI sending waits for GOAL-1. |
+| GOAL-3 | **Goals & Projects redesign.** Milestones with steps, journey path, Active / Someday / Achieved, timeline, pace, logbook. UI is team-ready (members, assignees) for phase two. | `Done` | Brief: `briefs/goals.md`. `src/components/goals/`, `src/utils/goalInsights.js`, tables `goal_steps`, `goal_activity`. |
 
 ### FOCUS: Focus Time
 
@@ -210,10 +211,11 @@ Creating a habit goes **beyond a name and daily check-in**.
 
 | ID | Item | Status | Starting point |
 |---|---|---|---|
-| HABIT-1 | Skippable intro slides on habit psychology. | `Not started` | — |
-| HABIT-2 | **AI habit builder.** Asks about the goal, why it matters, and when and where the habit will happen. | `Not started` | Habit tracker with streaks exists (`Habits.jsx`, `habitService.js`). |
-| HABIT-3 | **Bad habits are never created or tracked** (D-10). If the user describes one, the AI guides them to a replacement good habit. | `Not started` | — |
-| HABIT-4 | Suggestions to include: **habit stacking**, a **two-minute starter version**, **cue setup**, and **identity framing**. | `Not started` | — |
+| HABIT-1 | Skippable intro slides on habit psychology. | `Done` | `src/components/habits/HabitIntro.jsx`. |
+| HABIT-2 | **AI habit builder.** Asks about the goal, why it matters, and when and where the habit will happen. | `Partial` | Manual guided builder done (`HabitBuilder.jsx`). AI version not started. |
+| HABIT-3 | **Bad habits are never created or tracked** (D-10). If the user describes one, the AI guides them to a replacement good habit. | `Partial` | Offline "Break a bad habit" path: urge = cue, only the replacement is saved (`cue_type = 'urge'`). AI guidance later. |
+| HABIT-4 | Suggestions to include: **habit stacking**, a **two-minute starter version**, **cue setup**, and **identity framing**. | `Done` | In the builder; library in `src/data/habitLibrary.js`. |
+| HABIT-5 | **Habits redesign.** Forgiving streaks (never miss twice), habit strength, rest days, pause, heatmap, insights, weekly review, goal links. | `Done` | Brief: `briefs/habits.md`. Rules in `src/utils/habitInsights.js`. |
 
 ### CAL: Calendar
 
@@ -221,8 +223,9 @@ Calendar is **interconnected with Goals and Tasks**.
 
 | ID | Item | Status | Starting point |
 |---|---|---|---|
-| CAL-1 | Tasks the AI schedules for a goal (for example over five days) appear as **task blocks** on those days. | `Not started` | Calendar page exists (`src/pages/Calendar.jsx`). |
-| CAL-2 | Idea (not committed): AI smart scheduling of free slots. | Idea | — |
+| CAL-1 | Tasks the AI schedules for a goal (for example over five days) appear as **task blocks** on those days. | `Partial` | Planned task blocks and goal-step scheduling exist (CAL-3); the AI placing them waits for GOAL-1. |
+| CAL-2 | Idea (not committed): AI smart scheduling of free slots. | `Partial` | Offline "Find a time" (next free slot in working hours, skips rest) in `calendarInsights.findSlot`. AI version still an idea. |
+| CAL-3 | **Calendar redesign.** All time in one place, time blocking, load vs free time, rest, weekly planning, quick add, events. | `Done` | Brief: `briefs/calendar.md`. `src/components/calendar/`, `src/utils/calendarInsights.js`, tables `events`, `rest_blocks`. |
 
 Google Calendar sync is deferred (D-12). Revisit after phase one.
 
@@ -232,23 +235,24 @@ Redesign as a **minimal interface** that feels familiar, like Google Docs or Wor
 
 | ID | Item | Status | Starting point |
 |---|---|---|---|
-| NOTE-1 | Docs-style editor (minimal, familiar). | `Partial` | Notes page exists (`src/pages/Notes.jsx`, `noteService.js`). |
-| NOTE-2 | Drawing space (paint or write with the cursor). | `Not started` | — |
-| NOTE-3 | Link notes to tasks and goals. | `Not started` | — |
-| NOTE-4 | **Quick capture** based on the second-brain idea. Capture takes **under two seconds**. | `Not started` | — |
-| NOTE-5 | **Global hotkey** opens a tiny capture box from anywhere, even when minimized. | `Not started` | `main.js` is the Electron entry; global shortcuts go there. |
+| NOTE-1 | Docs-style editor (minimal, familiar). | `Done` | TipTap (`src/components/notes/NoteEditor.jsx`). Brief: `briefs/notes.md`. |
+| NOTE-2 | Drawing space (paint or write with the cursor). | `Done` | `SketchPad.jsx`, `SketchNode.jsx`. |
+| NOTE-3 | Link notes to tasks and goals. | `Done` | `note_links`; goal page, Calendar "Take notes", `[[` links + backlinks. |
+| NOTE-4 | **Quick capture** based on the second-brain idea. Capture takes **under two seconds**. | `Done` | Capture bar → Inbox. |
+| NOTE-5 | **Global hotkey** opens a tiny capture box from anywhere, even when minimized. | `Done` | `main.js` (globalShortcut, capture window), `CaptureBox.jsx`. Default Ctrl+Shift+Space. |
 | NOTE-6 | Voice capture. | `Not started` | Depends on `VA-1`. |
-| NOTE-7 | **One unsorted inbox** with no folder decisions. Plus AI sorting that tags captures and suggests links. | `Not started` | Depends on `AI-2`. |
-| NOTE-8 | **Labels** like Google Keep. Each label acts as a folder view. | `Not started` | — |
+| NOTE-7 | **One unsorted inbox** with no folder decisions. Plus AI sorting that tags captures and suggests links. | `Partial` | Inbox + manual sorting (`SortInbox.jsx`). AI sorting depends on `AI-2`. |
+| NOTE-8 | **Labels** like Google Keep. Each label acts as a folder view. | `Done` | `labels`, `note_labels`; colors, pins, board view, Archive, Trash. |
 
 ### DIARY: Diary
 
 | ID | Item | Status | Starting point |
 |---|---|---|---|
-| DIARY-1 | **Privacy lock.** | `Not started` | Diary page exists (`src/pages/Diary.jsx`, `diaryService.js`). |
+| DIARY-1 | **Privacy lock.** | `Done` | PIN + encryption + recovery code (`src/services/diaryVault.js`, `LockScreen.jsx`). Brief: `briefs/diary.md`. |
 | DIARY-2 | **Voice entries.** | `Not started` | — |
-| DIARY-3 | **Photo stickers.** Users turn their photos into stickers for entries. | `Not started` | — |
-| DIARY-4 | **Built-in sticker shop**, bought with coins (`MOM-3`). Offer a few **free starter stickers**. | `Not started` | — |
+| DIARY-3 | **Photo stickers.** Users turn their photos into stickers for entries. | `Done` | `src/components/diary/Stickers.jsx`, table `stickers`. |
+| DIARY-4 | **Built-in sticker shop**, bought with coins (`MOM-3`). Offer a few **free starter stickers**. | `Partial` | Starter pack done; shop waits for coins (M7). |
+| DIARY-5 | **Diary redesign.** Formats, mood + emotions + tags, insights, On this day, support card, export. | `Done` | Brief: `briefs/diary.md`. `src/utils/diaryInsights.js`, `diaryExport.js`. |
 
 ### WELL: Wellness
 

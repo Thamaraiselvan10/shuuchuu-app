@@ -133,6 +133,9 @@ export const stopNotificationService = () => {
 
 // Send a motivational notification based on rotation
 export const sendMotivationalNotification = (settings, data, onNotification = null) => {
+    // Quiet during wind-down (WELL-4) and while a focus session is running.
+    if (document.documentElement.dataset.winddown === 'on') return;
+    if (localStorage.getItem('focus_mode') === 'running') return;
     const { habits = [], tasks = [], goals = [] } = data;
 
     // Get pending items

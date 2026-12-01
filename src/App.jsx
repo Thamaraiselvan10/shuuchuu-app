@@ -1,7 +1,8 @@
 import React, { Suspense, lazy } from 'react'
 import { HashRouter as Router, Routes, Route } from 'react-router-dom'
 import { TimerProvider, useTimerContext } from './context/TimerContext'
-import { getMiniTimerOpen, onMiniTimerChange, publishTimerState, onMiniCommand } from './platform'
+import { getMiniTimerOpen, onMiniTimerChange, publishTimerState, onMiniCommand, setCaptureHotkey, isDesktop } from './platform'
+import { useSettings } from './context/SettingsContext'
 import { ProfileProvider } from './context/ProfileContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { SettingsProvider } from './context/SettingsContext'
@@ -13,6 +14,7 @@ import { HabitsProvider } from './context/HabitsContext'
 
 import Layout from './layouts/Layout'
 import AlarmManager from './components/AlarmManager';
+import WellnessEngine from './components/wellness/WellnessEngine';
 
 // Static imports
 import Dashboard from './pages/Dashboard';
@@ -26,6 +28,7 @@ import Profile from './pages/Profile';
 import Goals from './pages/Goals';
 import GoalDetails from './pages/GoalDetails';
 import Habits from './pages/Habits';
+import HabitDetails from './pages/HabitDetails';
 import Notes from './pages/Notes';
 import Wellness from './pages/Wellness';
 
@@ -75,6 +78,17 @@ const MiniTimerBridge = () => {
     return null;
 };
 
+// Registers the user's quick-capture hotkey (NOTE-5) when the app starts.
+// main.js registers the default; this applies a custom one from Settings.
+const CaptureHotkeyBridge = () => {
+    const { settings } = useSettings();
+    const hotkey = settings.notes?.captureHotkey;
+    React.useEffect(() => {
+        if (isDesktop() && hotkey && hotkey !== 'CommandOrControl+Shift+Space') setCaptureHotkey(hotkey);
+    }, [hotkey]);
+    return null;
+};
+
 import { AuthProvider } from './context/AuthContext'
 
 function App() {
@@ -91,6 +105,7 @@ function App() {
             <SettingsProvider>
                 <TimerProvider>
                     <MiniTimerBridge />
+                    <CaptureHotkeyBridge />
                     <ProfileProvider>
                         <GoalsProvider>
                             <ToastProvider>
@@ -101,6 +116,7 @@ function App() {
                                             <AlarmManager />
                                             <Router>
                                                 <NavigationHandler isMiniMode={isMiniMode} prevMiniModeRef={prevMiniModeRef} />
+                                                <WellnessEngine />
 
                                                 {/* While the mini timer floats, this window is minimized but keeps its pages (and the timer) running. */}
                                                 <Routes>
@@ -115,6 +131,7 @@ function App() {
                                                             <Route path="alarms" element={<Alarms />} />
                                                             <Route path="focus" element={<Timer />} />
                                                             <Route path="habits" element={<Habits />} />
+                                                            <Route path="habits/:id" element={<HabitDetails />} />
                                                             <Route path="notes" element={<Notes />} />
                                                             <Route path="wellness" element={<Wellness />} />
                                                             <Route path="settings" element={<Settings />} />

@@ -8,13 +8,15 @@ export const useToast = () => useContext(ToastContext);
 export const ToastProvider = ({ children }) => {
     const [toasts, setToasts] = useState([]);
 
-    const showToast = useCallback((message, type = 'info') => {
+    // Optional third argument: { action: { label, onClick }, duration }.
+    // Used for "Undo" toasts instead of confirmation dialogs.
+    const showToast = useCallback((message, type = 'info', options = {}) => {
         const id = uuidv4();
-        setToasts(prev => [...prev, { id, message, type }]);
+        setToasts(prev => [...prev, { id, message, type, action: options.action || null }]);
 
         setTimeout(() => {
             setToasts(prev => prev.filter(t => t.id !== id));
-        }, 3000);
+        }, options.duration || (options.action ? 5000 : 3000));
     }, []);
 
     const removeToast = (id) => {
@@ -28,6 +30,15 @@ export const ToastProvider = ({ children }) => {
                 {toasts.map(toast => (
                     <div key={toast.id} className={`toast toast-${toast.type}`} onClick={() => removeToast(toast.id)}>
                         {toast.message}
+                        {toast.action && (
+                            <button
+                                type="button"
+                                className="toast-action"
+                                onClick={(e) => { e.stopPropagation(); toast.action.onClick(); removeToast(toast.id); }}
+                            >
+                                {toast.action.label}
+                            </button>
+                        )}
                     </div>
                 ))}
             </div>
@@ -58,7 +69,18 @@ export const ToastProvider = ({ children }) => {
                 .toast-error { border-left-color: #EF4444; }
                 .toast-info { border-left-color: var(--primary-color); }
                 .toast-warning { border-left-color: #F59E0B; background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(245, 158, 11, 0.05)); }
-                
+                .toast-action {
+                    margin-left: 14px;
+                    padding: 3px 10px;
+                    border-radius: 6px;
+                    border: 1px solid currentColor;
+                    background: transparent;
+                    color: inherit;
+                    font: inherit;
+                    font-weight: 700;
+                    cursor: pointer;
+                }
+
                 @keyframes slideIn {
                     from { transform: translateX(100%); opacity: 0; }
                     to { transform: translateX(0); opacity: 1; }

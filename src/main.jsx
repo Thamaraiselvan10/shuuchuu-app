@@ -2,13 +2,15 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import MiniTimer from './pages/MiniTimer.jsx'
-import { isMiniTimerWindow } from './platform'
+import CaptureBox from './components/notes/CaptureBox.jsx'
+import { isMiniTimerWindow, isCaptureWindow } from './platform'
 import './index.css'
 
-// The floating mini timer window loads the same bundle with ?view=mini.
-// It renders only the widget (no providers), so it never runs its own timer;
-// it mirrors the main window's timer over IPC.
-const Root = isMiniTimerWindow() ? MiniTimer : App;
+// Extra windows load the same bundle with ?view=...:
+// - mini: the floating timer; it mirrors the main window's timer over IPC.
+// - capture: the global-hotkey quick-capture box (Notes Inbox).
+// They render only their widget (no providers), so they never run their own timer.
+const Root = isMiniTimerWindow() ? MiniTimer : isCaptureWindow() ? CaptureBox : App;
 
 ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
