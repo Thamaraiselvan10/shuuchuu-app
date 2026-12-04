@@ -21,6 +21,7 @@ Every item has a **stable ID** (for example `TASK-2` or `MOM-1`). Use the IDs in
 | `Partial` | Some code exists and should be extended or redesigned, not rewritten from scratch. |
 | `Not started` | No code found in the repo yet. |
 | `Deferred` | Waits on a question parked in Section 10. Do not decide it yet. |
+| `Designed` | A written design or contract exists (a brief), but no code yet. |
 
 The "Starting point" notes come from a file-level check of the repo on 2026-11-30. They say which files exist, not whether the feature works. Confirm behavior when you start an item.
 
@@ -102,6 +103,8 @@ These decisions come from the plan. Change one only by editing this table and no
 | D-24 | **Games are 3D low-poly with a fixed angled camera** (Three.js / React Three Fiber, bundled offline). Grid placement, light rotate and zoom, render only on change (idle = no GPU use), paused during focus. CC0 model packs (Kenney, Quaternius) or one consistent commissioned set. GAME-1 and GAME-2 share one engine. Resolves Q-3. | User decision, 2026-12-01. |
 | D-25 | **Reward engine rules.** Every coin passes the daily cap (60). Badges and levels give XP only, never coins. Coins count from the day the engine started; badges count all history. Rewards are reconciled from real activity tables (idempotent ledger), never granted directly by UI code or the AI. Numbers live in `ECONOMY.md`. | Momentum brief, 2026-12-01. |
 | D-26 | **Garden thirst and free seeds.** Plants look thirsty after 5 hours without water; growth runs only within 24 hours of the last watering; plants never die and never go back a stage. Free seeds come only from the starter pouch, a daily gift on show-up days, and sunshine (a growth boost, one drop per focus session of 10+ minutes, hold up to 6). No gathering from blooms, level-up or quest seeds. Sunshine and seeds never pay coins, so the daily cap is untouched. Land patches cost 150 / 250 / 400 / 600 / 850. | Garden brief Section 9, 2026-12-04. |
+| D-27 | **All features are free in phase one**, including the AI features. The team carries the hosted AI costs. Resolves Q-4 and `REL-4`. D-15 (charging for AI, games and stickers) is parked: it is only revisited after phase one, if ever. | User decision, 2026-12-04. |
+| D-28 | **Arrival shows at most once a day.** It replaces the three startup popups (Who am I, daily briefing, focus rules). It opens on the first time the window is actually shown on a new day (a background start at sign-in does not count), never during a focus session, quiet hours, or in the capture and mini-timer windows. Later opens that day get only a small "Welcome back" chip after 2+ hours away. | Arrival brief, 2026-12-04. |
 
 ---
 
@@ -364,10 +367,11 @@ The virtual friend (`ASST`) writes the friendly, personal messages.
 
 | ID | Item | Status |
 |---|---|---|
-| RIT-1 | **Daily planning ritual:** a short morning prompt to pick the **top three priorities**. | `Not started` |
-| RIT-2 | **Evening review:** a two-minute look at what went well. | `Not started` |
+| RIT-1 | **Daily planning ritual:** a short morning prompt to pick the **top three priorities**. | `Done` (via ARR-1: the Plan and Begin Arrival, `briefs/arrival.md`) |
+| RIT-2 | **Evening review:** a two-minute look at what went well. | `Done` (via ARR-1: the Close Arrival saves one line to the Diary, `briefs/arrival.md`) |
 | RIT-3 | **Energy-aware scheduling:** users mark when they focus best, and the AI schedules hard work then. | `Not started` |
 | RIT-4 | **Progress visibility:** a done list alongside the to-do list. Same work as `TASK-3`. | `Done` (via TASK-3) |
+| ARR-1 | **Arrival redesign (the opening moment).** Replaces the three startup popups (D-28). Once a day: optional breath, identity line from Profile, then one action card that adapts (Fresh start after 3+ days away, Plan, Begin, or Close in the evening) plus one tip a day from a pool of 20. Settings: Every day / Weekdays only / Off, Breath, Identity line, Evening close, Preview. "Welcome back" chip after 2+ hours away. Delivers `RIT-1` and `RIT-2`. | `Done` (not click-tested; see report) |
 
 ---
 
@@ -378,11 +382,14 @@ The virtual friend (`ASST`) writes the friendly, personal messages.
 | SET-1 | **Backup and export already exist.** All content exports as JSON and can be imported into another install. Keep as is. | `Done` (per plan; confirm in code) | `Settings.jsx`. |
 | SET-2 | **Keyboard shortcuts already exist** in Settings. Add customization so users choose which keys trigger which shortcut. | `Partial` | `src/hooks/useKeyboardShortcuts.js`. |
 | SET-3 | **Global search** across tasks, notes, diary and habits. | `Not started` | — |
-| SET-4 | **Onboarding tour** for new users. **Comes after phase one.** | Later | — |
+| SET-4 | **Onboarding tour** for new users. **The LAST item of phase one**: build it just before the phase-one release, after every other item, so it describes the finished app. Must coordinate with Arrival (`ARR-1`): on day one the tour runs first and Arrival waits until the next day. | `Not started` | — |
 | SET-5 | **Settings redesign.** Search, 8 groups by intent, changed-from-default marks, reset with Undo, editable shortcuts (completes SET-2), accent themes, working backup and restore (completes SET-1), quiet hours, start with Windows, optional startup popups. | `Done` | Brief: `briefs/profile-settings.md`. `src/components/settings/`, `src/pages/Settings.jsx`. |
 | SET-6 | **Profile redesign.** Identity card, year ribbon, lifetime totals, what works for you, your why, phase-two slots (Soon). | `Done` | `src/components/profile/`, `src/pages/Profile.jsx`, `profileService.js`. |
 | SET-7 | **Theme packs** (full looks inspired by moods from film, series and anime: backgrounds, fonts, sounds). | `Not started` | Accent themes done; see D-23. |
 | SET-8 | **Header menus redesign.** Bell with calm badge (no glow), notification panel grouped into Coming up / Messages with per-item dismiss; profile pill with "Set up profile" state, shortcuts and an appearance switch. | `Done` | `src/layouts/HeaderMenus.jsx`, `headerMenus.css`. |
+| NAV-1 | **Sidebar redesign.** Replaces the auto-hide sidebar: an always-visible 64 px rail that widens on hover intent (overlay) or stays open when pinned; grouped Today / Do / Grow / Reflect / Recharge / Your tools; one soft "needs you now" dot per item (counts are opt-in; hidden in quiet hours and during focus); a live time-of-day Today icon; the live Focus progress ring (the one bold element) with other items dimmed during a session; identity footer (garden sprout, level, coins) plus Profile and Settings; Settings > General > Sidebar style (Rail / Always expanded / Auto-hide) and Show counts; Ctrl+B pin, Ctrl+1 to 9 jump, arrow keys; drawer under 720 px. | `Done` (not click-tested; see report) | Brief: `briefs/sidebar.md`. `src/layouts/Sidebar.jsx`, `sidebar.css`, `navItems.js`, `useNavSignals.js`, `src/utils/navSignals.js`. |
+| EXT-1 | **Extensions page, Coming soon.** `/extensions`, sidebar item with a "Soon" pill (hideable in Settings > Sections). 8 extensions on 3 shelves (Body, Mind, Life), each with a promise, "plugs into" chips, example features and a mock preview. A private "I'd use this" toggle and a suggestion box, saved locally in `app_meta` (in backups). No install buttons, no network. | `Done` | Brief: `briefs/extensions.md`. `src/pages/Extensions.jsx`, `src/components/extensions/`, `src/data/extensions.js`, `services/appMetaService.js`. |
+| EXT-2 | **Extension manifest contract** (design only): id, routes, `ext_<id>_*` tables in backups, AI tools, rewards through the engine under the cap, permissions, settings rows. The working extension system stays in later phases. | `Designed` (brief only, no code) | `briefs/extensions.md`. |
 | DASH-1 | **Dashboard redesign ("Today").** Time-of-day Now card with one next action, day strip with free blocks, today's three, habits due today, honest focus progress (Focus Score removed), goal next steps, wellness check-in, quick capture, Close your day ritual, Customize (reorder/hide). | `Done` | Brief: `briefs/dashboard.md`. `src/components/dashboard/`, `src/utils/dashboardInsights.js`. |
 
 ---
@@ -396,7 +403,7 @@ Parked on 2026-11-30. **Do not decide these yet.** Items that depend on them sta
 | Q-1 | **Assistant name:** Kai, Buddy or Tomo? | `ASST` | Undecided. |
 | Q-2 | **Llama 3.1 or 3.2** as the default model? | `AI-1` | Plan says test both for tool calling. Decide after the test. |
 | Q-3 | ~~**Cozy room: 2D or 3D?**~~ | `GAME-1` | **Resolved 2026-12-01: 3D low-poly**, see D-24. |
-| Q-4 | **Which AI features are free, and which sit behind the subscription?** | `REL-4` | Must be decided early, because every AI request costs money. |
+| Q-4 | ~~**Which AI features are free, and which sit behind the subscription?**~~ | `REL-4` | **Resolved 2026-12-04: everything is free in phase one**, see D-27. |
 | Q-5 | **Is the AI assistant's voice output required in phase one?** Read-aloud (`WELL-1`) and voice capture (`NOTE-6`) need text-to-speech and speech-to-text. | `VA-1`, `WELL-1`, `NOTE-6` | Plan implies yes; confirm the speech engine. |
 
 ---
@@ -408,24 +415,24 @@ Parked on 2026-11-30. **Do not decide these yet.** Items that depend on them sta
 - The **first public release happens after phase two**, not phase seven. Real users can then shape the later phases.
 - The AI model must be **hosted on a small server before that release**, so users have working AI features from day one.
 - The target is **global users**.
-- Original pricing idea: a monthly subscription of **50 rupees**.
+- Original pricing idea: a monthly subscription of **50 rupees**. Superseded for phase one: everything is free (D-27).
 
 ### AI Hosting Steps
 
 | Step | ID | Action |
 |---|---|---|
 | 1 | — | Build and test on **local Ollama**, which is free. |
-| 2 | `REL-2` | Before public release, switch to a managed inference API such as **Groq** with **Llama 3.1 8B**. Roughly **$0.05 per million input tokens** and **$0.08 per million output tokens**. No server management. |
+| 2 | `REL-2` | Before public release, switch to a managed inference API such as **Groq** with **Llama 3.1 8B**. Roughly **$0.05 per million input tokens** and **$0.08 per million output tokens**. No server management. Hosted AI costs are carried by the team (D-27), so per-user rate limits may be needed later. |
 | 3 | `REL-3` | Keep the **AI endpoint address configurable** in Settings from the start (D-5). |
-| 4 | `REL-1` | Route AI calls through a **small backend server the team owns**. Never embed the API key in the desktop app (D-6). Users could extract it and run up the bill. |
+| 4 | `REL-1` | Route AI calls through a **small backend server the team owns**. Never embed the API key in the desktop app (D-6). Users could extract it and run up the bill. Because all features are free (D-27), the team carries the hosting cost, so per-user rate limits may be needed later. |
 | 5 | `REL-5` | Later, once usage is steady, consider **RunPod** (GPUs at about **60 rupees per hour**). Prefer **serverless billing**: an always-on GPU costs roughly **43,000 rupees a month** even with zero users. |
-| 6 | `REL-4` | Decide early which AI features are free and which sit behind the subscription (Q-4). |
+| 6 | `REL-4` | ~~Decide which AI features are free and which sit behind the subscription~~ Resolved: all free in phase one (D-27, Q-4). |
 
 ### Market Reality
 
 - Free-to-paid conversion for productivity apps averages **2 to 5%**. The best apps reach **8 to 12%**.
 - Revenue will be small at first. The goal is **learning from 20 to 50 real users** early, then adjusting.
-- Consider charging **only** for AI features, extra games and stickers, and keeping the core free (D-15).
+- Consider charging **only** for AI features, extra games and stickers, and keeping the core free (D-15). Parked until after phase one (D-27).
 
 ---
 
@@ -435,7 +442,7 @@ Parked on 2026-11-30. **Do not decide these yet.** Items that depend on them sta
 - Persona extensions such as **gym, student and doctor**.
 - Android app through **Capacitor**.
 - Server deployment of the AI model.
-- Onboarding tour (`SET-4`).
+- The working extension system (`EXT-2` is only a written contract for now).
 - Google Calendar sync (D-12).
 
 **Rule:** if a request is not in Sections 5 to 9, it belongs to a later phase. Add it to the backlog instead of phase one.

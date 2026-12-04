@@ -11,7 +11,7 @@ html[data-winddown='on'] #root {
     filter: sepia(0.28) saturate(0.85) brightness(0.86);
     transition: filter 1.2s ease;
 }
-html[data-winddown='on'] .nav-badge { display: none !important; }
+html[data-winddown='on'] .sb-mark { display: none !important; }
 html[data-winddown='on'] .wl-breakcard { display: none; }
 
 /* ---------- Break card (app-wide) ---------- */

@@ -201,7 +201,7 @@ const Tasks = () => {
     }, [windowSizes]);
 
     // ?focus=true (from the Dashboard) briefly highlights Today's Focus, which now leads the page.
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     useEffect(() => {
         if (searchParams.get('focus') === 'true') {
             setHighlightFocus(true);
@@ -355,6 +355,14 @@ const Tasks = () => {
         setTaskFormDefaults({ category: valid ? categoryName : categories[0].name, toToday });
         setIsNewTaskModalOpen(true);
     };
+
+    // ?new=1 (from the command palette, NAV-2) opens the new-task form.
+    useEffect(() => {
+        if (searchParams.get('new') !== '1' || loading) return;
+        setSearchParams({}, { replace: true });
+        openNewTaskModal(undefined, { toToday: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams, loading]);
 
     const handleCreateTask = async (taskToCreate, { addToToday }) => {
         try {

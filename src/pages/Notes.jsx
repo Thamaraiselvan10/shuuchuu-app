@@ -156,6 +156,14 @@ const Notes = () => {
         setParams({}, { replace: true });
     }, [params, loaded, notes, setParams]);
 
+    // /notes?capture=1 (from the command palette, NAV-2) jumps to the Inbox capture box.
+    useEffect(() => {
+        if (params.get('capture') !== '1' || !loaded) return;
+        setParams({}, { replace: true });
+        setView('all');
+        setTimeout(() => captureRef.current?.focus(), 80);
+    }, [params, loaded, setParams]);
+
     /* ---------- Saving (autosave 600 ms after typing stops) ---------- */
 
     const flush = useCallback(async () => {

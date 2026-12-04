@@ -30,6 +30,7 @@ import Habits from './pages/Habits';
 import HabitDetails from './pages/HabitDetails';
 import Notes from './pages/Notes';
 import Momentum from './pages/Momentum';
+import Extensions from './pages/Extensions';
 // three.js is large, so the cozy room loads only when opened (GAME-1).
 const CozyRoom = lazy(() => import('./pages/CozyRoom'));
 const CozyGarden = lazy(() => import('./pages/CozyGarden'));
@@ -138,6 +139,7 @@ function App() {
                                                             <Route path="wellness" element={<Wellness />} />
                                                             <Route path="settings" element={<Settings />} />
                                                             <Route path="profile" element={<Profile />} />
+                                                            <Route path="extensions" element={<Extensions />} />
                                                             <Route path="momentum" element={<Momentum />} />
                                                             <Route path="momentum/room" element={<Suspense fallback={<div style={{ padding: 40, opacity: 0.7 }}>Opening your room…</div>}><CozyRoom /></Suspense>} />
                                                             <Route path="momentum/garden" element={<Suspense fallback={<div style={{ padding: 40, opacity: 0.7 }}>Opening your garden…</div>}><CozyGarden /></Suspense>} />

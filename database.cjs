@@ -485,6 +485,12 @@ class DatabaseManager {
                 seen INTEGER DEFAULT 0
             );
 
+            -- App-level key-value notes that are not rewards (Extensions interest and suggestions, EXT-1).
+            CREATE TABLE IF NOT EXISTS app_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            );
+
             CREATE TABLE IF NOT EXISTS reward_meta (
                 key TEXT PRIMARY KEY,
                 value TEXT
@@ -610,7 +616,7 @@ class DatabaseManager {
         'tasks', 'task_completions', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity',
         'events', 'rest_blocks', 'labels', 'note_labels', 'note_links', 'stickers', 'diary_vault', 'wellness_log',
         'article_state', 'habits', 'habit_logs', 'notes', 'diary_entries',
-        'reward_ledger', 'reward_badges', 'reward_meta', 'room_items',
+        'reward_ledger', 'reward_badges', 'reward_meta', 'room_items', 'app_meta',
         'garden_plants', 'garden_items', 'garden_seeds', 'garden_land', 'garden_gifts',
     ];
 

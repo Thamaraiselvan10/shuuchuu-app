@@ -11,8 +11,7 @@ import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
 import { noteService, captureToNote } from '../services/noteService';
 import { calendarService } from '../services/calendarService';
-import { taskService } from '../services/taskService';
-import { rewardService } from '../services/rewardService';
+import { CLOSED_KEY, markDayClosed, moveFocusToTomorrow } from '../services/dayRitual';
 import { useSendStepToTasks } from '../components/goals/useSendStepToTasks';
 import { articles } from '../data/articles';
 import { getFocusProgress, completionsOnDay } from '../utils/taskInsights';
@@ -35,7 +34,6 @@ import '../components/dashboard/dashboard.css';
  * Brief: docs/phase-one/briefs/dashboard.md
  */
 
-const CLOSED_KEY = 'dashboard_day_closed';
 const readJSON = (k, f) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : f; } catch { return f; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 
@@ -208,13 +206,11 @@ const Dashboard = () => {
     };
 
     const moveToTomorrow = async (moveIds, dropIds) => {
-        if (moveIds.length) await taskService.setFocusDay(moveIds, dayKey(addDays(new Date(), 1)));
-        if (dropIds.length) await taskService.setFocusDay(dropIds, null);
+        await moveFocusToTomorrow(moveIds, dropIds);
         await refreshTasks();
     };
     const finishDay = () => {
-        rewardService.markDayClosed(today); // counts toward the Clean Close badge (MOM-2)
-        localStorage.setItem(CLOSED_KEY, today);
+        markDayClosed(today); // counts toward the Clean Close badge (MOM-2)
         setClosedDay(today);
         setClosing(false);
         setNowIndex(0);

@@ -35,7 +35,10 @@ index.html           Vite entry HTML
 src/
   main.jsx           React entry
   App.jsx            HashRouter and route table (all pages)
-  layouts/           Layout.jsx: sidebar and app shell
+  layouts/           Layout.jsx: app shell (header, audio, completion modal) and the small-window drawer state
+                     Sidebar (NAV-1): Sidebar.jsx, sidebar.css (sb- prefix), navItems.js (single source: groups, items,
+                     icons, routes, Ctrl+1..9 order), useNavSignals.js (feeds the dots; rules in utils/navSignals.js).
+                     Modes: settings.sidebar.mode rail | expanded | auto. Brief: docs/phase-one/briefs/sidebar.md
   pages/             One file per section (Tasks, Goals, Habits, Notes, Diary, ...)
   context/           Global state (Tasks, Goals, Habits, Timer, Settings, Theme, Auth, ...)
   services/          Data access. Currently calls window.electronAPI directly (see below)
@@ -68,6 +71,13 @@ src/
                      Catalog: data/roomItems.js; grid rules: utils/roomGrid.js; storage: services/roomService.js.
   components/dashboard/ Dashboard ("Today") redesign: DashboardParts (Now card, day strip, cards, Close your day),
                      dashboard.css (db- prefix). Rules in utils/dashboardInsights.js
+  components/arrival/ Arrival (ARR-1, D-28; replaces the startup popups, delivers RIT-1/RIT-2): Arrival.jsx (once-a-day
+                     controller, Welcome back chip), ArrivalBeats.jsx (breath, identity, action cards, tip), arrivalEvents.js
+                     (Settings Preview), arrival.css (ar- prefix). Rules: utils/arrivalRules.js (mode, once-a-day, tip of the day).
+                     Shared Close-your-day actions: services/dayRitual.js (Dashboard and Arrival both use it)
+  components/extensions/ Extensions "Coming soon" page (EXT-1): ExtensionCard, ExtensionSheet, extensions.css (ex- prefix).
+                     Catalog: data/extensions.js; page: pages/Extensions.jsx; interest and suggestions stored in the
+                     app_meta table via services/appMetaService.js (in backups)
   components/goals/  Goals & Projects redesign: GoalCard, GoalTimeline, GoalWizard, JourneyPath,
                      MilestonePanel (steps), GoalSidePanel, people.jsx (team slots), goals.css (gl- prefix)
   utils/             taskInsights.js: pure rules for focus, nudges, stats (no React, no DB)
@@ -75,6 +85,7 @@ src/
                      goalInsights.js: horizon, pace forecast, stall detection, goal-gradient copy
                      habitInsights.js: never-miss-twice streaks, habit strength, schedules, heatmap
                      calendarInsights.js: repeats, overlap layout, day load, Find a time, quick-add parser
+                     navSignals.js: sidebar dots (needs-you-now rules), Today glyph, sprout stage, focus ring numbers
   services/sessionService.js  Focus session records (pomodoro_sessions)
   platform/          index.js: the only file that touches window.electronAPI (F-1)
   ai/                tools.js: AI tool registry skeleton (F-2)

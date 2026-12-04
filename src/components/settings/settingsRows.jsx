@@ -6,6 +6,7 @@ import { DEFAULT_ACCENT } from '../../data/themes';
 import {
     backupData, restoreData, openDataFolder, getStorageInfo, getAppVersion, sendNativeNotification, setCaptureHotkey, isDesktop,
 } from '../../platform';
+import { previewArrival } from '../arrival/arrivalEvents';
 import {
     AccentPicker, ChipToggles, KeyRecorder, MusicBlock, NumberField, Segmented, Select, Switch, TimeField, comboLabel, playChime, sameCombo,
 } from './controls';
@@ -16,10 +17,10 @@ import {
  */
 
 export const GROUPS = [
-    { id: 'general', label: 'General', icon: Sliders, blurb: 'Look, sound and how the app starts.', resetKeys: ['soundEnabled', 'soundVolume', 'general', 'startup'], resetTheme: true },
+    { id: 'general', label: 'General', icon: Sliders, blurb: 'Look, sound and how the app starts.', resetKeys: ['soundEnabled', 'soundVolume', 'general', 'startup', 'sidebar'], resetTheme: true },
     { id: 'focus', label: 'Focus & breaks', icon: Timer, blurb: 'Timer lengths, music, and reminders to rest.', resetKeys: ['timer', 'isMusicEnabled', 'wellness'] },
     { id: 'notifications', label: 'Notifications', icon: Bell, blurb: 'What may interrupt you, and when it may not.', resetKeys: ['notificationsEnabled', 'taskNotificationMinutes', 'motivationalNotificationsEnabled', 'motivationalNotificationInterval', 'notifyAboutHabits', 'notifyAboutFocusTasks', 'notifyAboutGoals', 'notifications'] },
-    { id: 'sections', label: 'Sections', icon: LayoutGrid, blurb: 'Options for Tasks, Calendar, Dashboard and more.', resetKeys: ['autoDeleteDoneTasks', 'autoDeleteDoneTasksHours', 'calendar', 'dashboardWidgets', 'dashboardOrder', 'momentum'] },
+    { id: 'sections', label: 'Sections', icon: LayoutGrid, blurb: 'Options for Tasks, Calendar, Dashboard and more.', resetKeys: ['autoDeleteDoneTasks', 'autoDeleteDoneTasksHours', 'calendar', 'dashboardWidgets', 'dashboardOrder', 'momentum', 'sidebar'] },
     { id: 'keyboard', label: 'Keyboard', icon: Keyboard, blurb: 'Shortcuts, all of them yours to change.', resetKeys: ['shortcuts', 'notes'] },
     { id: 'ai', label: 'AI assistant', icon: Sparkles, blurb: 'Where the assistant connects.', resetKeys: ['aiEndpoint'] },
     { id: 'data', label: 'Privacy & data', icon: ShieldCheck, blurb: 'Your data lives on this computer. Back it up or take it with you.', resetKeys: [] },
@@ -226,18 +227,23 @@ export const buildRows = (c) => {
         { id: 'weekstart', group: 'general', title: 'Week starts on', desc: 'The first day of the week in the Calendar.', keywords: 'week start monday sunday first day calendar',
             control: <Segmented value={s.general.weekStartsOn} onChange={(v) => setNested('general', { weekStartsOn: v })} label="Week starts on" options={[{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }]} />,
             changed: s.general.weekStartsOn !== D.general.weekStartsOn },
+        { id: 'sidebar-mode', group: 'general', title: 'Sidebar style', desc: 'A slim rail that widens when you rest the pointer on it, a full sidebar that stays open, or one that hides until you touch the left edge. Ctrl+B pins it open.', keywords: 'sidebar menu navigation rail expanded auto hide pin side bar',
+            control: <Segmented value={s.sidebar?.mode || 'rail'} onChange={(v) => setNested('sidebar', { mode: v })} label="Sidebar style" options={[{ value: 'rail', label: 'Rail' }, { value: 'expanded', label: 'Always expanded' }, { value: 'auto', label: 'Auto-hide' }]} />,
+            changed: (s.sidebar?.mode || 'rail') !== D.sidebar.mode },
+        { id: 'sidebar-counts', group: 'general', title: 'Show counts in the sidebar', desc: 'Show a number instead of a soft dot when something needs you now. Off keeps the sidebar calm.', keywords: 'sidebar counts numbers badges dots notifications',
+            control: <Switch checked={s.sidebar?.showCounts === true} onChange={(v) => setNested('sidebar', { showCounts: v })} label="Show counts in the sidebar" />,
+            changed: (s.sidebar?.showCounts === true) !== D.sidebar.showCounts },
         { id: 'login', group: 'general', title: 'Open Shuuchuu when I sign in to Windows', desc: launch.supported ? 'Starts the app in the background when your computer starts.' : 'Available in the installed app (not in development).', keywords: 'startup start login windows boot autostart',
             control: <Switch checked={launch.enabled} disabled={!launch.supported} onChange={onLaunch} label="Open at sign-in" />,
             changed: launch.enabled },
-        { id: 'pop-who', group: 'general', title: 'Show "Who am I?" when the app opens', desc: 'A short reminder of who you said you are becoming.', keywords: 'startup welcome popup profile who am i greeting',
-            control: <Switch checked={s.startup.whoAmI} onChange={(v) => setNested('startup', { whoAmI: v })} label="Who am I popup" />,
-            changed: s.startup.whoAmI !== D.startup.whoAmI },
-        { id: 'pop-brief', group: 'general', title: 'Show the daily briefing when the app opens', desc: 'Today\'s tasks at a glance before you start.', keywords: 'startup welcome popup daily briefing tasks',
-            control: <Switch checked={s.startup.briefing} onChange={(v) => setNested('startup', { briefing: v })} label="Daily briefing popup" />,
-            changed: s.startup.briefing !== D.startup.briefing },
-        { id: 'pop-rules', group: 'general', title: 'Show the focus rules when the app opens', desc: 'A few reminders for a good focus session.', keywords: 'startup welcome popup focus rules reminders',
-            control: <Switch checked={s.startup.focusRules} onChange={(v) => setNested('startup', { focusRules: v })} label="Focus rules popup" />,
-            changed: s.startup.focusRules !== D.startup.focusRules },
+        { id: 'arrival', group: 'general', title: 'When the app opens', desc: 'One calm moment the first time you open Shuuchuu each day: who you are becoming, what matters today, and the first step. Never during a focus session or quiet hours.', keywords: 'arrival startup welcome popup open morning evening ritual daily briefing who am i focus rules greeting',
+            control: <Segmented value={s.startup.arrival} onChange={(v) => setNested('startup', { arrival: v })} label="Arrival" options={[{ value: 'daily', label: 'Every day' }, { value: 'weekdays', label: 'Weekdays only' }, { value: 'off', label: 'Off' }]} />,
+            changed: s.startup.arrival !== D.startup.arrival },
+        { id: 'arrival-beats', group: 'general', title: 'What Arrival includes', desc: 'A slow breath to begin, a line about who you are becoming, and a short close at the end of the day.', keywords: 'arrival breath identity line evening close beats',
+            control: <ChipToggles items={[{ key: 'breath', label: 'Breath' }, { key: 'identity', label: 'Identity line' }, { key: 'eveningClose', label: 'Evening close' }]} values={{ breath: s.startup.breath, identity: s.startup.identity, eveningClose: s.startup.eveningClose }} onToggle={(k, v) => setNested('startup', { [k]: v })} />,
+            changed: ['breath', 'identity', 'eveningClose'].some(k => s.startup[k] !== D.startup[k]) },
+        { id: 'arrival-preview', group: 'general', title: 'Preview Arrival', desc: 'See it now, exactly as it would appear. Nothing is saved and the day is not used up.', keywords: 'arrival preview test try startup welcome',
+            control: <button type="button" className="tk-btn tk-btn-ghost" onClick={previewArrival}><Play size={13} /> Preview Arrival</button>, changed: false },
 
         /* ---- Focus & breaks ---- */
         { id: 'focus-len', group: 'focus', title: 'Focus session', desc: 'The default length of a focus session.', keywords: 'timer focus length minutes pomodoro duration',
@@ -322,6 +328,9 @@ export const buildRows = (c) => {
         { id: 'momentum-toasts', group: 'sections', title: 'Reward notes', desc: 'Small "+5 coins" notes when you finish something.', keywords: 'momentum rewards coins toast popup note',
             control: <Switch checked={s.momentum?.toasts !== false} disabled={s.momentum?.enabled === false} onChange={(v) => setNested('momentum', { toasts: v })} label="Reward notes" />,
             changed: s.momentum?.toasts === false },
+        { id: 'ext-sidebar', group: 'sections', title: 'Extensions in the sidebar', desc: 'Show the Extensions page (coming soon) in the sidebar. Hiding it only removes the menu item.', keywords: 'extensions sidebar hide show coming soon plugins add-ons',
+            control: <Switch checked={s.sidebar?.showExtensions !== false} onChange={(v) => setNested('sidebar', { showExtensions: v })} label="Extensions in the sidebar" />,
+            changed: s.sidebar?.showExtensions === false },
         { id: 'diary', group: 'sections', title: 'Diary privacy', desc: 'The PIN lock, auto-lock time and encryption are set up in the Diary itself, next to your entries.', keywords: 'diary lock pin privacy encryption journal',
             control: <button type="button" className="tk-btn tk-btn-ghost" onClick={() => navigate('/diary')}><ShieldCheck size={14} /> Open the Diary</button>, changed: false },
 

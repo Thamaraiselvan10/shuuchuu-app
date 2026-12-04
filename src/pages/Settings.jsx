@@ -64,6 +64,25 @@ const Settings = () => {
         setDuration, launch, onLaunch, addTrack, removeTrack,
     }), [settings, updateSettings, theme, setTheme, accent, setAccent, customAccent, showToast, navigate, setDuration, launch, onLaunch, addTrack, removeTrack]);
 
+    // /settings?row=<id> (from the command palette, NAV-2): open that row's group, scroll to it, flash it once.
+    useEffect(() => {
+        const id = params.get('row');
+        if (!id) return;
+        setParams({}, { replace: true });
+        const r = rows.find(x => x.id === id);
+        if (!r) return;
+        setQuery('');
+        setGroup(r.group);
+        setTimeout(() => {
+            const el = document.getElementById(`st-${id}`);
+            if (!el) return;
+            el.scrollIntoView({ block: 'center' });
+            el.classList.add('is-flash');
+            setTimeout(() => el.classList.remove('is-flash'), 1600);
+        }, 80);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [params]);
+
     const changedBy = useMemo(() => {
         const m = {};
         rows.forEach(r => { if (r.changed) m[r.group] = (m[r.group] || 0) + 1; });

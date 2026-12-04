@@ -11,6 +11,8 @@
  * return empty results and writes are no-ops, so the app still renders.
  */
 
+import { savedQuietNow } from '../utils/quietHours';
+
 const bridge = () => (typeof window !== 'undefined' ? window.electronAPI : undefined);
 
 /** True when running inside the Electron desktop shell. */

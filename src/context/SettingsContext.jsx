@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { migrateStartup } from '../utils/arrivalRules';
 
 const SettingsContext = createContext();
 
@@ -42,6 +43,10 @@ export const DEFAULT_SETTINGS = {
     // Dashboard (DASH-1): which cards show, and their order (ids from utils/dashboardInsights CARDS)
     dashboardWidgets: { dayStrip: true, dailyProgress: true, dailyArticle: true, goals: true, tasks: true, habits: true, notes: true },
     dashboardOrder: ['tasks', 'habits', 'dailyProgress', 'goals', 'dailyArticle', 'notes'],
+    // Sidebar (NAV-1, brief: docs/phase-one/briefs/sidebar.md). mode: 'rail' | 'expanded' | 'auto'.
+    // pinned keeps the rail open (and pushes the page); showCounts swaps the soft dots for numbers.
+    // showExtensions: the Extensions page (EXT-1), shown by default.
+    sidebar: { showExtensions: true, mode: 'rail', showCounts: false, pinned: false },
     // Momentum (MOM-1): rewards can be turned off entirely; toasts are the small "+5 coins" notes
     momentum: { enabled: true, toasts: true },
     // Motivational Notifications
@@ -58,8 +63,9 @@ export const DEFAULT_SETTINGS = {
     aiEndpoint: 'http://localhost:11434', // F-4: local Ollama by default; later the backend (REL-1)
     // General: time format and week start apply to the Calendar (the Windows startup switch reads the real OS state)
     general: { timeFormat: '12', weekStartsOn: 1 },
-    // Welcome popups shown when the app opens (each can be turned off)
-    startup: { whoAmI: true, briefing: true, focusRules: true },
+    // Arrival (RIT-1, RIT-2): one calm moment the first time the window is shown each day.
+    // arrival: 'daily' | 'weekdays' | 'off'. Brief: docs/phase-one/briefs/arrival.md
+    startup: { arrival: 'daily', breath: true, identity: true, eveningClose: true },
     // Wellness (brief: docs/phase-one/briefs/wellness.md)
     wellness: {
         breaks: { enabled: true, everyMin: 50 },
@@ -78,6 +84,15 @@ export const DEFAULT_SETTINGS = {
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
+/** Sidebar settings from an older version (or a bad value) fall back to the defaults. */
+const normalizeSidebar = (sb) => ({
+    ...sb,
+    mode: ['rail', 'expanded', 'auto'].includes(sb.mode) ? sb.mode : 'rail',
+    showCounts: sb.showCounts === true,
+    pinned: sb.pinned === true,
+    showExtensions: sb.showExtensions !== false,
+});
+
 /** Saved settings merged over the defaults, so keys added later always exist. */
 const load = () => {
     const d = clone(DEFAULT_SETTINGS);
@@ -89,6 +104,12 @@ const load = () => {
         const { goToAlarms, ...shortcuts } = p.shortcuts || d.shortcuts;
         delete p.notificationTone;
         delete p.eventNotificationMinutes;
+        // The three old startup popups became Arrival: all three off means Arrival off.
+        if (p.startup) {
+            const migrated = migrateStartup(p.startup);
+            const { whoAmI, briefing, focusRules, ...rest } = p.startup;
+            p.startup = migrated ? { ...rest, arrival: migrated } : rest;
+        }
         return {
             ...d,
             ...p,
@@ -98,6 +119,7 @@ const load = () => {
             notes: { ...d.notes, ...p.notes },
             general: { ...d.general, ...p.general },
             startup: { ...d.startup, ...p.startup },
+            sidebar: normalizeSidebar({ ...d.sidebar, ...p.sidebar }),
             notifications: { quiet: { ...d.notifications.quiet, ...p.notifications?.quiet } },
             wellness: {
                 breaks: { ...d.wellness.breaks, ...p.wellness?.breaks },

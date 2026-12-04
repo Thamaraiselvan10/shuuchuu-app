@@ -4,6 +4,11 @@ import App from './App.jsx'
 import MiniTimer from './pages/MiniTimer.jsx'
 import CaptureBox from './components/notes/CaptureBox.jsx'
 import { isMiniTimerWindow, isCaptureWindow } from './platform'
+// Fonts are bundled so the app looks the same offline (BRAND-1).
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/space-grotesk';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
 import './index.css'
 
 // Extra windows load the same bundle with ?view=...:

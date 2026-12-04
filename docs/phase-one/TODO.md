@@ -2,7 +2,7 @@
 # Phase One Build Checklist
 
 **Source of requirements:** [PLAN.md](PLAN.md). Every item here has an ID from that plan.
-**Status as of:** 2026-11-30
+**Status as of:** 2026-12-04
 
 **How to use this file**
 
@@ -155,8 +155,9 @@ Assistant name is `Deferred` (Q-1).
 - [ ] **NOTIF-1 Timing detection.** Extend `NotificationService.js` from generic messages to real timing: tasks due soon, habit times, calendar items.
 - [ ] **NOTIF-2 Caps and quiet hours.** Daily cap on nudges. Quiet hours in Settings.
 - [ ] **NOTIF-3 Friendly messages.** Written by the assistant (`ASST`).
-- [ ] **RIT-1 Morning planning ritual.** Short prompt to pick the top three priorities.
-- [ ] **RIT-2 Evening review.** Two minutes on what went well.
+- [x] **RIT-1 Morning planning ritual.** Short prompt to pick the top three priorities. Done 2026-12-04 via ARR-1 (the Plan and Begin Arrival).
+- [x] **RIT-2 Evening review.** Two minutes on what went well. Done 2026-12-04 via ARR-1 (the Close Arrival: done list, move the rest to tomorrow, one line saved to the Diary).
+- [x] **ARR-1 Arrival redesign (F-5 brief).** Done 2026-12-04 (D-28). Brief: `briefs/arrival.md`. Replaces the three startup popups. Once a day, on the first time the window is shown; modes Fresh start / Plan / Begin / Close; breath, identity line, one tip a day (pool of 20). Settings > General > When the app opens (Every day / Weekdays only / Off, toggles, Preview). `src/components/arrival/`, `src/utils/arrivalRules.js`, `src/services/dayRitual.js` (shared with the Dashboard's Close your day). Old `startup.whoAmI/briefing/focusRules` settings migrate (all off = Arrival off). Not click-tested.
 - [ ] **RIT-3 Energy-aware scheduling.** Users mark their best focus times. The AI schedules hard work then.
 - [ ] **RIT-4 Done list.** Already closed by TASK-3.
 
@@ -170,8 +171,12 @@ Assistant name is `Deferred` (Q-1).
 - [x] **SET-6 Profile redesign.** Done 2026-12-01. Identity card, year ribbon, lifetime totals, what works for you, your why, phase-two slots (Soon).
 - [ ] **SET-7 Theme packs.** Full looks inspired by moods from film, series and anime (backgrounds, fonts, sounds). Accent themes are done; see D-23.
 - [x] **SET-8 Header menus redesign.** Done 2026-12-01. Notification bell + panel, profile pill + menu.
+- [x] **NAV-1 Sidebar redesign.** Done 2026-12-04. Brief: `briefs/sidebar.md`. Slim rail with hover-intent overlay, pin, Always expanded and Auto-hide modes (Settings > General), grouped items, soft signal dots (opt-in counts), live Focus ring, identity footer, Ctrl+B / Ctrl+1 to 9 / arrow keys, drawer under 720 px. `src/layouts/Sidebar.jsx`, `sidebar.css`, `navItems.js`, `useNavSignals.js`, `src/utils/navSignals.js`. Not click-tested.
+- [x] **EXT-1 Extensions page, Coming soon.** Done 2026-12-04. Brief: `briefs/extensions.md`. `/extensions`, sidebar item with a "Soon" pill (hide it in Settings > Sections), 8 extensions on 3 shelves, "I'd use this" toggle, suggestion box; choices saved locally in the new `app_meta` table (in backups). `src/pages/Extensions.jsx`, `src/components/extensions/`, `src/data/extensions.js`.
+- [~] **EXT-2 Extension manifest contract.** Designed 2026-12-04 (brief only, in `briefs/extensions.md`); no code. The working extension system stays in later phases.
 - [x] **DASH-1 Dashboard redesign ("Today").** Done 2026-12-01. Brief: `briefs/dashboard.md`. Now card, day strip, today's three, habits, focus progress, goal next steps, wellness, quick capture, Close your day, Customize.
 - [ ] **SET-3 Global search.** Across tasks, notes, diary and habits.
+- [ ] **SET-4 Onboarding tour. LAST item of phase one.** Build it just before the phase-one release, after every other item, so it describes the finished app. Not started. Must coordinate with Arrival (ARR-1): on day one the tour runs first and Arrival waits until the next day.
 
 ---
 
@@ -179,18 +184,17 @@ Assistant name is `Deferred` (Q-1).
 
 These do not block phase one, but they must be done before the first public release (D-13).
 
-- [ ] **REL-1 Backend server.** A small server the team owns. All AI calls go through it. (D-6)
-- [ ] **REL-2 Managed inference.** Switch to Groq with Llama 3.1 8B before release. Roughly $0.05 per million input tokens and $0.08 per million output tokens.
+- [ ] **REL-1 Backend server.** A small server the team owns. All AI calls go through it. (D-6) The team carries the hosted AI costs (D-27), so per-user rate limits may be needed later.
+- [ ] **REL-2 Managed inference.** Switch to Groq with Llama 3.1 8B before release. Roughly $0.05 per million input tokens and $0.08 per million output tokens. Costs are carried by the team (D-27); consider per-user rate limits.
 - [ ] **REL-3 Endpoint setting.** Already built in `F-4`. Confirm it works with the server URL.
-- [ ] **REL-4 Free versus paid AI features.** Choice is `Deferred` (Q-4). Every AI request costs money.
+- [x] **REL-4 Free versus paid AI features.** Resolved 2026-12-04 (D-27, Q-4): all features are free in phase one. Nothing to build.
 - [ ] **REL-5 GPU hosting (later).** RunPod, serverless billing only. Revisit once usage is steady.
 
 ---
 
 ## After Phase One (not in scope now)
 
-- [ ] **SET-4 Onboarding tour.**
 - [ ] Google Calendar sync (D-12).
-- [ ] Extension and plugin system.
+- [ ] Working extension and plugin system (the Coming soon page, `EXT-1`, is done; the manifest contract, `EXT-2`, is designed only).
 - [ ] Persona extensions: gym, student, doctor.
 - [ ] Android app through Capacitor.

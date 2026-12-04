@@ -224,9 +224,18 @@ function createWindow() {
 }
 
 function createTray() {
-    const iconImage = nativeImage.createFromPath(path.join(__dirname, 'assets/icon.png'));
-    const resizedIcon = iconImage.isEmpty() ? null : iconImage.resize({ width: 16, height: 16 });
-    
+    // tray.png (32) and tray@2x.png (64): the growing h alone, made by scripts/make-icons.mjs (BRAND-1).
+    // The tray is 16 logical px: tray.png serves 200% scaling, tray@2x.png serves 400%.
+    const small = nativeImage.createFromPath(path.join(__dirname, 'assets/tray.png'));
+    const large = nativeImage.createFromPath(path.join(__dirname, 'assets/tray@2x.png'));
+    let resizedIcon = null;
+    if (!small.isEmpty()) {
+        resizedIcon = nativeImage.createEmpty();
+        resizedIcon.addRepresentation({ scaleFactor: 1, width: 16, height: 16, buffer: small.resize({ width: 16, height: 16, quality: 'best' }).toPNG() });
+        resizedIcon.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: small.toPNG() });
+        if (!large.isEmpty()) resizedIcon.addRepresentation({ scaleFactor: 4, width: 64, height: 64, buffer: large.toPNG() });
+    }
+
     tray = new Tray(resizedIcon || nativeImage.createEmpty());
     const contextMenu = Menu.buildFromTemplate([
         {

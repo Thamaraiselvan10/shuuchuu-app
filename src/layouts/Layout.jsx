@@ -1,18 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useProfile } from '../context/ProfileContext';
 import { useAuth } from '../context/AuthContext';
-import ProfilePopup from '../components/ProfilePopup';
-import DailyBriefingModal from '../components/DailyBriefingModal';
-import FocusRulesModal from '../components/FocusRulesModal';
+import Arrival from '../components/arrival/Arrival';
 import AppreciationMessage from '../components/AppreciationMessage';
-import { Home, CheckSquare, Clock, Target, Repeat, Calendar, FileText, BookOpen, Heart, Pin, PinOff, ChevronLeft, ChevronsLeft, Wind, Trophy } from 'lucide-react';
+import { Clock, Menu } from 'lucide-react';
 import './Layout.css';
+import Sidebar from './Sidebar';
 import { CoinPill, NotificationMenu, ProfileMenu } from './HeaderMenus';
 import { useTheme } from '../context/ThemeContext';
 import { useRewards } from '../context/RewardsContext';
 
-import { isSameDay, differenceInMinutes } from 'date-fns';
+import { differenceInMinutes } from 'date-fns';
 
 import { useTimerContext } from '../context/TimerContext';
 import { useTasks } from '../context/TasksContext';
@@ -50,79 +49,9 @@ const Layout = () => {
 
     // Rescue State for small windows
     const [isRescueMode, setIsRescueMode] = useState(window.innerWidth < 500);
-    const [isSidebarOpen, setIsSidebarOpen] = useState(false); // Default to closed for auto-hide
-    const [isSidebarPinned, setIsSidebarPinned] = useState(false); // User can pin sidebar open
-    const sidebarRef = useRef(null);
-    const hideTimeoutRef = useRef(null);
-
-    // Startup Flow State: 0=check, 1=profile popup, 2=daily briefing, 3=focus rules, 4=done
-    // Each popup can be turned off in Settings > General > Welcome popups.
-    const startupOn = (step) => {
-        const s = settings.startup || {};
-        return (step === 1 && s.whoAmI !== false) || (step === 2 && s.briefing !== false) || (step === 3 && s.focusRules !== false);
-    };
-    const firstStartupStep = (from) => {
-        for (let s = from; s <= 3; s++) if (startupOn(s)) return s;
-        return 4;
-    };
-    const [startupStep, setStartupStep] = useState(() => {
-        if (import.meta.env.DEV) return 4; // Skip startup popups in dev mode (npm run electron:dev)
-        const hasShown = sessionStorage.getItem('startupFlowShown');
-        return hasShown ? 4 : firstStartupStep(1); // If shown before, skip to done
-    });
-
-    const handleStartupNext = () => {
-        if (startupStep < 4) {
-            const nextStep = firstStartupStep(startupStep + 1);
-            // Temporarily hide current modal (step 0 or similar non-matching value)
-            setStartupStep(0);
-
-            // Delay before showing next modal to give user time to think
-            setTimeout(() => {
-                setStartupStep(nextStep);
-                if (nextStep === 4) {
-                    sessionStorage.setItem('startupFlowShown', 'true');
-                }
-            }, 1500);
-        }
-    };
-
-    // Auto-show sidebar when mouse is near left edge
-    useEffect(() => {
-        const handleMouseMove = (e) => {
-            // Don't auto-hide if pinned
-            if (isSidebarPinned) return;
-
-            const triggerZone = 20; // pixels from left edge to trigger show
-            const sidebarWidth = 250;
-
-            // Show sidebar when mouse is within trigger zone on left edge
-            if (e.clientX <= triggerZone && !isSidebarOpen) {
-                clearTimeout(hideTimeoutRef.current);
-                setIsSidebarOpen(true);
-            }
-
-            // Hide sidebar when mouse moves away from sidebar area
-            if (e.clientX > sidebarWidth + 30 && isSidebarOpen && !isSidebarPinned) {
-                // Quick hide with minimal delay
-                clearTimeout(hideTimeoutRef.current);
-                hideTimeoutRef.current = setTimeout(() => {
-                    setIsSidebarOpen(false);
-                }, 50);
-            }
-
-            // Cancel hide if mouse returns to sidebar area
-            if (e.clientX <= sidebarWidth && isSidebarOpen) {
-                clearTimeout(hideTimeoutRef.current);
-            }
-        };
-
-        document.addEventListener('mousemove', handleMouseMove);
-        return () => {
-            document.removeEventListener('mousemove', handleMouseMove);
-            clearTimeout(hideTimeoutRef.current);
-        };
-    }, [isSidebarOpen, isSidebarPinned]);
+    // The sidebar owns its own mode (rail, expanded, auto-hide). The layout only keeps the drawer
+    // that the header button opens on small windows and in auto-hide mode (NAV-1).
+    const [drawerOpen, setDrawerOpen] = useState(false);
 
     // Dynamic greeting
     const getGreeting = () => {
@@ -132,21 +61,8 @@ const Layout = () => {
         return 'Good evening';
     };
 
-    const pendingTaskCount = tasks.filter(t => t.status === 'pending').length;
-    const habitsPendingCount = habits.filter(h => h.stats?.dueToday && !h.completedToday && h.stats?.todayKind !== 'skip').length;
-    const goalsActiveCount = goals.filter(g => !g.status || g.status === 'active').length;
-    const todayEventsCount = tasks.filter(t => t.due_at && isSameDay(new Date(t.due_at), new Date())).length;
     // Shortcuts
     useKeyboardShortcuts({
-        toggleSidebar: () => {
-            if (isSidebarPinned) {
-                setIsSidebarPinned(false);
-                setIsSidebarOpen(false);
-            } else {
-                setIsSidebarPinned(true);
-                setIsSidebarOpen(true);
-            }
-        },
         toggleMusic: () => updateSettings({ isMusicEnabled: !settings.isMusicEnabled }),
 
         // Timer Controls - Updated to show rules popup
@@ -176,8 +92,7 @@ const Layout = () => {
             // Windows sometimes reports 0 or very small width when minimized
             if (window.innerWidth > 0 && window.innerWidth < 500) {
                 setIsRescueMode(true);
-                setIsSidebarOpen(false);
-                setIsSidebarPinned(false);
+                setDrawerOpen(false);
             } else if (window.innerWidth >= 500) {
                 setIsRescueMode(false);
             }
@@ -409,115 +324,10 @@ const Layout = () => {
 
     return (
         <div className="layout">
-            {/* Startup Flow Modals */}
-            {/* Persistent Overlay for seamless transitions */}
-            {startupStep < 4 && (
-                <div className="modal-overlay" style={{ zIndex: 999 }}>
-                    {startupStep === 0 && (
-                        <div style={{
-                            color: 'white',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: '15px'
-                        }}>
-                            <Wind className="breath-animation" size={56} strokeWidth={1.5} />
-                            <span style={{ fontSize: '1.3rem', fontStyle: 'italic', opacity: 0.9, fontWeight: 300 }}>Take a deep breath...</span>
-                        </div>
-                    )}
-                </div>
-            )}
+            {/* Arrival: one calm moment the first time the window is shown each day (RIT-1, RIT-2) */}
+            <Arrival />
 
-            <ProfilePopup isOpen={startupStep === 1} onNext={handleStartupNext} hideOverlay={true} />
-            <DailyBriefingModal isOpen={startupStep === 2} onNext={handleStartupNext} tasks={tasks} hideOverlay={true} />
-            <FocusRulesModal isOpen={startupStep === 3} onClose={handleStartupNext} hideOverlay={true} />
-
-            {/* Edge trigger indicator when sidebar is closed */}
-            {!isSidebarOpen && (
-                <div className="sidebar-edge-trigger" title="Move cursor here to open sidebar">
-                    <span>›</span>
-                </div>
-            )}
-            <aside
-                ref={sidebarRef}
-                className={`sidebar ${isSidebarOpen ? '' : 'closed'} ${isSidebarPinned ? 'pinned' : ''}`}
-            >
-                <div className="logo" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                    <span>Shuuchuu</span>
-                    <div style={{ display: 'flex', gap: '5px' }}>
-                        <button
-                            onClick={() => setIsSidebarPinned(!isSidebarPinned)}
-                            style={{
-                                background: isSidebarPinned ? 'var(--primary-color)' : 'transparent',
-                                border: 'none',
-                                color: isSidebarPinned ? 'white' : 'var(--text-color)',
-                                cursor: 'pointer',
-                                padding: '6px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                borderRadius: '6px',
-                                opacity: isSidebarPinned ? 1 : 0.6,
-                                transition: 'all 0.2s ease'
-                            }}
-                            title={isSidebarPinned ? "Unpin Sidebar" : "Pin Sidebar Open"}
-                        >
-                            {isSidebarPinned ? <Pin size={16} fill="currentColor" /> : <PinOff size={16} />}
-                        </button>
-                        <button
-                            onClick={() => {
-                                setIsSidebarOpen(false);
-                                setIsSidebarPinned(false);
-                            }}
-                            style={{
-                                background: 'transparent',
-                                border: 'none',
-                                color: 'var(--text-color)',
-                                cursor: 'pointer',
-                                padding: '6px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                borderRadius: '6px',
-                                opacity: 0.6,
-                                transition: 'all 0.2s ease'
-                            }}
-                            title="Collapse Sidebar"
-                        >
-                            <ChevronsLeft size={18} />
-                        </button>
-                    </div>
-                </div>
-                <nav>
-                    <NavLink to="/" title="Dashboard" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Home size={18} /> <span>Dashboard</span></NavLink>
-                    <NavLink to="/tasks" title="Tasks" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
-                        <CheckSquare size={18} /> <span>Tasks</span>
-                        {pendingTaskCount > 0 && <span className="nav-badge">{pendingTaskCount}</span>}
-                    </NavLink>
-                    <NavLink to="/focus" title="Focus Time" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Clock size={18} /> <span>Focus Time</span></NavLink>
-                    <NavLink to="/goals" title="Goals & Projects" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
-                        <Target size={18} /> <span>Goals &amp; Projects</span>
-                        {goalsActiveCount > 0 && <span className="nav-badge">{goalsActiveCount}</span>}
-                    </NavLink>
-                    <NavLink to="/habits" title="Habits" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
-                        <Repeat size={18} /> <span>Habits</span>
-                        {habitsPendingCount > 0 && <span className="nav-badge">{habitsPendingCount}</span>}
-                    </NavLink>
-                    <NavLink to="/calendar" title="Calendar" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
-                        <Calendar size={18} /> <span>Calendar</span>
-                        {todayEventsCount > 0 && <span className="nav-badge">{todayEventsCount}</span>}
-                    </NavLink>
-                    <NavLink to="/notes" title="Notes" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><FileText size={18} /> <span>Notes</span></NavLink>
-                    <NavLink to="/diary" title="Diary" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><BookOpen size={18} /> <span>Diary</span></NavLink>
-                    <NavLink to="/wellness" title="Wellness" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Heart size={18} /> <span>Wellness</span></NavLink>
-                    {rewards.enabled && (
-                        <NavLink to="/momentum" title="Momentum" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
-                            <Trophy size={18} /> <span>Momentum</span>
-                            {rewards.unseenBadges > 0 && <span className="nav-badge">{rewards.unseenBadges}</span>}
-                        </NavLink>
-                    )}
-                </nav>
-            </aside>
+            <Sidebar drawerOpen={drawerOpen} onDrawerChange={setDrawerOpen} />
             <main className="content">
                 <header className="header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative', zIndex: 100 }}>
 
@@ -548,16 +358,15 @@ const Layout = () => {
 
                     {showAppreciation && <AppreciationMessage message={appreciationMessage} />}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                        {!isSidebarOpen && (
-                            <button
-                                className="sidebar-toggle-btn"
-                                onClick={() => setIsSidebarOpen(true)}
-                                title="Show Sidebar"
-                                aria-label="Show sidebar"
-                            >
-                                ☰
-                            </button>
-                        )}
+                        <button
+                            type="button"
+                            className={`sb-open-btn ${settings.sidebar?.mode === 'auto' ? 'is-auto' : ''}`}
+                            onClick={() => setDrawerOpen(true)}
+                            aria-label="Open menu"
+                            title="Open menu"
+                        >
+                            <Menu size={20} aria-hidden="true" />
+                        </button>
                         {mode === 'running' && (
                             <div style={{
                                 background: 'rgba(var(--primary-rgb), 0.15)',
