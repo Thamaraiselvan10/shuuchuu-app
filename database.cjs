@@ -457,6 +457,101 @@ class DatabaseManager {
             );
             CREATE INDEX IF NOT EXISTS idx_goal_activity_goal ON goal_activity(goal_id, created_at);
         `);
+
+        // Momentum reward engine (MOM-1..4, ANTI-1..5, STREAK-1/2). Brief: docs/phase-one/briefs/momentum.md
+        // reward_ledger is append-only and hash-chained (tamper-evident, ANTI-5). One row per
+        // (source, source_id), so the same task, session or check-in can never pay twice.
+        this.db.run(`
+            CREATE TABLE IF NOT EXISTS reward_ledger (
+                id TEXT PRIMARY KEY,
+                seq INTEGER NOT NULL,
+                day TEXT NOT NULL,
+                source TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                coins INTEGER DEFAULT 0,
+                xp INTEGER DEFAULT 0,
+                note TEXT,
+                meta TEXT,
+                created_at TEXT NOT NULL,
+                prev_hash TEXT,
+                hash TEXT
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_ledger_source ON reward_ledger(source, source_id);
+            CREATE INDEX IF NOT EXISTS idx_reward_ledger_day ON reward_ledger(day);
+
+            CREATE TABLE IF NOT EXISTS reward_badges (
+                badge_id TEXT PRIMARY KEY,
+                unlocked_at TEXT NOT NULL,
+                seen INTEGER DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS reward_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            );
+
+            -- Cozy room (GAME-1): furniture you own. placed = 0 means it is in storage.
+            -- x, z = grid cell; rot = 0..3 quarter turns (wall items: 0 back wall, 1 left wall).
+            CREATE TABLE IF NOT EXISTS room_items (
+                id TEXT PRIMARY KEY,
+                item_id TEXT NOT NULL,
+                placed INTEGER DEFAULT 0,
+                x INTEGER DEFAULT 0,
+                z INTEGER DEFAULT 0,
+                rot INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT
+            );
+
+            -- Cozy garden (GAME-2). Brief: docs/phase-one/briefs/garden.md
+            -- Growth is stored as growth_ms + last_tick + watered_at so it can be recomputed after any absence.
+            CREATE TABLE IF NOT EXISTS garden_plants (
+                id TEXT PRIMARY KEY,
+                species TEXT NOT NULL,
+                x INTEGER DEFAULT 0,
+                z INTEGER DEFAULT 0,
+                planted_at TEXT,
+                watered_at TEXT,
+                growth_ms INTEGER DEFAULT 0,
+                last_tick TEXT,
+                bloomed_at TEXT,
+                variant TEXT,
+                gathered INTEGER DEFAULT 0
+            );
+            -- Decor (G2). Created now so backups and later versions agree on the shape.
+            CREATE TABLE IF NOT EXISTS garden_items (
+                id TEXT PRIMARY KEY,
+                item_id TEXT NOT NULL,
+                placed INTEGER DEFAULT 0,
+                x INTEGER DEFAULT 0,
+                z INTEGER DEFAULT 0,
+                rot INTEGER DEFAULT 0,
+                created_at TEXT,
+                updated_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS garden_seeds (
+                species TEXT PRIMARY KEY,
+                count INTEGER DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS garden_land (
+                patch_id TEXT PRIMARY KEY,
+                bought_at TEXT
+            );
+            -- Free seeds and sunshine, one row per unique key (starter, gift:YYYY-MM-DD, sun:<sessionId>).
+            CREATE TABLE IF NOT EXISTS garden_gifts (
+                key TEXT PRIMARY KEY,
+                kind TEXT,
+                payload TEXT,
+                created_at TEXT
+            );
+        `);
+        // One ledger row per seq, so two writers can never fork the hash chain (ANTI-5).
+        // Separate and guarded: an old database with a forked chain must not block startup.
+        try {
+            this.db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_ledger_seq ON reward_ledger(seq)');
+        } catch (e) {
+            console.error('reward_ledger seq index not created (duplicate seq rows exist):', e.message);
+        }
     }
 
     /** Run a data migration exactly once (recorded in app_migrations). */
@@ -508,56 +603,78 @@ class DatabaseManager {
         });
     }
 
-    async exportToJson(filePath) {
-        try {
-            const tables = ['tasks', 'task_completions', 'settings', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity', 'events', 'rest_blocks', 'labels', 'note_labels', 'note_links', 'stickers', 'diary_vault', 'wellness_log', 'article_state', 'habits', 'habit_logs', 'notes', 'diary_entries'];
-            const data = {};
+    /* ---------- Backup / restore (Settings > Privacy & data) ---------- */
 
-            for (const table of tables) {
-                try {
-                    const rows = await this.query(`SELECT * FROM ${table}`);
-                    data[table] = rows;
-                } catch (e) {
-                    console.warn(`Could not export table ${table}:`, e);
-                }
+    /** Tables that belong in a backup. Anything else in a backup file is ignored (never interpolated into SQL). */
+    static BACKUP_TABLES = [
+        'tasks', 'task_completions', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity',
+        'events', 'rest_blocks', 'labels', 'note_labels', 'note_links', 'stickers', 'diary_vault', 'wellness_log',
+        'article_state', 'habits', 'habit_logs', 'notes', 'diary_entries',
+        'reward_ledger', 'reward_badges', 'reward_meta', 'room_items',
+        'garden_plants', 'garden_items', 'garden_seeds', 'garden_land', 'garden_gifts',
+    ];
+
+    /** All rows of every backup table: { table: rows[] }. */
+    async exportAll() {
+        const tables = {};
+        for (const table of DatabaseManager.BACKUP_TABLES) {
+            try {
+                tables[table] = await this.query(`SELECT * FROM ${table}`);
+            } catch (e) {
+                console.warn(`Could not export table ${table}:`, e.message);
             }
-
-            fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
-            return { success: true };
-        } catch (err) {
-            console.error('Export failed:', err);
-            throw err;
         }
+        return tables;
     }
 
-    async importFromJson(filePath) {
+    /**
+     * Replace the content of the backup tables with `tables` ({ table: rows[] }), all or nothing.
+     * Unknown tables (e.g. the removed `alarms`) and unknown columns are skipped.
+     * A copy of the current database file is kept first. Returns per-table row counts.
+     */
+    importAll(tables) {
+        if (!tables || typeof tables !== 'object') throw new Error('This file is not a Shuuchuu backup.');
+        const known = new Set(DatabaseManager.BACKUP_TABLES);
+        const given = Object.keys(tables).filter(t => known.has(t));
+        if (given.length === 0) throw new Error('This file is not a Shuuchuu backup (no known data found).');
+
+        const safetyCopy = this.dbPath.replace(/\.db$/, '.before-restore.db');
+        try { fs.copyFileSync(this.dbPath, safetyCopy); } catch (e) { console.warn('Could not write safety copy:', e.message); }
+
+        const counts = {};
+        this.db.run('BEGIN');
         try {
-            const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-            const tables = Object.keys(data);
-
-            for (const table of tables) {
-                // The Alarms section was removed; old backups may still carry its table.
-                if (table === 'alarms') continue;
-                const rows = data[table];
-                if (!rows || rows.length === 0) continue;
-
+            for (const table of given) {
+                const rows = Array.isArray(tables[table]) ? tables[table] : [];
+                // Allowed columns = the real columns of this table.
+                const info = this.db.exec(`PRAGMA table_info(${table})`);
+                const allowed = new Set((info[0]?.values || []).map(r => r[1]));
                 this.db.run(`DELETE FROM ${table}`);
-
-                const columns = Object.keys(rows[0]);
-                const placeholders = columns.map(() => '?').join(',');
-                const sql = `INSERT INTO ${table}(${columns.join(',')}) VALUES(${placeholders})`;
-
-                rows.forEach(row => {
-                    this.db.run(sql, Object.values(row));
-                });
+                counts[table] = 0;
+                for (const row of rows) {
+                    const cols = Object.keys(row).filter(c => allowed.has(c) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(c));
+                    if (!cols.length) continue;
+                    this.db.run(
+                        `INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
+                        cols.map(c => (row[c] === undefined ? null : row[c]))
+                    );
+                    counts[table] += 1;
+                }
             }
-
-            this.save();
-            return { success: true };
+            this.db.run('COMMIT');
         } catch (err) {
-            console.error('Import failed:', err);
+            try { this.db.run('ROLLBACK'); } catch (e) { /* nothing to roll back */ }
             throw err;
         }
+        this.save();
+        return { counts, safetyCopy };
+    }
+
+    /** Size of the database file in bytes and where it lives. */
+    storageInfo() {
+        let bytes = 0;
+        try { bytes = fs.statSync(this.dbPath).size; } catch (e) { /* not written yet */ }
+        return { bytes, dbPath: this.dbPath, folder: path.dirname(this.dbPath) };
     }
 }
 

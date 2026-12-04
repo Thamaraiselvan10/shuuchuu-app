@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { format, isToday, addMinutes, startOfDay, differenceInMinutes } from 'date-fns';
 import { Check, Repeat, Moon } from 'lucide-react';
-import { SNAP, atMinutes, dayKey, fmtDuration, fmtRange, fmtTime, hmToMinutes, layoutDay, minutesOfDay, snap } from '../../utils/calendarInsights';
+import { SNAP, atMinutes, dayKey, fmtDuration, fmtHour, fmtRange, fmtTime, hmToMinutes, layoutDay, minutesOfDay, snap } from '../../utils/calendarInsights';
 
 /*
  * Day / Week time grid.
@@ -194,7 +194,7 @@ const TimeGrid = ({
                 <div className="cl-tg-body" style={{ height: 24 * HOUR }}>
                     <div className="cl-tg-gutter cl-tg-hours">
                         {hours.map(h => (
-                            <span key={h} style={{ top: h * HOUR }}>{h === 0 ? '' : format(atMinutes(new Date(), h * 60), 'h a')}</span>
+                            <span key={h} style={{ top: h * HOUR }}>{h === 0 ? '' : fmtHour(atMinutes(new Date(), h * 60))}</span>
                         ))}
                     </div>
                     <div
@@ -232,7 +232,7 @@ const TimeGrid = ({
                                         <span
                                             key={s.id}
                                             className="cl-session"
-                                            style={{ top: minutesOfDay(s.start) * PX_PER_MIN, height: Math.max(6, s.minutes * PX_PER_MIN) }}
+                                            style={{ top: minutesOfDay(s.start) * PX_PER_MIN, height: Math.max(14, s.minutes * PX_PER_MIN) }}
                                             title={`Focused ${fmtDuration(s.minutes)}${s.task_title ? ` on ${s.task_title}` : ''} · ${fmtTime(s.start)}`}
                                         />
                                     ))}
@@ -309,6 +309,11 @@ const TimeGrid = ({
                     </div>
                 </div>
             </div>
+            {days.some(d => (sessionsByDay.get(dayKey(d)) || []).length > 0) && (
+                <div className="cl-tg-legend">
+                    <span className="cl-session-key" aria-hidden="true" /> Green bars show the time you actually focused (sessions of 5 minutes or more)
+                </div>
+            )}
         </div>
     );
 };

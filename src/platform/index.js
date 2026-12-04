@@ -23,13 +23,50 @@ export const dbQuery = async (sql, params = []) => {
     return await api.dbQuery(sql, params);
 };
 
-/** Show a native OS notification. No-op outside the desktop shell. */
+/**
+ * Show a native OS notification. No-op outside the desktop shell, and silent during the
+ * user's quiet hours (Settings > Notifications) unless `payload.force` is set (test button).
+ */
 export const sendNativeNotification = (payload) => {
     const api = bridge();
-    if (api && typeof api.sendNotification === 'function') {
-        api.sendNotification(payload);
-    }
+    if (!api || typeof api.sendNotification !== 'function') return;
+    if (!payload?.force && savedQuietNow()) return;
+    api.sendNotification(payload);
 };
+
+/* ---------- Settings: data, backup, startup (Settings > Privacy & data, General) ---------- */
+
+/** Everything stored in the renderer (profile, settings, theme, ...) that a backup should carry. */
+export const BACKUP_LOCAL_KEYS = [
+    'user-profile', 'app-settings', 'theme', 'accent', 'accent_custom', 'task_categories_v2',
+    'focus_daily_goal', 'focus_history', 'focus_parking_lot', 'habits_intro_seen', 'shuuchuu_user',
+];
+
+const readLocal = () => Object.fromEntries(BACKUP_LOCAL_KEYS.map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v !== null));
+
+/** Save a backup file the user chooses. Resolves { saved, filePath?, counts? }. */
+export const backupData = async () => {
+    const api = bridge();
+    if (!api?.backupData) return { saved: false, unsupported: true };
+    return api.backupData({ local: readLocal() });
+};
+
+/** Restore from a backup file the user chooses. A safety copy is made first. Resolves { restored, ... }. */
+export const restoreData = async () => {
+    const api = bridge();
+    if (!api?.restoreData) return { restored: false, unsupported: true };
+    const res = await api.restoreData();
+    if (res?.restored && res.local) {
+        Object.entries(res.local).forEach(([k, v]) => { if (BACKUP_LOCAL_KEYS.includes(k) && typeof v === 'string') localStorage.setItem(k, v); });
+    }
+    return res;
+};
+
+export const openDataFolder = () => bridge()?.openDataFolder?.();
+export const getStorageInfo = async () => (await bridge()?.getStorageInfo?.()) || null;
+export const getAppVersion = async () => (await bridge()?.getAppVersion?.()) || null;
+export const getLaunchAtLogin = async () => (await bridge()?.getLaunchAtLogin?.()) || { supported: false, enabled: false };
+export const setLaunchAtLogin = async (enabled) => (await bridge()?.setLaunchAtLogin?.(Boolean(enabled))) || { supported: false, enabled: false };
 
 /* ---------- Floating mini timer ---------- */
 

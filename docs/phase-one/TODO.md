@@ -28,7 +28,7 @@ Do these first. Several later items depend on them.
 - [~] **F-1 Separate the Electron layer.** Services done (`src/platform/index.js`). App, Layout, Timer, TimerContext and MiniTimer now use it too. Still calling `window.electronAPI` directly: Settings (Alarms was removed, D-22). Finish before M1. Android later swaps the implementation only.
 - [x] **F-4 Configurable AI endpoint.** Add an endpoint setting in `Settings.jsx`, stored in the existing settings context. Default points at local Ollama. (Decision D-5.)
 - [x] **F-2 Tool registry (skeleton, `src/ai/tools.js`).** Create one file that lists the AI tools per section: tasks, focus, goals, habits, calendar, notes, diary, wellness. Start with names and parameter shapes only. Fill them in during M1.
-- [~] **F-5 Design briefs.** Tasks, Focus, Goals, Habits, Calendar, Notes and Diary done (`briefs/tasks.md`, `briefs/focus.md`, `briefs/goals.md`, `briefs/habits.md`, `briefs/calendar.md`, `briefs/notes.md`, `briefs/diary.md`). Write one short brief per section in `docs/phase-one/briefs/` (one file per section). Each brief covers the psychology principle, the target behavior and the copy tone. Write the brief before the section's milestone starts.
+- [~] **F-5 Design briefs.** Tasks, Focus, Goals, Habits, Calendar, Notes, Diary, Wellness, Profile & Settings done (`briefs/*.md`). Write one short brief per section in `docs/phase-one/briefs/` (one file per section). Each brief covers the psychology principle, the target behavior and the copy tone. Write the brief before the section's milestone starts.
 - [ ] **F-3 Offline test pass.** Write a checklist in `docs/phase-one/OFFLINE_TESTS.md`: disconnect the network, then run each section's main flow. Repeat before each milestone is closed.
 
 ---
@@ -118,19 +118,19 @@ Diary:
 
 Order matters here: economy rules first, then games.
 
-- [ ] **MOM-1 Progress dashboard.** Logs and reward timeline showing points needed for each reward.
-- [ ] **MOM-2 Badges.** Collectible-card style. Unlocked by tasks, focus sessions and habits.
-- [ ] **MOM-3 Coins.** Earned from MOM-2 actions. Spent on games and stickers.
-- [ ] **ANTI-1 Minimum effort rules.** Example: minimum focus time before coins are earned.
-- [ ] **ANTI-2 Daily coin cap.**
-- [ ] **ANTI-3 Task quality checks.**
-- [ ] **ANTI-4 Diminishing returns** on repeated trivial actions.
-- [ ] **ANTI-5 Tamper-resistant reward records.** Local for phase one. Server-side comes with `REL-1`.
-- [ ] **MOM-4 Economy balance.** Small items affordable every day or two. Bigger items take a week or more. Write the numbers in `docs/phase-one/ECONOMY.md`.
-- [ ] **STREAK-1 Streak freeze.**
-- [ ] **STREAK-2 Welcome-back message and restart bonus.**
-- [ ] **GAME-1 Cozy room builder.** Format (2D or 3D) is `Deferred` (Q-3).
-- [ ] **GAME-2 Virtual garden.** Decorative, not crop farming. Plants droop but never die. Water prompt after about five hours away.
+- [x] **MOM-1 Progress dashboard.** Done 2026-12-01 (Momentum page, brief `briefs/momentum.md`). Logs and reward timeline showing points needed for each reward.
+- [x] **MOM-2 Badges.** Done 2026-12-01 (23 collectible cards, 4 rarities). Collectible-card style. Unlocked by tasks, focus sessions and habits.
+- [x] **MOM-3 Coins.** Done 2026-12-01 (reward engine `services/rewardService.js`; plus quests, XP levels, lucky finds). Earned from MOM-2 actions. Spent on games and stickers.
+- [x] **ANTI-1 Minimum effort rules.** Example: minimum focus time before coins are earned.
+- [x] **ANTI-2 Daily coin cap.** 60 a day.
+- [x] **ANTI-3 Task quality checks.**
+- [x] **ANTI-4 Diminishing returns** on repeated trivial actions.
+- [~] **ANTI-5 Tamper-resistant reward records.** Local hash-chained ledger done (tamper-evident). Local for phase one. Server-side comes with `REL-1`.
+- [x] **MOM-4 Economy balance.** Done 2026-12-01: `ECONOMY.md`. Small items affordable every day or two. Bigger items take a week or more. Write the numbers in `docs/phase-one/ECONOMY.md`.
+- [x] **STREAK-1 Streak freeze.**
+- [x] **STREAK-2 Welcome-back message and restart bonus.**
+- [~] **GAME-1 Cozy room builder.** First version done 2026-12-01 (`src/pages/CozyRoom.jsx`, `components/room/`). Next: swap in a CC0 model pack, more items, grow beyond two rooms. Format decided: 3D low-poly, fixed angled camera (D-24).
+- [~] **GAME-2 Virtual garden.** G0 (games hub, shared shell) and G1 (garden core with sunshine) done 2026-12-04: `src/pages/CozyGarden.jsx`, `components/garden/`, `components/game/`. Next, G2: rare colours, decor set, patches 3 to 5, Breathe mode, ambient sound (off by default), rain days, remaining species. Then G3: fence, automatic watering, farmhouse, garden helper, seasonal palette. Brief: `docs/phase-one/briefs/garden.md`.
 
 ---
 
@@ -164,7 +164,13 @@ Assistant name is `Deferred` (Q-1).
 
 ## M11: Settings and Platform
 
-- [ ] **SET-2 Customizable shortcuts.** Users choose which keys trigger which action. Extends `useKeyboardShortcuts.js`.
+- [x] **SET-2 Customizable shortcuts.** Users choose which keys trigger which action. Extends `useKeyboardShortcuts.js`. Done 2026-12-01 in Settings > Keyboard (key recorder, conflict warning, reset).
+- [x] **SET-1 Backup and restore.** Fixed 2026-12-01: real file backup/restore (tables + profile + settings), safety copy before restore, hostile files ignored.
+- [x] **SET-5 Settings redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/profile-settings.md`. Search, 8 groups, changed marks, reset + Undo, accent themes, quiet hours, start with Windows, optional startup popups.
+- [x] **SET-6 Profile redesign.** Done 2026-12-01. Identity card, year ribbon, lifetime totals, what works for you, your why, phase-two slots (Soon).
+- [ ] **SET-7 Theme packs.** Full looks inspired by moods from film, series and anime (backgrounds, fonts, sounds). Accent themes are done; see D-23.
+- [x] **SET-8 Header menus redesign.** Done 2026-12-01. Notification bell + panel, profile pill + menu.
+- [x] **DASH-1 Dashboard redesign ("Today").** Done 2026-12-01. Brief: `briefs/dashboard.md`. Now card, day strip, today's three, habits, focus progress, goal next steps, wellness, quick capture, Close your day, Customize.
 - [ ] **SET-3 Global search.** Across tasks, notes, diary and habits.
 
 ---

@@ -5,12 +5,14 @@ This document outlines all the major dependencies currently used in the applicat
 ## Core Production Dependencies (`dependencies`)
 
 ### 1. User Interface & Components
+*   **`react`, `react-dom`** (`18.3.1`): The UI library. Declared explicitly since 2026-12-01 (before that they were only installed indirectly, and a fresh `npm install` could remove them). Stay on React 18: `@react-three/fiber` 8 requires it.
 *   **`lucide-react`** (`^0.284.0`): The primary icon library. Used extensively across the Sidebar, Layouts, and components to provide clean, consistent scalable vector icons.
 *   **`@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`**: The drag-and-drop engine. This powers interactive components like the Task Kanban boards and the sortable Goal Phase cards.
 *   **`react-router-dom`** (`^6.16.0`): The standard routing library for React. Handles all client-side navigation seamlessly between pages like Dashboard, Tasks, Goals, Habits, and Calendar.
 *   **`recharts`** (`^2.8.0`): A composable charting library. Essential for rendering data visualizations and metrics on the Dashboard or within Habit trackers.
 *   **`framer-motion`** (`^10.16.4`): A robust animation library for React, utilized to handle smooth transitions and complex motion in UI elements.
 *   **TipTap** (`^3.35.1`): `@tiptap/react`, `@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/extension-list`, `@tiptap/extensions`, `@tiptap/extension-highlight`. The Docs-style rich text editor in Notes (NOTE-1): headings, lists, checklists, links, highlight, typing shortcuts, the "/" menu, `[[` note links and sketch blocks. Bundled with the app, so it works fully offline.
+*   **`three`** (`^0.170.0`) and **`@react-three/fiber`** (`^8.18.0`): 3D for the in-app games (GAME-1 cozy room; GAME-2 garden later, D-24). Bundled and loaded only when the room opens, so it works offline and doesn't slow app start.
 
 ### 2. Data Management & Logistics
 *   **`sql.js`** (`^1.13.0`): A standalone, complete SQLite database compiled to WebAssembly. This is the heart of the offline database, allowing the app to read, write, and execute SQL entirely locally without requiring a dedicated background server.
@@ -43,7 +45,7 @@ If you are setting up this project from scratch and prefer not to rely on the ex
 
 **1. Install Production Dependencies:**
 ```bash
-npm install @dnd-kit/core @dnd-kit/sortable @dnd-kit/utilities date-fns electron-progressbar framer-motion lucide-react react-router-dom recharts sql.js uuid @tiptap/react @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/extension-list @tiptap/extensions @tiptap/extension-highlight
+npm install react@18.3.1 react-dom@18.3.1 three@0.170.0 @react-three/fiber@8.18.0 @dnd-kit/core @dnd-kit/sortable @dnd-kit/utilities date-fns electron-progressbar framer-motion lucide-react react-router-dom recharts sql.js uuid @tiptap/react @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/extension-list @tiptap/extensions @tiptap/extension-highlight
 ```
 
 **2. Install Development Dependencies:**
@@ -52,3 +54,5 @@ npm install -D @types/react @types/react-dom @vitejs/plugin-react concurrently c
 ```
 
 *(Note: In an existing clone of this repository, you only need to run `npm install` once without any arguments to grab everything automatically!)*
+
+**Peer dependency note:** `@react-three/fiber` lists Expo/React Native as optional peers, and npm then tries to pull React 19. Install with `--legacy-peer-deps` (as done on 2026-12-01). This also skips `electron-builder-squirrel-windows`, which only the Squirrel installer target needs; this app builds NSIS and portable.

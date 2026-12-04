@@ -6,10 +6,13 @@ import ProfilePopup from '../components/ProfilePopup';
 import DailyBriefingModal from '../components/DailyBriefingModal';
 import FocusRulesModal from '../components/FocusRulesModal';
 import AppreciationMessage from '../components/AppreciationMessage';
-import { Home, CheckSquare, Clock, Target, Repeat, Calendar, FileText, BookOpen, Heart, Pin, PinOff, ChevronLeft, ChevronsLeft, Wind } from 'lucide-react';
+import { Home, CheckSquare, Clock, Target, Repeat, Calendar, FileText, BookOpen, Heart, Pin, PinOff, ChevronLeft, ChevronsLeft, Wind, Trophy } from 'lucide-react';
 import './Layout.css';
+import { CoinPill, NotificationMenu, ProfileMenu } from './HeaderMenus';
+import { useTheme } from '../context/ThemeContext';
+import { useRewards } from '../context/RewardsContext';
 
-import { formatDistanceToNow, isSameDay, differenceInMinutes } from 'date-fns';
+import { isSameDay, differenceInMinutes } from 'date-fns';
 
 import { useTimerContext } from '../context/TimerContext';
 import { useTasks } from '../context/TasksContext';
@@ -32,6 +35,8 @@ const Layout = () => {
     const { goals } = useGoals();
     const { habits } = useHabits();
     const { settings, updateSettings } = useSettings();
+    const { theme, setTheme } = useTheme();
+    const rewards = useRewards();
 
     // Sync Google Profile to Local Profile: DISABLED by user request
     // User wants to keep local profile separate from Google Auth.
@@ -51,15 +56,24 @@ const Layout = () => {
     const hideTimeoutRef = useRef(null);
 
     // Startup Flow State: 0=check, 1=profile popup, 2=daily briefing, 3=focus rules, 4=done
+    // Each popup can be turned off in Settings > General > Welcome popups.
+    const startupOn = (step) => {
+        const s = settings.startup || {};
+        return (step === 1 && s.whoAmI !== false) || (step === 2 && s.briefing !== false) || (step === 3 && s.focusRules !== false);
+    };
+    const firstStartupStep = (from) => {
+        for (let s = from; s <= 3; s++) if (startupOn(s)) return s;
+        return 4;
+    };
     const [startupStep, setStartupStep] = useState(() => {
         if (import.meta.env.DEV) return 4; // Skip startup popups in dev mode (npm run electron:dev)
         const hasShown = sessionStorage.getItem('startupFlowShown');
-        return hasShown ? 4 : 1; // If shown before, skip to done
+        return hasShown ? 4 : firstStartupStep(1); // If shown before, skip to done
     });
 
     const handleStartupNext = () => {
         if (startupStep < 4) {
-            const nextStep = startupStep + 1;
+            const nextStep = firstStartupStep(startupStep + 1);
             // Temporarily hide current modal (step 0 or similar non-matching value)
             setStartupStep(0);
 
@@ -175,24 +189,7 @@ const Layout = () => {
     const [showCompletionModal, setShowCompletionModal] = useState(false);
     const [taskNotifications, setTaskNotifications] = useState([]); // Renamed from notifications
     const [systemNotifications, setSystemNotifications] = useState([]); // New state
-    const [showNotifications, setShowNotifications] = useState(false);
-    const [showProfileMenu, setShowProfileMenu] = useState(false);
-    const notificationRef = useRef(null);
     const alarmAudioRef = useRef(null);
-
-    // Close menus when clicking outside
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (showProfileMenu) {
-                setShowProfileMenu(false);
-            }
-            if (showNotifications && notificationRef.current && !notificationRef.current.contains(event.target)) {
-                setShowNotifications(false);
-            }
-        };
-        document.addEventListener('click', handleClickOutside);
-        return () => document.removeEventListener('click', handleClickOutside);
-    }, [showProfileMenu, showNotifications]);
 
     // Notification Filtering Logic based on settings
     useEffect(() => {
@@ -231,14 +228,6 @@ const Layout = () => {
         };
         setSystemNotifications(prev => [newNotif, ...prev]);
     };
-
-    // Merge and sort notifications
-    const notifications = React.useMemo(() => {
-        return [...systemNotifications, ...taskNotifications].sort((a, b) => {
-            // Sort by timestamp descending (newest/most upcoming first)
-            return new Date(b.timestamp) - new Date(a.timestamp);
-        });
-    }, [systemNotifications, taskNotifications]);
 
     const completionQuotes = [
         "Great job! You've mastered your focus.",
@@ -521,6 +510,12 @@ const Layout = () => {
                     <NavLink to="/notes" title="Notes" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><FileText size={18} /> <span>Notes</span></NavLink>
                     <NavLink to="/diary" title="Diary" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><BookOpen size={18} /> <span>Diary</span></NavLink>
                     <NavLink to="/wellness" title="Wellness" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Heart size={18} /> <span>Wellness</span></NavLink>
+                    {rewards.enabled && (
+                        <NavLink to="/momentum" title="Momentum" className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
+                            <Trophy size={18} /> <span>Momentum</span>
+                            {rewards.unseenBadges > 0 && <span className="nav-badge">{rewards.unseenBadges}</span>}
+                        </NavLink>
+                    )}
                 </nav>
             </aside>
             <main className="content">
@@ -582,132 +577,27 @@ const Layout = () => {
                         )}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                        {/* Notification Bell */}
-                        <div className="notification-wrapper" ref={notificationRef}>
-                            <button
-                                className={`notification-btn ${notifications.length > 0 ? 'glowing' : ''}`}
-                                onClick={() => setShowNotifications(!showNotifications)}
-                                aria-label={`View notifications${notifications.length > 0 ? ` (${notifications.length} pending)` : ''}`}
-                            >
-                                <span style={{ fontSize: '1.2rem' }}>🔔</span>
-                                {notifications.length > 0 && (
-                                    <span className="notification-badge" aria-hidden="true">{notifications.length}</span>
-                                )}
-                            </button>
-
-                            {showNotifications && (
-                                <div className="notification-dropdown glass-panel">
-                                    <div className="notification-header">
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                            <h3>Notifications</h3>
-                                            <span className="count">{notifications.length}</span>
-                                        </div>
-                                        {notifications.length > 0 && (
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setSystemNotifications([]);
-                                                }}
-                                                style={{
-                                                    background: 'transparent',
-                                                    border: 'none',
-                                                    color: 'var(--text-color)',
-                                                    opacity: 0.6,
-                                                    fontSize: '0.8rem',
-                                                    cursor: 'pointer',
-                                                    padding: '2px 6px',
-                                                    borderRadius: '4px',
-                                                    transition: 'all 0.2s',
-                                                }}
-                                                onMouseEnter={(e) => { e.target.style.opacity = '1'; e.target.style.background = 'rgba(255,255,255,0.1)'; }}
-                                                onMouseLeave={(e) => { e.target.style.opacity = '0.6'; e.target.style.background = 'transparent'; }}
-                                            >
-                                                Clear All
-                                            </button>
-                                        )}
-                                    </div>
-                                    <div className="notification-list">
-                                        {notifications.length === 0 ? (
-                                            <div className="empty-notifications">
-                                                No new notifications
-                                            </div>
-                                        ) : (
-                                            notifications.map(item => (
-                                                <div key={item.id} className="notification-item" onClick={() => {
-                                                    if (item.type === 'task') {
-                                                        navigate('/tasks');
-                                                    }
-                                                    // For system notifs, maybe just close or navigate to relevant page
-                                                    setShowNotifications(false);
-                                                }}>
-                                                    <div className="notif-title">{item.title}</div>
-                                                    <div className="notif-time">
-                                                        {item.type === 'task'
-                                                            ? `Due ${formatDistanceToNow(new Date(item.due_at), { addSuffix: true })}`
-                                                            : item.message
-                                                        }
-                                                    </div>
-                                                </div>
-                                            ))
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <div
-                            className="profile-menu-wrapper"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                setShowProfileMenu(!showProfileMenu);
-                            }}
-                        >
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    cursor: 'pointer',
-                                    padding: '5px 10px',
-                                    borderRadius: '20px',
-                                    backgroundColor: 'var(--card-bg)',
-                                    border: '1px solid var(--border-color)'
-                                }}
-                            >
-                                <span style={{ marginRight: '10px', fontWeight: 'bold' }}>
-                                    {profile.name || 'User'}
-                                </span>
-                                <div style={{
-                                    width: '32px',
-                                    height: '32px',
-                                    borderRadius: '50%',
-                                    overflow: 'hidden',
-                                    backgroundColor: '#ccc'
-                                }}>
-                                    {profile.photo ? (
-                                        <img src={profile.photo} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                    ) : (
-                                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>
-                                            {profile.name ? profile.name[0].toUpperCase() : '?'}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Click Dropdown */}
-                            {showProfileMenu && (
-                                <div className="profile-dropdown glass-panel">
-                                    <div className="menu-item" onClick={(e) => { e.stopPropagation(); navigate('/profile'); setShowProfileMenu(false); }}>
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                                        View Profile
-                                    </div>
-                                    <div className="menu-item" onClick={(e) => { e.stopPropagation(); navigate('/settings'); setShowProfileMenu(false); }}>
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-                                        Settings
-                                    </div>
-                                </div>
-                            )}
-                        </div>
+                    <div className="hd-cluster">
+                        {rewards.enabled && rewards.ready && (
+                            <CoinPill balance={rewards.balance} level={rewards.level} onOpen={() => navigate('/momentum')} />
+                        )}
+                        <NotificationMenu
+                            tasks={taskNotifications}
+                            messages={systemNotifications}
+                            enabled={!!settings.notificationsEnabled}
+                            onDismissMessage={(id) => setSystemNotifications(prev => prev.filter(n => n.id !== id))}
+                            onClearMessages={() => setSystemNotifications([])}
+                            onOpenTasks={() => navigate('/tasks')}
+                            onOpenSettings={() => navigate('/settings')}
+                        />
+                        <ProfileMenu
+                            profile={profile}
+                            shortcuts={settings.shortcuts}
+                            theme={theme}
+                            setTheme={setTheme}
+                            onOpenProfile={() => navigate('/profile')}
+                            onOpenSettings={() => navigate('/settings')}
+                        />
                     </div>
                 </header>
                 <div className="page-content">
@@ -763,188 +653,6 @@ const Layout = () => {
                 )
             }
 
-            <style>{`
-                .notification-wrapper {
-                    position: relative;
-                }
-
-                .notification-btn {
-                    background: transparent;
-                    border: none;
-                    cursor: pointer;
-                    position: relative;
-                    padding: 8px;
-                    border-radius: 50%;
-                    transition: background 0.2s;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                }
-
-                .notification-btn:hover {
-                    background: rgba(255, 255, 255, 0.1);
-                }
-
-                .notification-badge {
-                    position: absolute;
-                    top: 0;
-                    right: 0;
-                    background: var(--primary-color);
-                    color: white;
-                    font-size: 0.7rem;
-                    width: 18px;
-                    height: 18px;
-                    border-radius: 50%;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    font-weight: bold;
-                    border: 2px solid var(--bg-color);
-                }
-
-                .notification-dropdown {
-                    position: absolute;
-                    top: 100%;
-                    right: -10px;
-                    width: 300px;
-                    background: var(--card-bg);
-                    border: var(--glass-border);
-                    border-radius: 12px;
-                    margin-top: 10px;
-                    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
-                    z-index: 9999;
-                    overflow: hidden;
-                    animation: slideDown 0.2s ease-out;
-                }
-
-                @keyframes slideDown {
-                    from { opacity: 0; transform: translateY(-10px); }
-                    to { opacity: 1; transform: translateY(0); }
-                }
-
-                .notification-header {
-                    padding: 15px;
-                    border-bottom: 1px solid rgba(255,255,255,0.05);
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                }
-
-                .notification-header h3 {
-                    margin: 0;
-                    font-size: 1rem;
-                    font-weight: 600;
-                }
-
-                .notification-header .count {
-                    background: rgba(var(--primary-rgb), 0.1);
-                    color: var(--primary-color);
-                    padding: 2px 8px;
-                    border-radius: 10px;
-                    font-size: 0.8rem;
-                    font-weight: bold;
-                }
-
-                .notification-list {
-                    max-height: 300px;
-                    overflow-y: auto;
-                }
-
-                .notification-item {
-                    padding: 12px 15px;
-                    border-bottom: 1px solid rgba(255,255,255,0.05);
-                    cursor: pointer;
-                    transition: background 0.2s;
-                }
-
-                .notification-item:hover {
-                    background: rgba(255,255,255,0.05);
-                }
-
-                .notification-item:last-child {
-                    border-bottom: none;
-                }
-
-                .notif-title {
-                    font-weight: 500;
-                    margin-bottom: 4px;
-                    font-size: 0.95rem;
-                }
-
-                .notif-time {
-                    font-size: 0.8rem;
-                    color: var(--text-color);
-                    opacity: 0.6;
-                }
-
-                .notification-btn.glowing {
-                    animation: glow 1.5s infinite alternate;
-                    background: rgba(var(--primary-rgb), 0.2);
-                }
-
-                @keyframes glow {
-                    from { box-shadow: 0 0 5px rgba(var(--primary-rgb), 0.5); }
-                    to { box-shadow: 0 0 15px rgba(var(--primary-rgb), 0.8), 0 0 20px rgba(var(--primary-rgb), 0.4); }
-                }
-
-                .empty-notifications {
-
-                    padding: 30px;
-                    text-align: center;
-                    color: var(--text-color);
-                    opacity: 0.5;
-                    font-style: italic;
-                }
-
-                .profile-menu-wrapper {
-                    position: relative;
-                    z-index: 10000;
-                }
-
-                .profile-dropdown {
-                    position: absolute;
-                    top: 100%;
-                    right: 0;
-                    width: 180px;
-                    background: var(--card-bg);
-                    border: var(--glass-border);
-                    border-radius: 12px;
-                    margin-top: 10px;
-                    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
-                    overflow: visible; /* Changed from hidden to allow pseudo-element bridge */
-                    animation: slideDown 0.2s ease-out;
-                    padding: 5px;
-                }
-
-                /* Invisible bridge to prevent menu from closing when moving mouse across gap */
-                .profile-dropdown::before {
-                    content: '';
-                    position: absolute;
-                    top: -10px;
-                    left: 0;
-                    right: 0;
-                    height: 10px;
-                    background: transparent;
-                }
-
-                .menu-item {
-                    padding: 10px 15px;
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                    color: var(--text-color);
-                    cursor: pointer;
-                    border-radius: 8px;
-                    transition: background 0.2s;
-                    font-size: 0.9rem;
-                    font-weight: 500;
-                }
-
-                .menu-item:hover {
-                    background: rgba(255,255,255,0.05); /* Assuming dark mode default, adjust if light */
-                    color: var(--primary-color);
-                }
-            `}</style>
         </div >
     );
 };

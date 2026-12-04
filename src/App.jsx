@@ -11,6 +11,7 @@ import { ToastProvider } from './context/ToastContext'
 import { CelebrationProvider } from './context/CelebrationContext'
 import { TasksProvider } from './context/TasksContext'
 import { HabitsProvider } from './context/HabitsContext'
+import { RewardsProvider } from './context/RewardsContext'
 
 import Layout from './layouts/Layout'
 import WellnessEngine from './components/wellness/WellnessEngine';
@@ -28,6 +29,10 @@ import GoalDetails from './pages/GoalDetails';
 import Habits from './pages/Habits';
 import HabitDetails from './pages/HabitDetails';
 import Notes from './pages/Notes';
+import Momentum from './pages/Momentum';
+// three.js is large, so the cozy room loads only when opened (GAME-1).
+const CozyRoom = lazy(() => import('./pages/CozyRoom'));
+const CozyGarden = lazy(() => import('./pages/CozyGarden'));
 import Wellness from './pages/Wellness';
 
 import { useNavigate } from 'react-router-dom';
@@ -111,6 +116,7 @@ function App() {
                                     <AuthProvider>
                                     <TasksProvider>
                                         <HabitsProvider>
+                                          <RewardsProvider>
                                             <Router>
                                                 <NavigationHandler isMiniMode={isMiniMode} prevMiniModeRef={prevMiniModeRef} />
                                                 <WellnessEngine />
@@ -132,9 +138,13 @@ function App() {
                                                             <Route path="wellness" element={<Wellness />} />
                                                             <Route path="settings" element={<Settings />} />
                                                             <Route path="profile" element={<Profile />} />
+                                                            <Route path="momentum" element={<Momentum />} />
+                                                            <Route path="momentum/room" element={<Suspense fallback={<div style={{ padding: 40, opacity: 0.7 }}>Opening your room…</div>}><CozyRoom /></Suspense>} />
+                                                            <Route path="momentum/garden" element={<Suspense fallback={<div style={{ padding: 40, opacity: 0.7 }}>Opening your garden…</div>}><CozyGarden /></Suspense>} />
                                                         </Route>
                                                     </Routes>
                                             </Router>
+                                          </RewardsProvider>
                                         </HabitsProvider>
                                     </TasksProvider>
                                 </AuthProvider>

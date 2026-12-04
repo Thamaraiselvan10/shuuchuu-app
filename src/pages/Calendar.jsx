@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     addDays, addMinutes, addMonths, addWeeks, differenceInCalendarDays, differenceInMinutes, eachDayOfInterval,
-    endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, startOfDay, startOfMonth, startOfWeek, subWeeks,
+    endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, isValid, parseISO, startOfDay, startOfMonth, startOfWeek, subWeeks,
 } from 'date-fns';
 import { ChevronLeft, ChevronRight, Layers, CalendarCheck, Play, Check, RotateCcw, ExternalLink, Pencil, Trash2, Wand2, CalendarX, Moon, Plus, CornerDownLeft, FileText } from 'lucide-react';
 import { useTasks } from '../context/TasksContext';
@@ -26,7 +26,7 @@ import { noteService } from '../services/noteService';
 import { goalStatus } from '../utils/goalInsights';
 import { isScheduledOn, logMap } from '../utils/habitInsights';
 import {
-    REPEATS, WEEK, dayKey, dayLoad, describeParsed, expandEvents, findSlot, fmtDuration, fmtRange, freshStartLabel,
+    REPEATS, WEEK, applyCalendarPrefs, dayKey, dayLoad, describeParsed, expandEvents, findSlot, fmtDuration, fmtRange, freshStartLabel,
     parseQuickAdd, restForDay, taskBlock, taskMinutes, toDate, weekRange,
 } from '../utils/calendarInsights';
 import '../components/tasks/tasks.css';
@@ -63,6 +63,8 @@ const Calendar = () => {
     const navigate = useNavigate();
     const { showToast } = useToast();
     const { settings, updateSettings } = useSettings();
+    // Time format and week start come from Settings > General (applied before anything renders).
+    applyCalendarPrefs(settings.general);
     const cal = settings.calendar;
     const layers = cal.layers;
     const { tasks, updateTask, updateTaskStatus, addTask } = useTasks();
@@ -71,7 +73,18 @@ const Calendar = () => {
     const sendStep = useSendStepToTasks();
 
     const [view, setView] = useState(() => read('calendar_view', 'week'));
-    const [anchor, setAnchor] = useState(() => new Date());
+    // Deep link: /calendar?day=2026-03-14 opens that day (used by the Profile year ribbon).
+    const [params, setParams] = useSearchParams();
+    const [anchor, setAnchor] = useState(() => {
+        const d = params.get('day') ? parseISO(params.get('day')) : null;
+        return d && isValid(d) ? d : new Date();
+    });
+    useEffect(() => {
+        if (!params.get('day')) return;
+        setView('day');
+        setParams({}, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [now, setNow] = useState(() => new Date());
     const [events, setEvents] = useState([]);
     const [rest, setRest] = useState([]);
@@ -205,6 +218,8 @@ const Calendar = () => {
             for (const s of sessions) {
                 const st = toDate(s.start_at);
                 if (!st) continue;
+                // Sessions under 5 minutes are almost always accidental starts; they'd only be noise here.
+                if ((Number(s.duration_minutes) || 0) < 5) continue;
                 pushTo(sessionsByDay, dayKey(st), { id: s.id, start: st, minutes: Number(s.duration_minutes) || 0, task_title: s.task_title, task_id: s.task_id });
             }
         }

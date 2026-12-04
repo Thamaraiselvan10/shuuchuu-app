@@ -1,0 +1,352 @@
+import React, { useEffect, useState } from 'react';
+import { Sliders, Timer, Bell, LayoutGrid, Keyboard, Sparkles, ShieldCheck, LifeBuoy, FolderOpen, Download, Upload, Play, Wifi, RotateCcw } from 'lucide-react';
+import Modal from '../Modal';
+import { DEFAULT_SETTINGS } from '../../context/SettingsContext';
+import { DEFAULT_ACCENT } from '../../data/themes';
+import {
+    backupData, restoreData, openDataFolder, getStorageInfo, getAppVersion, sendNativeNotification, setCaptureHotkey, isDesktop,
+} from '../../platform';
+import {
+    AccentPicker, ChipToggles, KeyRecorder, MusicBlock, NumberField, Segmented, Select, Switch, TimeField, comboLabel, playChime, sameCombo,
+} from './controls';
+
+/*
+ * Settings registry. Every row: group, title, one plain sentence, search keywords,
+ * the control, and whether it differs from the default. Groups map to the left list.
+ */
+
+export const GROUPS = [
+    { id: 'general', label: 'General', icon: Sliders, blurb: 'Look, sound and how the app starts.', resetKeys: ['soundEnabled', 'soundVolume', 'general', 'startup'], resetTheme: true },
+    { id: 'focus', label: 'Focus & breaks', icon: Timer, blurb: 'Timer lengths, music, and reminders to rest.', resetKeys: ['timer', 'isMusicEnabled', 'wellness'] },
+    { id: 'notifications', label: 'Notifications', icon: Bell, blurb: 'What may interrupt you, and when it may not.', resetKeys: ['notificationsEnabled', 'taskNotificationMinutes', 'motivationalNotificationsEnabled', 'motivationalNotificationInterval', 'notifyAboutHabits', 'notifyAboutFocusTasks', 'notifyAboutGoals', 'notifications'] },
+    { id: 'sections', label: 'Sections', icon: LayoutGrid, blurb: 'Options for Tasks, Calendar, Dashboard and more.', resetKeys: ['autoDeleteDoneTasks', 'autoDeleteDoneTasksHours', 'calendar', 'dashboardWidgets', 'dashboardOrder', 'momentum'] },
+    { id: 'keyboard', label: 'Keyboard', icon: Keyboard, blurb: 'Shortcuts, all of them yours to change.', resetKeys: ['shortcuts', 'notes'] },
+    { id: 'ai', label: 'AI assistant', icon: Sparkles, blurb: 'Where the assistant connects.', resetKeys: ['aiEndpoint'] },
+    { id: 'data', label: 'Privacy & data', icon: ShieldCheck, blurb: 'Your data lives on this computer. Back it up or take it with you.', resetKeys: [] },
+    { id: 'help', label: 'Help & about', icon: LifeBuoy, blurb: 'How each section works, and what version you have.', resetKeys: [] },
+];
+
+const D = DEFAULT_SETTINGS;
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const SHORTCUT_NAMES = {
+    toggleSidebar: 'Show or hide the sidebar', toggleMusic: 'Play or pause focus music', startTimer: 'Start the focus timer',
+    pauseTimer: 'Pause the timer', stopTimer: 'Stop the timer', goToDashboard: 'Go to Dashboard', goToTasks: 'Go to Tasks',
+    goToGoals: 'Go to Goals & Projects', goToHabits: 'Go to Habits', goToNotes: 'Go to Notes', goToCalendar: 'Go to Calendar',
+    goToDiary: 'Go to Diary', goToWellness: 'Go to Wellness', goToProfile: 'Go to Profile', goToSettings: 'Go to Settings',
+};
+
+/* ---------- Stateful blocks ---------- */
+
+const ShortcutList = ({ shortcuts, onChange, capture }) => {
+    const record = (action) => (combo) => {
+        if (['Shift', 'Control', 'Alt', 'Meta'].includes(combo.key)) return 'Choose a key, not only a modifier.';
+        const clash = Object.entries(shortcuts).find(([a, s]) => a !== action && sameCombo(s, combo));
+        if (clash) return `Already used for "${SHORTCUT_NAMES[clash[0]] || clash[0]}". Pick another.`;
+        onChange({ ...shortcuts, [action]: combo });
+        return null;
+    };
+    return (
+        <ul className="st-shortcuts">
+            {Object.entries(shortcuts).map(([action, combo]) => (
+                <li key={action}>
+                    <span>{SHORTCUT_NAMES[action] || action}</span>
+                    <KeyRecorder combo={combo} onRecord={record(action)} label={SHORTCUT_NAMES[action] || action} />
+                    {!sameCombo(combo, D.shortcuts[action] || combo) && (
+                        <button type="button" className="st-reset" onClick={() => onChange({ ...shortcuts, [action]: D.shortcuts[action] })}>Reset</button>
+                    )}
+                </li>
+            ))}
+            {capture}
+        </ul>
+    );
+};
+
+const CaptureHotkey = ({ value, onChange, notify }) => {
+    const toCombo = (acc) => {
+        const parts = String(acc).split('+');
+        const key = parts[parts.length - 1];
+        return { key: key === 'Space' ? ' ' : key, ctrl: parts.includes('CommandOrControl') || parts.includes('Ctrl'), alt: parts.includes('Alt'), shift: parts.includes('Shift'), meta: false };
+    };
+    const toAccel = (c) => [c.ctrl ? 'CommandOrControl' : null, c.alt ? 'Alt' : null, c.shift ? 'Shift' : null, c.key === ' ' ? 'Space' : (c.key.length === 1 ? c.key.toUpperCase() : c.key)].filter(Boolean).join('+');
+    const record = async (combo) => {
+        const acc = toAccel(combo);
+        const ok = await setCaptureHotkey(acc);
+        if (!ok) { await setCaptureHotkey(value); notify(`${comboLabel(combo).join(' + ')} is already used by another app.`, 'error'); return null; }
+        onChange(acc);
+        notify(`Quick capture shortcut: ${comboLabel(combo).join(' + ')}`, 'success');
+        return null;
+    };
+    return <KeyRecorder combo={toCombo(value)} onRecord={(c) => { record(c); return null; }} label="Quick capture shortcut" />;
+};
+
+const AiTest = ({ endpoint, onChange }) => {
+    const [state, setState] = useState(null);
+    const test = async () => {
+        setState({ busy: true });
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), 3500);
+        try {
+            const res = await fetch(`${endpoint.replace(/\/+$/, '')}/api/tags`, { signal: ctl.signal });
+            setState({ ok: res.ok, msg: res.ok ? 'Connected. The assistant can reach this address.' : `The server answered with an error (${res.status}).` });
+        } catch {
+            setState({ ok: false, msg: 'Not reachable. AI features stay unavailable; everything else works offline.' });
+        } finally { clearTimeout(t); }
+    };
+    return (
+        <div className="st-ai">
+            <div className="st-ai-row">
+                <input className="gl-input" value={endpoint} placeholder="http://localhost:11434" spellCheck={false} aria-label="AI endpoint address" onChange={(e) => onChange(e.target.value.trim())} />
+                <button type="button" className="tk-btn tk-btn-ghost" onClick={test} disabled={state?.busy || !endpoint}><Wifi size={14} /> {state?.busy ? 'Testing…' : 'Test connection'}</button>
+            </div>
+            {state && !state.busy && <p className={`st-status ${state.ok ? 'is-ok' : 'is-bad'}`} role="status">{state.msg}</p>}
+        </div>
+    );
+};
+
+const DataBlock = ({ notify }) => {
+    const [info, setInfo] = useState(null);
+    const [confirm, setConfirm] = useState(false);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { getStorageInfo().then(setInfo); }, []);
+    const mb = info ? (info.bytes / (1024 * 1024)) : 0;
+    const size = info ? (mb < 0.1 ? `${Math.max(1, Math.round(info.bytes / 1024))} KB` : `${mb.toFixed(1)} MB`) : '';
+
+    const backup = async () => {
+        setBusy(true);
+        const r = await backupData();
+        setBusy(false);
+        if (r.unsupported) notify('Backups work in the desktop app.', 'info');
+        else if (r.saved) notify(`Backup saved (${r.rows} items): ${r.filePath}`, 'success');
+    };
+    const restore = async () => {
+        setConfirm(false);
+        setBusy(true);
+        const r = await restoreData();
+        setBusy(false);
+        if (r.unsupported) notify('Restore works in the desktop app.', 'info');
+        else if (r.restored) { notify(`Restored ${r.rows} items. Reloading…`, 'success'); setTimeout(() => window.location.reload(), 900); }
+        else if (r.error) notify(r.error, 'error');
+    };
+    return (
+        <div className="st-data">
+            <div className="st-data-card">
+                <ShieldCheck size={18} />
+                <div>
+                    <strong>Your data stays on this computer</strong>
+                    <span>{isDesktop() ? `${size ? `${size} used. ` : ''}No account, no cloud. Diary entries can be encrypted with a PIN.` : 'You are running in a browser; data is stored in this browser only.'}</span>
+                    {info?.folder && <code>{info.folder}</code>}
+                </div>
+                <button type="button" className="tk-btn tk-btn-ghost" onClick={() => openDataFolder()} disabled={!isDesktop()}><FolderOpen size={14} /> Open folder</button>
+            </div>
+            <div className="st-data-actions">
+                <button type="button" className="tk-btn tk-btn-primary" onClick={backup} disabled={busy}><Download size={14} /> Back up to a file</button>
+                <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setConfirm(true)} disabled={busy}><Upload size={14} /> Restore from a file</button>
+            </div>
+            <p className="st-hint">A backup includes tasks, goals, habits, notes, diary (encrypted entries stay encrypted), calendar, settings and your profile.</p>
+            <Modal isOpen={confirm} onClose={() => setConfirm(false)} title="Restore from a backup?" maxWidth="460px">
+                <div className="gl-confirm">
+                    <p>Restoring <strong>replaces</strong> what's in the app now with the contents of the backup file.</p>
+                    <p className="gl-hint">A safety copy of your current data is saved first, next to the database, so nothing is lost if you change your mind.</p>
+                    <div className="gl-confirm-actions">
+                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setConfirm(false)}>Cancel</button>
+                        <button type="button" className="tk-btn tk-btn-primary" onClick={restore}>Choose a backup file</button>
+                    </div>
+                </div>
+            </Modal>
+        </div>
+    );
+};
+
+const AboutBlock = ({ navigate }) => {
+    const [version, setVersion] = useState('');
+    useEffect(() => { getAppVersion().then(v => setVersion(v || '')); }, []);
+    return (
+        <div className="st-about">
+            <div className="st-about-head">
+                <strong>Shuuchuu</strong>
+                <span>{version ? `Version ${version}` : 'Web preview'}</span>
+            </div>
+            <p>A focused place for your tasks, goals, habits, notes and calm. It works offline and keeps your data on your computer.</p>
+        </div>
+    );
+};
+
+const SECTION_HELP = [
+    ['/', 'Dashboard', 'Your day at a glance: focus, habits, tasks and a daily read.'],
+    ['/tasks', 'Tasks', 'Choose what you will do today, then do it. Categories are yours.'],
+    ['/focus', 'Focus Time', 'An hourglass timer tied to one task, with a mini timer that floats on top.'],
+    ['/goals', 'Goals & Projects', 'Break big goals into milestones and small steps. Send steps to Tasks.'],
+    ['/habits', 'Habits', 'Start tiny, tie it to a routine, and never miss twice.'],
+    ['/calendar', 'Calendar', 'See all your time in one place and plan when you will do things.'],
+    ['/notes', 'Notes', 'Capture fast into the Inbox, write like in Docs, sketch, link ideas.'],
+    ['/diary', 'Diary', 'A private place to name how you feel, with an optional PIN lock.'],
+    ['/wellness', 'Wellness', 'Breathing, eye rest, break reminders, wind-down and short reads.'],
+];
+
+const HelpBlock = ({ navigate, onReplayHabits }) => (
+    <ul className="st-help">
+        {SECTION_HELP.map(([to, name, text]) => (
+            <li key={to}><button type="button" onClick={() => navigate(to)}><strong>{name}</strong><span>{text}</span></button></li>
+        ))}
+        <li className="st-help-extra"><button type="button" className="tk-btn tk-btn-ghost" onClick={onReplayHabits}><Play size={13} /> Show the habit intro again</button></li>
+    </ul>
+);
+
+/* ---------- Row registry ---------- */
+
+export const buildRows = (c) => {
+    const { settings: s, updateSettings: up, theme, setTheme, accent, setAccent, customAccent, notify, navigate, setDuration, launch, onLaunch, addTrack, removeTrack } = c;
+    const sw = (key, label) => <Switch checked={s[key]} onChange={(v) => up({ [key]: v })} label={label} />;
+    const setNested = (key, patch) => up({ [key]: { ...s[key], ...patch } });
+    const quiet = s.notifications?.quiet || D.notifications.quiet;
+    const notifOff = s.notificationsEnabled === false;
+
+    return [
+        /* ---- General ---- */
+        { id: 'theme', group: 'general', title: 'Appearance', desc: 'Dark, light, or match Windows automatically.', keywords: 'theme dark light mode night system windows',
+            control: <Segmented value={theme} onChange={setTheme} label="Appearance" options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'Match Windows' }]} />,
+            changed: theme !== 'dark' },
+        { id: 'accent', group: 'general', full: true, title: 'Accent theme', desc: 'The color buttons, links and highlights take across the app. Every option stays readable.', keywords: 'accent color colour theme palette anime movie series custom',
+            control: <AccentPicker accent={accent} customAccent={customAccent} onPick={setAccent} />,
+            changed: accent !== DEFAULT_ACCENT },
+        { id: 'sound', group: 'general', title: 'Sounds', desc: 'Check-in pops, timer chimes and breathing tones.', keywords: 'sound audio mute volume chime',
+            control: sw('soundEnabled', 'Sounds'), changed: s.soundEnabled !== D.soundEnabled },
+        { id: 'volume', group: 'general', title: 'Volume', desc: 'How loud app sounds are.', keywords: 'volume loud quiet sound test',
+            control: (
+                <span className="st-volume">
+                    <input type="range" min="0.05" max="1" step="0.05" value={s.soundVolume} disabled={!s.soundEnabled} aria-label="Volume" onChange={(e) => up({ soundVolume: Number(e.target.value) })} />
+                    <button type="button" className="tk-btn tk-btn-ghost" disabled={!s.soundEnabled} onClick={() => playChime(s.soundVolume)}><Play size={13} /> Test</button>
+                </span>
+            ),
+            changed: s.soundVolume !== D.soundVolume },
+        { id: 'timefmt', group: 'general', title: 'Clock', desc: 'How times look in the Calendar.', keywords: 'time format 12 24 hour clock am pm',
+            control: <Segmented value={s.general.timeFormat} onChange={(v) => setNested('general', { timeFormat: v })} label="Clock" options={[{ value: '12', label: '12-hour' }, { value: '24', label: '24-hour' }]} />,
+            changed: s.general.timeFormat !== D.general.timeFormat },
+        { id: 'weekstart', group: 'general', title: 'Week starts on', desc: 'The first day of the week in the Calendar.', keywords: 'week start monday sunday first day calendar',
+            control: <Segmented value={s.general.weekStartsOn} onChange={(v) => setNested('general', { weekStartsOn: v })} label="Week starts on" options={[{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }]} />,
+            changed: s.general.weekStartsOn !== D.general.weekStartsOn },
+        { id: 'login', group: 'general', title: 'Open Shuuchuu when I sign in to Windows', desc: launch.supported ? 'Starts the app in the background when your computer starts.' : 'Available in the installed app (not in development).', keywords: 'startup start login windows boot autostart',
+            control: <Switch checked={launch.enabled} disabled={!launch.supported} onChange={onLaunch} label="Open at sign-in" />,
+            changed: launch.enabled },
+        { id: 'pop-who', group: 'general', title: 'Show "Who am I?" when the app opens', desc: 'A short reminder of who you said you are becoming.', keywords: 'startup welcome popup profile who am i greeting',
+            control: <Switch checked={s.startup.whoAmI} onChange={(v) => setNested('startup', { whoAmI: v })} label="Who am I popup" />,
+            changed: s.startup.whoAmI !== D.startup.whoAmI },
+        { id: 'pop-brief', group: 'general', title: 'Show the daily briefing when the app opens', desc: 'Today\'s tasks at a glance before you start.', keywords: 'startup welcome popup daily briefing tasks',
+            control: <Switch checked={s.startup.briefing} onChange={(v) => setNested('startup', { briefing: v })} label="Daily briefing popup" />,
+            changed: s.startup.briefing !== D.startup.briefing },
+        { id: 'pop-rules', group: 'general', title: 'Show the focus rules when the app opens', desc: 'A few reminders for a good focus session.', keywords: 'startup welcome popup focus rules reminders',
+            control: <Switch checked={s.startup.focusRules} onChange={(v) => setNested('startup', { focusRules: v })} label="Focus rules popup" />,
+            changed: s.startup.focusRules !== D.startup.focusRules },
+
+        /* ---- Focus & breaks ---- */
+        { id: 'focus-len', group: 'focus', title: 'Focus session', desc: 'The default length of a focus session.', keywords: 'timer focus length minutes pomodoro duration',
+            control: <NumberField value={s.timer.focus} min={5} max={180} suffix="minutes" label="Focus minutes" onChange={(n) => { setNested('timer', { focus: n }); setDuration(n); }} />,
+            changed: s.timer.focus !== D.timer.focus },
+        { id: 'short-break', group: 'focus', title: 'Short break', desc: 'The default length of a short break.', keywords: 'break short rest minutes',
+            control: <NumberField value={s.timer.shortBreak} min={1} max={60} suffix="minutes" label="Short break minutes" onChange={(n) => setNested('timer', { shortBreak: n })} />,
+            changed: s.timer.shortBreak !== D.timer.shortBreak },
+        { id: 'long-break', group: 'focus', title: 'Long break', desc: 'The default length of a long break.', keywords: 'break long rest minutes',
+            control: <NumberField value={s.timer.longBreak} min={1} max={90} suffix="minutes" label="Long break minutes" onChange={(n) => setNested('timer', { longBreak: n })} />,
+            changed: s.timer.longBreak !== D.timer.longBreak },
+        { id: 'music-on', group: 'focus', title: 'Music while I focus', desc: 'Play your playlist during focus sessions.', keywords: 'music focus playlist lofi audio',
+            control: sw('isMusicEnabled', 'Music while I focus'), changed: s.isMusicEnabled !== D.isMusicEnabled },
+        { id: 'music', group: 'focus', full: true, title: 'Your music', desc: 'Add MP3s from your computer. They stay on this computer.', keywords: 'music mp3 upload playlist tracks',
+            control: <MusicBlock playlist={s.playlist} onAdd={(t) => { addTrack(t); up({ currentTrack: t }); }} onRemove={removeTrack} notify={notify} />, changed: false },
+        { id: 'breaks', group: 'focus', title: 'Break reminders', desc: 'A gentle nudge to rest your eyes or stretch. Never during a focus session.', keywords: 'break reminder eyes stretch rest wellness 20-20-20',
+            control: <Switch checked={s.wellness.breaks.enabled} onChange={(v) => setNested('wellness', { breaks: { ...s.wellness.breaks, enabled: v } })} label="Break reminders" />,
+            changed: s.wellness.breaks.enabled !== D.wellness.breaks.enabled },
+        { id: 'breaks-every', group: 'focus', title: 'Remind me after', desc: 'Time you are active in the app before a break reminder.', keywords: 'break interval minutes reminder every',
+            control: <Segmented value={s.wellness.breaks.everyMin} disabled={!s.wellness.breaks.enabled} onChange={(v) => setNested('wellness', { breaks: { ...s.wellness.breaks, everyMin: v } })} label="Break interval" options={[20, 30, 50, 90].map(m => ({ value: m, label: `${m} min` }))} />,
+            changed: s.wellness.breaks.everyMin !== D.wellness.breaks.everyMin },
+        { id: 'wind', group: 'focus', title: 'Wind-down before bed', desc: 'Turns the app warm and quiet and offers an evening routine.', keywords: 'wind down bedtime sleep evening night warm',
+            control: <Switch checked={s.wellness.windDown.enabled} onChange={(v) => setNested('wellness', { windDown: { ...s.wellness.windDown, enabled: v } })} label="Wind-down" />,
+            changed: s.wellness.windDown.enabled !== D.wellness.windDown.enabled },
+        { id: 'bedtime', group: 'focus', title: 'Bedtime', desc: 'When you want to be done with screens.', keywords: 'bedtime sleep wind down time',
+            control: <TimeField value={s.wellness.windDown.bedtime} disabled={!s.wellness.windDown.enabled} label="Bedtime" onChange={(v) => setNested('wellness', { windDown: { ...s.wellness.windDown, bedtime: v } })} />,
+            changed: s.wellness.windDown.bedtime !== D.wellness.windDown.bedtime },
+        { id: 'wind-lead', group: 'focus', title: 'Start winding down', desc: 'How long before bedtime the quiet mode begins.', keywords: 'wind down start lead minutes before bed',
+            control: <Select value={s.wellness.windDown.leadMin} disabled={!s.wellness.windDown.enabled} label="Wind-down lead time" onChange={(v) => setNested('wellness', { windDown: { ...s.wellness.windDown, leadMin: Number(v) } })} options={[30, 45, 60, 90].map(m => ({ value: m, label: `${m} minutes before` }))} />,
+            changed: s.wellness.windDown.leadMin !== D.wellness.windDown.leadMin },
+
+        /* ---- Notifications ---- */
+        { id: 'notif', group: 'notifications', title: 'Notifications', desc: 'Allow Shuuchuu to show reminders and nudges.', keywords: 'notifications alerts enable disable master all',
+            control: sw('notificationsEnabled', 'Notifications'), changed: s.notificationsEnabled !== D.notificationsEnabled },
+        { id: 'task-lead', group: 'notifications', title: 'Remind me about tasks', desc: 'How long before a task is due you get a reminder.', keywords: 'task due reminder before lead time',
+            control: <Select value={s.taskNotificationMinutes} disabled={notifOff} label="Task reminder lead time" onChange={(v) => up({ taskNotificationMinutes: Number(v) })} options={[{ value: 10, label: '10 minutes before' }, { value: 30, label: '30 minutes before' }, { value: 60, label: '1 hour before' }, { value: 120, label: '2 hours before' }]} />,
+            changed: s.taskNotificationMinutes !== D.taskNotificationMinutes },
+        { id: 'motivate', group: 'notifications', title: 'Gentle nudges', desc: 'Short, kind messages about your habits, focus tasks and goals.', keywords: 'motivational nudges reminders encouragement',
+            control: <Switch checked={s.motivationalNotificationsEnabled} disabled={notifOff} onChange={(v) => up({ motivationalNotificationsEnabled: v })} label="Gentle nudges" />,
+            changed: s.motivationalNotificationsEnabled !== D.motivationalNotificationsEnabled },
+        { id: 'motivate-every', group: 'notifications', title: 'How often', desc: 'The time between nudges.', keywords: 'nudge frequency interval often minutes hours',
+            control: <Select value={s.motivationalNotificationInterval} disabled={notifOff || !s.motivationalNotificationsEnabled} label="Nudge frequency" onChange={(v) => up({ motivationalNotificationInterval: parseFloat(v) })} options={[{ value: 10, label: 'Every 10 minutes' }, { value: 25, label: 'Every 25 minutes' }, { value: 60, label: 'Every hour' }, { value: 150, label: 'Every 2.5 hours' }, { value: 180, label: 'Every 3 hours' }]} />,
+            changed: s.motivationalNotificationInterval !== D.motivationalNotificationInterval },
+        { id: 'motivate-topics', group: 'notifications', title: 'What they are about', desc: 'Choose the topics you want nudges for.', keywords: 'nudge topics habits focus tasks goals',
+            control: <ChipToggles items={[{ key: 'notifyAboutHabits', label: 'Habits' }, { key: 'notifyAboutFocusTasks', label: 'Focus tasks' }, { key: 'notifyAboutGoals', label: 'Goals' }]} values={{ notifyAboutHabits: s.notifyAboutHabits, notifyAboutFocusTasks: s.notifyAboutFocusTasks, notifyAboutGoals: s.notifyAboutGoals }} onToggle={(k, v) => up({ [k]: v })} />,
+            changed: ['notifyAboutHabits', 'notifyAboutFocusTasks', 'notifyAboutGoals'].some(k => s[k] !== D[k]) },
+        { id: 'quiet', group: 'notifications', title: 'Quiet hours', desc: 'Windows notifications stay silent between these times.', keywords: 'quiet hours do not disturb silent night sleep mute',
+            control: (
+                <span className="st-quiet">
+                    <Switch checked={quiet.enabled} onChange={(v) => setNested('notifications', { quiet: { ...quiet, enabled: v } })} label="Quiet hours" />
+                    <TimeField value={quiet.from} disabled={!quiet.enabled} label="Quiet from" onChange={(v) => setNested('notifications', { quiet: { ...quiet, from: v } })} />
+                    <span>to</span>
+                    <TimeField value={quiet.to} disabled={!quiet.enabled} label="Quiet until" onChange={(v) => setNested('notifications', { quiet: { ...quiet, to: v } })} />
+                </span>
+            ),
+            changed: !eq(quiet, D.notifications.quiet) },
+        { id: 'notif-test', group: 'notifications', title: 'Send a test', desc: 'See exactly how a notification looks and sounds.', keywords: 'test notification try preview',
+            control: <button type="button" className="tk-btn tk-btn-ghost" onClick={() => { sendNativeNotification({ title: 'Shuuchuu', body: 'This is how reminders will look.', force: true }); notify(isDesktop() ? 'Test notification sent.' : 'Notifications show in the desktop app.', 'info'); }}><Bell size={14} /> Send test notification</button>,
+            changed: false },
+
+        /* ---- Sections ---- */
+        { id: 'autodel', group: 'sections', title: 'Tidy finished tasks', desc: 'Remove a task from the board a while after you finish it. Your history stays.', keywords: 'tasks auto delete done completed remove clean',
+            control: sw('autoDeleteDoneTasks', 'Tidy finished tasks'), changed: s.autoDeleteDoneTasks !== D.autoDeleteDoneTasks },
+        { id: 'autodel-after', group: 'sections', title: 'Remove it after', desc: 'How long a finished task stays on the board.', keywords: 'tasks auto delete hours after done',
+            control: <Select value={s.autoDeleteDoneTasksHours} disabled={!s.autoDeleteDoneTasks} label="Remove after" onChange={(v) => up({ autoDeleteDoneTasksHours: parseFloat(v) })} options={[1, 2, 5, 12, 24].map(h => ({ value: h, label: `${h} hour${h === 1 ? '' : 's'}` }))} />,
+            changed: s.autoDeleteDoneTasksHours !== D.autoDeleteDoneTasksHours },
+        { id: 'work-hours', group: 'sections', title: 'Working hours', desc: 'Used for the Calendar\'s day-load bars and "Find a time".', keywords: 'calendar working hours work start end day load find a time',
+            control: (
+                <span className="st-quiet">
+                    <TimeField value={s.calendar.workStart} label="Work starts" onChange={(v) => setNested('calendar', { workStart: v })} />
+                    <span>to</span>
+                    <TimeField value={s.calendar.workEnd} label="Work ends" onChange={(v) => setNested('calendar', { workEnd: v })} />
+                </span>
+            ),
+            changed: s.calendar.workStart !== D.calendar.workStart || s.calendar.workEnd !== D.calendar.workEnd },
+        { id: 'widgets', group: 'sections', title: 'Dashboard widgets', desc: 'Choose what your Dashboard shows. You can also reorder cards with Customize on the Dashboard.', keywords: 'dashboard widgets home cards hide show',
+            control: <ChipToggles items={[{ key: 'dayStrip', label: 'Day timeline' }, { key: 'tasks', label: "Today's three" }, { key: 'habits', label: 'Habits' }, { key: 'dailyProgress', label: 'Focus progress' }, { key: 'goals', label: 'Goal next steps' }, { key: 'dailyArticle', label: 'Wellness' }, { key: 'notes', label: 'Quick capture' }]} values={s.dashboardWidgets} onToggle={(k, v) => setNested('dashboardWidgets', { [k]: v })} />,
+            changed: !eq(s.dashboardWidgets, D.dashboardWidgets) },
+        { id: 'momentum', group: 'sections', title: 'Momentum rewards', desc: 'Coins, XP, badges and quests for the work you do. Turn off if you prefer no game layer: your work is never affected.', keywords: 'momentum rewards coins xp badges achievements quests game streak freeze',
+            control: <Switch checked={s.momentum?.enabled !== false} onChange={(v) => setNested('momentum', { enabled: v })} label="Momentum rewards" />,
+            changed: s.momentum?.enabled === false },
+        { id: 'momentum-toasts', group: 'sections', title: 'Reward notes', desc: 'Small "+5 coins" notes when you finish something.', keywords: 'momentum rewards coins toast popup note',
+            control: <Switch checked={s.momentum?.toasts !== false} disabled={s.momentum?.enabled === false} onChange={(v) => setNested('momentum', { toasts: v })} label="Reward notes" />,
+            changed: s.momentum?.toasts === false },
+        { id: 'diary', group: 'sections', title: 'Diary privacy', desc: 'The PIN lock, auto-lock time and encryption are set up in the Diary itself, next to your entries.', keywords: 'diary lock pin privacy encryption journal',
+            control: <button type="button" className="tk-btn tk-btn-ghost" onClick={() => navigate('/diary')}><ShieldCheck size={14} /> Open the Diary</button>, changed: false },
+
+        /* ---- Keyboard ---- */
+        { id: 'capture-key', group: 'keyboard', title: 'Quick capture, from anywhere', desc: 'Opens a tiny note box over any app, even when Shuuchuu is minimized.', keywords: 'capture global hotkey quick note shortcut inbox',
+            control: <CaptureHotkey value={s.notes.captureHotkey} notify={notify} onChange={(acc) => setNested('notes', { captureHotkey: acc })} />,
+            changed: s.notes.captureHotkey !== D.notes.captureHotkey },
+        { id: 'shortcuts', group: 'keyboard', full: true, title: 'In-app shortcuts', desc: 'Click a shortcut, then press the keys you want. Use Ctrl or Alt with a key.', keywords: 'keyboard shortcuts keys hotkeys navigate rebind customize',
+            control: <ShortcutList shortcuts={s.shortcuts} onChange={(next) => up({ shortcuts: next })} />,
+            changed: !eq(s.shortcuts, D.shortcuts) },
+
+        /* ---- AI ---- */
+        { id: 'ai-endpoint', group: 'ai', full: true, title: 'Assistant address', desc: 'Your local Ollama server by default. Later this points to the Shuuchuu backend.', keywords: 'ai assistant endpoint ollama address server url connection',
+            control: <AiTest endpoint={s.aiEndpoint ?? ''} onChange={(v) => up({ aiEndpoint: v })} />, changed: s.aiEndpoint !== D.aiEndpoint },
+        { id: 'ai-access', group: 'ai', title: 'What the assistant can read', desc: 'Choose which sections the assistant may look at. It always asks before changing anything.', keywords: 'ai assistant access permissions privacy sections',
+            control: <span className="gl-soon st-soon">Soon</span>, changed: false },
+
+        /* ---- Privacy & data ---- */
+        { id: 'data', group: 'data', full: true, title: 'Your data', desc: 'Back up, restore, and see where everything lives.', keywords: 'data backup restore export import storage folder privacy copy',
+            control: <DataBlock notify={notify} />, changed: false },
+
+        /* ---- Help & about ---- */
+        { id: 'help', group: 'help', full: true, title: 'How each section works', desc: 'A line on every section. Click one to open it.', keywords: 'help guide how tutorial sections learn',
+            control: <HelpBlock navigate={navigate} onReplayHabits={() => { localStorage.removeItem('habits_intro_seen'); navigate('/habits'); }} />, changed: false },
+        { id: 'about', group: 'help', full: true, title: 'About', desc: '', keywords: 'about version credits app',
+            control: <AboutBlock navigate={navigate} />, changed: false },
+    ];
+};

@@ -1,9 +1,10 @@
 import React from 'react';
 import { format, isSameMonth, isToday } from 'date-fns';
-import { dayKey, fmtTime } from '../../utils/calendarInsights';
+import { WEEK, dayKey, fmtTime } from '../../utils/calendarInsights';
 
 const MAX_ITEMS = 3;
-const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DOW_MON = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const dowLabels = () => (WEEK.weekStartsOn === 0 ? ['Sun', ...DOW_MON.slice(0, 6)] : DOW_MON);
 
 /**
  * Month overview. Each cell: date, holiday or fresh-start mark, up to 3 items,
@@ -12,7 +13,7 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
  */
 const MonthGrid = ({ days, anchor, timedByDay, allDayByDay, habitDotsByDay, loadByDay, holidaysByDay, freshByDay, restByDay, onPickDay, onItemClick, onDropExternal }) => (
     <div className="cl-month">
-        <div className="cl-month-head">{DOW.map(d => <span key={d}>{d}</span>)}</div>
+        <div className="cl-month-head">{dowLabels().map(d => <span key={d}>{d}</span>)}</div>
         <div className="cl-month-grid" style={{ gridTemplateRows: `repeat(${days.length / 7}, minmax(108px, 1fr))` }}>
             {days.map(d => {
                 const k = dayKey(d);

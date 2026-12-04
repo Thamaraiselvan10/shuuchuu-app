@@ -43,6 +43,9 @@ src/
   components/tasks/  Tasks page redesign: TodayFocusPanel, FocusPicker, ProgressPanel,
                      CategoryCard, RescheduleModal, EstimatePicker, tasks.css (tk- prefix)
   components/focus/  Focus Time redesign: FocusDial (hourglass SVG), FocusTaskPicker, focus.css (fx- prefix)
+  components/settings/ Settings redesign: settingsRows.jsx (the registry: every setting is a row), controls.jsx,
+                     settings.css (st- prefix). Add a setting = add a row + a default in SettingsContext.DEFAULT_SETTINGS
+  components/profile/ Profile redesign: ProfileParts (identity card, year ribbon, totals), ProfileSheet, profile.css (pf- prefix)
   components/diary/  Diary redesign: LockScreen, VaultModal, MoodBar, Stickers, DiaryPanels, diary.css (dy- prefix)
                      Encryption lives in services/diaryVault.js (WebCrypto; key only in memory)
   components/notes/  Notes redesign: NoteEditor (TipTap), SketchPad/SketchNode, SortInbox, CaptureBox
@@ -50,6 +53,21 @@ src/
   components/calendar/ Calendar redesign: TimeGrid (day/week, drag), MonthGrid, AgendaList, SidePanel,
                      ItemModal, ItemPopover, WeekPlanner, calendar.css (cl- prefix)
   components/habits/ Habits redesign: HabitBuilder, HabitRow, HabitIntro, habits.css (hb- prefix)
+  components/momentum/ Momentum (MOM): MomentumParts (level, coins, streak, quests, reward timeline, badge cards,
+                     activity log), momentum.css (mo- prefix). Engine: services/rewardService.js (hash-chained
+                     ledger, sync from real activity), rules + numbers: utils/rewardRules.js and docs/phase-one/ECONOMY.md.
+                     context/RewardsContext.jsx runs the sync. Never pay coins outside the engine (rule 5).
+  components/game/   Shared game shell (GAME-1/2): GameShell (header, focus-pause card, tabs, coach marks), game.css (gm- prefix),
+                     snapshot.js (place previews for Momentum), scene/ (GameCanvas render-on-demand, CameraRig, PhaseLights, GridGhost)
+  components/garden/ Cozy garden 3D game (GAME-2): GardenScene (island, soil tiles, signposts), Plants (code-made low-poly, stage morphs),
+                     Almanac, garden.css (gd- prefix). Page: pages/CozyGarden.jsx (lazy, /momentum/garden). Data: data/gardenItems.js;
+                     rules: utils/gardenGrowth.js (growth, thirst, sunshine) and utils/gardenGrid.js (land); storage: services/gardenService.js.
+                     Garden never pays coins: only seeds and sunshine. Buying goes through rewardService.buy.
+  components/room/   Cozy room 3D game (GAME-1, D-24): RoomScene (React Three Fiber, render-on-demand), Furniture
+                     (code-made low-poly models), room.css (rm- prefix). Page: pages/CozyRoom.jsx (lazy, /momentum/room).
+                     Catalog: data/roomItems.js; grid rules: utils/roomGrid.js; storage: services/roomService.js.
+  components/dashboard/ Dashboard ("Today") redesign: DashboardParts (Now card, day strip, cards, Close your day),
+                     dashboard.css (db- prefix). Rules in utils/dashboardInsights.js
   components/goals/  Goals & Projects redesign: GoalCard, GoalTimeline, GoalWizard, JourneyPath,
                      MilestonePanel (steps), GoalSidePanel, people.jsx (team slots), goals.css (gl- prefix)
   utils/             taskInsights.js: pure rules for focus, nudges, stats (no React, no DB)
@@ -61,7 +79,7 @@ src/
   platform/          index.js: the only file that touches window.electronAPI (F-1)
   ai/                tools.js: AI tool registry skeleton (F-2)
   hooks/             Custom hooks (useTimer, useKeyboardShortcuts)
-  data/              Static content (articles.js, indianHolidays.js)
+  data/              Static content (articles.js, indianHolidays.js, themes.js = accent themes)
 public/              Static assets (avatars, music)
 documentation/       Older product docs (PDFs and Project_Documentation.md)
 docs/phase-one/      Plan and build checklist (see above)
@@ -84,7 +102,6 @@ docs/phase-one/      Plan and build checklist (see above)
 - **Fake local user.** `src/context/AuthContext.jsx` creates a local user and has no real sign-in. This matches the no-account rule (D-2).
 - **Missing icon.** `main.js` loads `assets/icon.png`, but the `assets/` folder is not in the repo.
 - **Two `invoke` definitions in `preload.js`.** The second overrides the first. Check before changing either.
-- **Settings backup/restore buttons are broken.** `Settings.jsx` calls IPC `db-backup` / `db-restore`, but `main.js` registers no such handlers (`database.cjs` has `exportToJson` / `importFromJson` unused). Fix with the Settings redesign.
 - **Version mismatch.** `package.json` says `1.0.0`, `README.md` badge says `1.3.1`.
 
 ## Commands

@@ -98,6 +98,10 @@ These decisions come from the plan. Change one only by editing this table and no
 | D-20 | **Focus Time redesigned** (replaces "the existing timer stays unchanged"): hourglass dial, 5 to 120 minutes, linked task beside the timer. Approved by the user. | Focus brief, 2026-11-30. |
 | D-21 | Every focus session is **recorded** in `pomodoro_sessions` (finished or stopped early). Breaks are not recorded and no longer count as focus time. | Focus brief, 2026-11-30. |
 | D-22 | The **Alarms section is removed** (page, `alarmService.cjs`, IPC, shortcut, AI tools). Existing databases keep their old `alarms` table untouched; new installs don't create it. | User decision, 2026-12-01. |
+| D-23 | **Accent themes are original, mood-based palettes** (Neon Rain, Desert Spice, ...), never named after or built from an existing film, series or anime (trademark and copyright risk). Themes are data in `src/data/themes.js`, so future full theme packs (backgrounds, fonts, sounds) and user-made themes only add fields. | User plan, 2026-12-01. |
+| D-24 | **Games are 3D low-poly with a fixed angled camera** (Three.js / React Three Fiber, bundled offline). Grid placement, light rotate and zoom, render only on change (idle = no GPU use), paused during focus. CC0 model packs (Kenney, Quaternius) or one consistent commissioned set. GAME-1 and GAME-2 share one engine. Resolves Q-3. | User decision, 2026-12-01. |
+| D-25 | **Reward engine rules.** Every coin passes the daily cap (60). Badges and levels give XP only, never coins. Coins count from the day the engine started; badges count all history. Rewards are reconciled from real activity tables (idempotent ledger), never granted directly by UI code or the AI. Numbers live in `ECONOMY.md`. | Momentum brief, 2026-12-01. |
+| D-26 | **Garden thirst and free seeds.** Plants look thirsty after 5 hours without water; growth runs only within 24 hours of the last watering; plants never die and never go back a stage. Free seeds come only from the starter pouch, a daily gift on show-up days, and sunshine (a growth boost, one drop per focus session of 10+ minutes, hold up to 6). No gathering from blooms, level-up or quest seeds. Sunshine and seeds never pay coins, so the daily cap is untouched. Land patches cost 150 / 250 / 400 / 600 / 850. | Garden brief Section 9, 2026-12-04. |
 
 ---
 
@@ -278,12 +282,12 @@ A progress dashboard that shows logs and a reward timeline.
 
 | ID | Item | Status | Notes |
 |---|---|---|---|
-| MOM-1 | Progress dashboard with logs and a **reward timeline** that shows the points needed for each reward. | `Not started` | — |
-| MOM-2 | **Achievement badges**, styled like collectible cards. Unlocked automatically by completing tasks, focus sessions and habits. | `Not started` | — |
-| MOM-3 | **Coins.** Earned from the actions in `MOM-2`. Spent in the in-app games (`GAME-1`, `GAME-2`) and the sticker shop (`DIARY-4`). | `Not started` | — |
-| MOM-4 | Balance the economy around the daily coin cap (`ANTI-2`). Small items affordable every day or two. Bigger items (for example a fence or farmhouse) take a week or more. | `Not started` | Do before `GAME-1` and `GAME-2`. |
+| MOM-1 | Progress dashboard with logs and a **reward timeline** that shows the points needed for each reward. | `Done` | `src/pages/Momentum.jsx`, `src/components/momentum/`. Brief: `briefs/momentum.md`. |
+| MOM-2 | **Achievement badges**, styled like collectible cards. Unlocked automatically by completing tasks, focus sessions and habits. | `Done` | 23 badges in 4 rarities (`utils/rewardRules.js`). XP only (D-25). |
+| MOM-3 | **Coins.** Earned from the actions in `MOM-2`. Spent in the in-app games (`GAME-1`, `GAME-2`) and the sticker shop (`DIARY-4`). | `Done` | Engine: `services/rewardService.js`. Spendable now on streak freezes; games and sticker shop show prices as Soon. |
+| MOM-4 | Balance the economy around the daily coin cap (`ANTI-2`). Small items affordable every day or two. Bigger items (for example a fence or farmhouse) take a week or more. | `Done` | Numbers in `ECONOMY.md`. Re-check once real usage data exists. |
 
-**Ideas under consideration** (not committed): daily and weekly quests, surprise bonus coins, XP levels with titles.
+**Also built** (2026-12-01): daily and weekly quests, surprise bonus coins ("lucky find"), XP levels with titles. All coins pass the daily cap.
 
 ### STREAK: Streak Freeze
 
@@ -291,8 +295,8 @@ A streak freeze protects a streak when life gets in the way. Breaking a streak c
 
 | ID | Item | Status |
 |---|---|---|
-| STREAK-1 | Streak freeze protects a streak. | `Not started` |
-| STREAK-2 | When a streak does break: a **gentle welcome-back message** and a **small restart bonus**. | `Not started` |
+| STREAK-1 | Streak freeze protects a streak. | `Done` (show-up streak; start with 1, earn 1 per 7 days, buy for 45, hold 2) |
+| STREAK-2 | When a streak does break: a **gentle welcome-back message** and a **small restart bonus**. | `Done` (after 3+ days away: message, 8 coins, Welcome Back badge) |
 
 ### ANTI: Anti-Cheating Rules
 
@@ -300,11 +304,11 @@ Coins must not be farmed.
 
 | ID | Rule | Status |
 |---|---|---|
-| ANTI-1 | **Minimum effort rules.** Example: a minimum focus time before coins are earned. | `Not started` |
-| ANTI-2 | **Daily caps.** Coins earned per day are limited, so grinding tiny tasks cannot flood the economy. | `Not started` |
-| ANTI-3 | **Task quality checks.** | `Not started` |
-| ANTI-4 | **Diminishing returns** on repeated trivial actions. | `Not started` |
-| ANTI-5 | **Server-side or tamper-safe reward records.** Phase one can use tamper-resistant local records. True server-side records come with the backend (`REL-1`). | `Not started` |
+| ANTI-1 | **Minimum effort rules.** Example: a minimum focus time before coins are earned. | `Done` (focus under 10 min earns nothing) |
+| ANTI-2 | **Daily caps.** Coins earned per day are limited, so grinding tiny tasks cannot flood the economy. | `Done` (60 coins a day, every source) |
+| ANTI-3 | **Task quality checks.** | `Done` (very short titles and tasks added and finished within 3 minutes earn 1 coin; one payout per task ever) |
+| ANTI-4 | **Diminishing returns** on repeated trivial actions. | `Done` (tasks 7-12 half, 13+ XP only; focus sessions after 6 half; undo/redo pays once) |
+| ANTI-5 | **Server-side or tamper-safe reward records.** Phase one can use tamper-resistant local records. True server-side records come with the backend (`REL-1`). | `Partial` (local ledger is append-only and SHA-256 hash-chained: edits are detected, not prevented; server-side with `REL-1`) |
 
 ### GAME: In-App Games
 
@@ -312,8 +316,8 @@ Both games are **relaxing and creative**, and are bought with coins.
 
 | ID | Game | Details | Status |
 |---|---|---|---|
-| GAME-1 | **Cozy room builder** | Buy furniture, paintings and plants to decorate a room, then grow it into a house. **2D or 3D** (`Deferred`, see Section 10). | `Not started` |
-| GAME-2 | **Virtual garden** | Starts with a small field. Buy flowers of many types, fences, a farmhouse, **workers that auto-plant**, and tools like **automatic watering**. It is **decorative gardening, not crop farming**. Plants are alive and prompt the user to water them after about **five hours away**. Plants **droop gently but never die**, to avoid guilt. | `Not started` |
+| GAME-1 | **Cozy room builder** | Buy furniture, paintings and plants to decorate a room, then grow it into a house. **3D low-poly with a fixed angled camera** (D-24). | `Partial`: first version done 2026-12-01 (`/momentum/room`): 13 code-made furniture pieces, buy with coins, place/move/rotate/store on a grid, wall paintings, time-of-day light, second room upgrade, paused during focus. Next: CC0 model pack, more items, house growth beyond two rooms. |
+| GAME-2 | **Virtual garden** | Starts with a small field. Buy flowers of many types, fences, a farmhouse, **workers that auto-plant**, and tools like **automatic watering**. It is **decorative gardening, not crop farming**. Plants are alive and prompt the user to water them after about **five hours away**. Plants **droop gently but never die**, to avoid guilt. | `Partial`: G0 and G1 built 2026-12-04 (`/momentum/garden`). Games hub (\"Your places\" on Momentum, shared `components/game/` shell with the room moved onto it) and the Cozy garden: grassy island, 4x4 plot, 8 species (growth, thirst, bloom), starter pouch, daily seed gift, sunshine from focus, seed shop, 2 land patches, Almanac, focus pause. Next: G2 (rare colours, decor, remaining patches, Breathe, ambient sound, rain) and G3 (fence, automatic watering, farmhouse, helper). See the brief. |
 
 ### RECAP: Weekly Recap (new section)
 
@@ -375,6 +379,11 @@ The virtual friend (`ASST`) writes the friendly, personal messages.
 | SET-2 | **Keyboard shortcuts already exist** in Settings. Add customization so users choose which keys trigger which shortcut. | `Partial` | `src/hooks/useKeyboardShortcuts.js`. |
 | SET-3 | **Global search** across tasks, notes, diary and habits. | `Not started` | — |
 | SET-4 | **Onboarding tour** for new users. **Comes after phase one.** | Later | — |
+| SET-5 | **Settings redesign.** Search, 8 groups by intent, changed-from-default marks, reset with Undo, editable shortcuts (completes SET-2), accent themes, working backup and restore (completes SET-1), quiet hours, start with Windows, optional startup popups. | `Done` | Brief: `briefs/profile-settings.md`. `src/components/settings/`, `src/pages/Settings.jsx`. |
+| SET-6 | **Profile redesign.** Identity card, year ribbon, lifetime totals, what works for you, your why, phase-two slots (Soon). | `Done` | `src/components/profile/`, `src/pages/Profile.jsx`, `profileService.js`. |
+| SET-7 | **Theme packs** (full looks inspired by moods from film, series and anime: backgrounds, fonts, sounds). | `Not started` | Accent themes done; see D-23. |
+| SET-8 | **Header menus redesign.** Bell with calm badge (no glow), notification panel grouped into Coming up / Messages with per-item dismiss; profile pill with "Set up profile" state, shortcuts and an appearance switch. | `Done` | `src/layouts/HeaderMenus.jsx`, `headerMenus.css`. |
+| DASH-1 | **Dashboard redesign ("Today").** Time-of-day Now card with one next action, day strip with free blocks, today's three, habits due today, honest focus progress (Focus Score removed), goal next steps, wellness check-in, quick capture, Close your day ritual, Customize (reorder/hide). | `Done` | Brief: `briefs/dashboard.md`. `src/components/dashboard/`, `src/utils/dashboardInsights.js`. |
 
 ---
 
@@ -386,7 +395,7 @@ Parked on 2026-11-30. **Do not decide these yet.** Items that depend on them sta
 |---|---|---|---|
 | Q-1 | **Assistant name:** Kai, Buddy or Tomo? | `ASST` | Undecided. |
 | Q-2 | **Llama 3.1 or 3.2** as the default model? | `AI-1` | Plan says test both for tool calling. Decide after the test. |
-| Q-3 | **Cozy room: 2D or 3D?** | `GAME-1` | Plan says "2D or 3D". |
+| Q-3 | ~~**Cozy room: 2D or 3D?**~~ | `GAME-1` | **Resolved 2026-12-01: 3D low-poly**, see D-24. |
 | Q-4 | **Which AI features are free, and which sit behind the subscription?** | `REL-4` | Must be decided early, because every AI request costs money. |
 | Q-5 | **Is the AI assistant's voice output required in phase one?** Read-aloud (`WELL-1`) and voice capture (`NOTE-6`) need text-to-speech and speech-to-text. | `VA-1`, `WELL-1`, `NOTE-6` | Plan implies yes; confirm the speech engine. |
 

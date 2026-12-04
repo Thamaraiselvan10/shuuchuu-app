@@ -27,6 +27,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
         return () => ipcRenderer.removeListener('mini-command', handler);
     },
     saveTextFile: (opts) => ipcRenderer.invoke('save-text-file', opts),
+    // Settings: backup/restore, data folder, startup (these handlers were missing before)
+    backupData: (opts) => ipcRenderer.invoke('data-backup', opts),
+    restoreData: () => ipcRenderer.invoke('data-restore'),
+    openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
+    getStorageInfo: () => ipcRenderer.invoke('get-storage-info'),
+    getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+    getLaunchAtLogin: () => ipcRenderer.invoke('get-launch-at-login'),
+    setLaunchAtLogin: (enabled) => ipcRenderer.invoke('set-launch-at-login', enabled),
     // Was referenced by platform.sendNativeNotification but never defined, so desktop
     // notifications silently did nothing. { title, body, route? }
     sendNotification: (payload) => ipcRenderer.invoke('show-notification', payload),

@@ -256,13 +256,15 @@
 }
 .cl-session {
     position: absolute;
-    right: 4px;
-    width: 5px;
-    border-radius: 3px;
-    background: var(--gl-good);
-    opacity: 0.85;
+    right: 3px;
+    width: 7px;
+    border-radius: 4px;
+    background: linear-gradient(180deg, var(--gl-good), color-mix(in srgb, var(--gl-good) 70%, #000));
+    box-shadow: 0 0 0 1.5px var(--card-bg);
     z-index: 3;
 }
+.cl-tg-legend { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-top: 1px solid var(--gl-line); font-size: 11.5px; color: var(--text-muted); }
+.cl-session-key { width: 7px; height: 14px; border-radius: 4px; background: var(--gl-good); }
 .cl-now { position: absolute; left: 0; right: 0; height: 2px; background: #e5604a; z-index: 4; pointer-events: none; }
 .cl-now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #e5604a; }
 

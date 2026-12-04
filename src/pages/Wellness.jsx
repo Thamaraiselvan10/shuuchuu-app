@@ -16,6 +16,7 @@ import { diaryService } from '../services/diaryService';
 import { isUnlocked } from '../services/diaryVault';
 import { windDownState, windDownStart } from '../utils/wellnessRules';
 import PracticePlayer from '../components/wellness/PracticePlayer';
+import PracticeArt from '../components/wellness/PracticeArt';
 import ArticleReader from '../components/wellness/ArticleReader';
 import EveningRoutine from '../components/wellness/EveningRoutine';
 import '../components/tasks/tasks.css';
@@ -261,10 +262,15 @@ const Wellness = () => {
                                 const p = PRACTICES[id];
                                 return (
                                     <button key={id} type="button" className={`wl-tool gl-c-${p.color}`} onClick={() => setPlayer(p)}>
-                                        <span className="wl-tool-emoji">{p.emoji}</span>
-                                        <span className="wl-tool-group">{p.group}</span>
-                                        <strong>{p.title}</strong>
-                                        <em>{p.minutes} min{today.by[id] ? ` · done ${today.by[id]}× today` : ''}</em>
+                                        <span className="wl-tool-cover">
+                                            <PracticeArt id={id} />
+                                            <span className="wl-tool-time">{p.minutes} min</span>
+                                            {today.by[id] > 0 && <span className="wl-tool-done"><Check size={11} strokeWidth={3} /> {today.by[id] > 1 ? `${today.by[id]}×` : 'Done'}</span>}
+                                        </span>
+                                        <span className="wl-tool-body">
+                                            <strong>{p.title}</strong>
+                                            <em>{p.group}</em>
+                                        </span>
                                     </button>
                                 );
                             })}

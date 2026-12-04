@@ -7,7 +7,14 @@ import {
     format, getDay, isValid, parseISO, startOfDay, startOfWeek, setHours, setMinutes,
 } from 'date-fns';
 
+// WEEK and PREFS are updated from Settings > General (see applyCalendarPrefs) and read at call time.
 export const WEEK = { weekStartsOn: 1 };
+export const PREFS = { hour12: true };
+
+export const applyCalendarPrefs = (general = {}) => {
+    WEEK.weekStartsOn = general.weekStartsOn === 0 ? 0 : 1;
+    PREFS.hour12 = general.timeFormat !== '24';
+};
 export const SNAP = 15;
 export const DEFAULT_BLOCK = 30;
 export const EVENT_COLORS = ['violet', 'blue', 'teal', 'green', 'amber', 'coral', 'rose', 'slate'];
@@ -35,7 +42,11 @@ export const atMinutes = (day, minutes) => setMinutes(setHours(startOfDay(day), 
 export const minutesOfDay = (d) => d.getHours() * 60 + d.getMinutes();
 export const snap = (minutes, step = SNAP) => Math.round(minutes / step) * step;
 
-export const fmtTime = (d) => format(d, d.getMinutes() ? 'h:mm' : 'h') + format(d, 'a').toLowerCase();
+export const fmtTime = (d) => (PREFS.hour12
+    ? format(d, d.getMinutes() ? 'h:mm' : 'h') + format(d, 'a').toLowerCase()
+    : format(d, 'HH:mm'));
+/** Hour label for the time grid gutter. */
+export const fmtHour = (d) => (PREFS.hour12 ? format(d, 'h a') : format(d, 'HH:mm'));
 export const fmtRange = (a, b) => `${fmtTime(a)} – ${fmtTime(b)}`;
 export const fmtDuration = (min) => {
     if (min < 60) return `${min}m`;

@@ -331,6 +331,71 @@ ipcMain.handle('save-text-file', async (event, { defaultName, content, filters }
     return { saved: true, filePath };
 });
 
+// ---- Settings: backup / restore / storage / startup ----
+
+const BACKUP_FORMAT = 1;
+
+ipcMain.handle('data-backup', async (event, { local } = {}) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    const stamp = new Date().toISOString().slice(0, 10);
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+        defaultPath: path.join(app.getPath('documents'), `shuuchuu-backup-${stamp}.json`),
+        filters: [{ name: 'Shuuchuu backup', extensions: ['json'] }],
+    });
+    if (canceled || !filePath) return { saved: false };
+    const tables = await dbManager.exportAll();
+    const payload = {
+        app: 'shuuchuu',
+        format: BACKUP_FORMAT,
+        appVersion: app.getVersion(),
+        createdAt: new Date().toISOString(),
+        tables,
+        local: local || {},
+    };
+    fs.writeFileSync(filePath, JSON.stringify(payload), 'utf8');
+    const rows = Object.values(tables).reduce((n, r) => n + (r?.length || 0), 0);
+    return { saved: true, filePath, rows };
+});
+
+ipcMain.handle('data-restore', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+        properties: ['openFile'],
+        filters: [{ name: 'Shuuchuu backup', extensions: ['json'] }],
+    });
+    if (canceled || !filePaths?.[0]) return { restored: false };
+    let data;
+    try {
+        data = JSON.parse(fs.readFileSync(filePaths[0], 'utf8'));
+    } catch (e) {
+        return { restored: false, error: 'That file could not be read as a backup.' };
+    }
+    // New format has { app, tables, local }; the old format was the plain { table: rows } object.
+    const tables = data && data.tables ? data.tables : data;
+    try {
+        const { counts, safetyCopy } = dbManager.importAll(tables);
+        const rows = Object.values(counts).reduce((a, b) => a + b, 0);
+        return { restored: true, rows, safetyCopy, local: data?.local || null };
+    } catch (e) {
+        return { restored: false, error: e.message || 'Restore failed. Your data was not changed.' };
+    }
+});
+
+ipcMain.handle('open-data-folder', () => shell.openPath(app.getPath('userData')));
+ipcMain.handle('get-storage-info', () => dbManager.storageInfo());
+ipcMain.handle('get-app-version', () => app.getVersion());
+
+// Start with Windows. Only for the installed app: in development this would register Electron itself.
+ipcMain.handle('get-launch-at-login', () => ({
+    supported: app.isPackaged && process.platform === 'win32',
+    enabled: app.isPackaged ? app.getLoginItemSettings().openAtLogin : false,
+}));
+ipcMain.handle('set-launch-at-login', (event, enabled) => {
+    if (!app.isPackaged || process.platform !== 'win32') return { supported: false, enabled: false };
+    app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
+    return { supported: true, enabled: app.getLoginItemSettings().openAtLogin };
+});
+
 // Quick capture
 ipcMain.handle('set-capture-hotkey', (event, accelerator) => registerCaptureHotkey(accelerator || null));
 ipcMain.on('capture-close', () => captureWindow?.hide());
