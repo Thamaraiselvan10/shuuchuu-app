@@ -65,7 +65,15 @@ export const restoreData = async () => {
     if (!api?.restoreData) return { restored: false, unsupported: true };
     const res = await api.restoreData();
     if (res?.restored && res.local) {
-        Object.entries(res.local).forEach(([k, v]) => { if (BACKUP_LOCAL_KEYS.includes(k) && typeof v === 'string') localStorage.setItem(k, v); });
+        const restored = [];
+        Object.entries(res.local).forEach(([k, v]) => { if (BACKUP_LOCAL_KEYS.includes(k) && typeof v === 'string') { localStorage.setItem(k, v); restored.push(k); } });
+        // SYNC-2: a restored value counts as a change made now, so the cloud copy (syncedStore) does not undo it.
+        try {
+            const at = JSON.parse(localStorage.getItem('syncedStore:at')) || {};
+            const t = new Date().toISOString();
+            restored.forEach(k => { at[k] = t; });
+            localStorage.setItem('syncedStore:at', JSON.stringify(at));
+        } catch { /* storage unavailable */ }
     }
     return res;
 };

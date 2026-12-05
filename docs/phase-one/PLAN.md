@@ -182,6 +182,10 @@ Tasks stays a **simple to-do list with a kanban view**. AI-generated subtasks fr
 | TASK-5 | **Kanban drag.** The dragged card follows the cursor and drops in the column under it. | `Done` | `desktop-polish.md`. `TaskWindow.jsx`. |
 | TASK-6 | **Attention cue** on the "N tasks need a new date" button (glow, badge, "Not now"). | `Done` | `attention_snooze` in `app_meta`. |
 | TASK-7 | **Minimized task windows dock** (floating pill, hover preview). | `Done` | `TaskDock.jsx`, `tk-dock-`. |
+| TASK-8 | **Task windows stay grabbable** (clamp under the header, reset per launch). | `Done` | `clampPosition` in `Tasks.jsx`. |
+| UI-4 | **Icons and calendar polish** (line icons for categories and habits, calendar UX upgrade). | `Done` | `desktop-polish.md`. `CategoryIcon.jsx`, `SproutIcon.jsx`, `data/categoryIcons.js`, `components/calendar/`. |
+| DASH-1b | **Today: same frame at every hour** (fluid padding, fixed Now card). | `Done` | `dashboard.css` (`.db-now` grid). |
+| SYNC-2 | **Sync everything personal** (profile, theme, categories, focus). | `Done` | `services/syncedStore.js`, `state:*` rows in `app_meta`. |
 
 ### GOAL: Goals
 

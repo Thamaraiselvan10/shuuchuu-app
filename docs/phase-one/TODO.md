@@ -73,6 +73,11 @@ Do these first. Several later items depend on them.
 - [x] **TASK-5 Kanban drag.** Done 2026-12-05. Brief: `briefs/desktop-polish.md`. Overlay portaled to `document.body`, `pointerWithin` then `rectIntersection`, whole column droppable, target column highlighted.
 - [x] **TASK-6 Attention cue.** Done 2026-12-05. Amber breathing glow and a bobbing calendar badge on the "N tasks need a new date" button only; "Not now" in `app_meta` `attention_snooze`.
 - [x] **TASK-7 Minimized windows dock.** Done 2026-12-05. Floating pill dock (`TaskDock.jsx`, `tk-dock-`): hover preview, restore animation, toolbar keys.
+- [x] **SYNC-2 Sync everything personal.** Done 2026-12-05. `services/syncedStore.js` over `app_meta` `state:*` rows: profile, theme, categories, focus goal/length/history, parking lot, some calendar/habit/wellness choices. Check: `node scripts/check-synced-store.mjs`.
+- [x] **TASK-8 Task windows stay grabbable.** Done 2026-12-05. Clamped below the header, positions per launch (sessionStorage), repaired on resize, z-index above the header.
+- [x] **UI-4 Icons and calendar polish.** Done 2026-12-05. Brief: `briefs/desktop-polish.md`. `CategoryIcon` + `data/categoryIcons.js` (`"lucide:Name"`, old emoji still render), icon grid with search and colour row, `SproutIcon`; calendar: one toolbar, now line, cascade/side-by-side overlaps, 22 px minimum blocks, "+N more", month legend, collapsible side panel.
+- [x] **DASH-1 follow-up: same frame at every hour.** Done 2026-12-05. Fluid gutters, fixed-height Now card (header / body / strip rows), one-line why and title, 1:1 grid. Now card is 416 px at every moment.
+- [x] **TASK-5/TASK-7 follow-ups.** Done 2026-12-05. Priority chip press now starts a drag after 4 px (plain click still changes priority); dock chips use `CategoryIcon`.
 
 ---
 

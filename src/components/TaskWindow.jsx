@@ -12,6 +12,7 @@ import {
     sortTasks, filterTasks, totalEstimate, describeDue, formatMinutes, SORT_OPTIONS, PRIORITY_LABEL,
 } from '../utils/taskInsights';
 import './tasks/taskWindow.css';
+import CategoryIcon from './CategoryIcon';
 
 /* ---------- Preferences (per window, per viewer) ---------- */
 
@@ -105,12 +106,20 @@ const StatusPill = ({ task, onToggle }) => {
 
 const PriorityChip = ({ task, onPriorityChange, compact = false }) => {
     const p = Number(task.priority) || 0;
+    // TASK-5 follow-up: the press bubbles to the card, so 4 px of movement starts a drag (the card's PointerSensor);
+    // a plain click still changes the priority. A press that moved (a drag) never counts as a click.
+    const down = useRef(null);
     return (
         <button
             type="button"
             className={`tw-prio p${p} ${compact ? 'is-compact' : ''}`}
-            onClick={(e) => { e.stopPropagation(); onPriorityChange?.(task.id, (p + 1) % 3); }}
-            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+                e.stopPropagation();
+                const d = down.current;
+                if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+                onPriorityChange?.(task.id, (p + 1) % 3);
+            }}
+            onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY }; }}
             title="Change priority"
         >
             <span className="tw-prio-dot" aria-hidden="true" /> {PRIORITY_LABEL[p]}
@@ -289,7 +298,8 @@ const ListView = ({ tasks, now, showCategory, prefs, onSort, onToggle, onStatusC
 const TaskWindow = ({
     id,
     title,
-    icon = '📁',
+    icon = 'lucide:Folder',
+    hue,
     tasks = [],
     isMinimized,
     originFrom = null,
@@ -420,8 +430,8 @@ const TaskWindow = ({
     if (isMinimized) return null;
 
     const windowStyle = isMaximized
-        ? { top: 80, left: 20, width: 'calc(100vw - 40px)', height: 'calc(100vh - 160px)', zIndex }
-        : { top: position.y, left: position.x, width: size.width, height: size.height, zIndex };
+        ? { top: 80, left: 20, width: 'calc(100vw - 40px)', height: 'calc(100vh - 160px)', zIndex: 110 + zIndex }
+        : { top: position.y, left: position.x, width: size.width, height: size.height, zIndex: 110 + zIndex }; // TASK-8: above the app header (z 100), below the sidebar (200)
     if (originFrom) {
         // TASK-7: grow out of the dock chip the window was restored from.
         const left = isMaximized ? 20 : position.x;
@@ -457,7 +467,7 @@ const TaskWindow = ({
                     <button type="button" className="tw-dot max" onClick={() => onMaximize?.(id)} aria-label={isMaximized ? 'Restore' : 'Maximize'} title={isMaximized ? 'Restore' : 'Maximize'} />
                 </div>
                 <div className="tw-title">
-                    <span className="tw-title-icon" aria-hidden="true">{icon}</span>
+                    <CategoryIcon className="tw-title-icon" value={icon} name={title} hue={hue} size={30} />
                     <span className="tw-title-text">{title}</span>
                     <span className="tw-count">{openCount} open</span>
                 </div>

@@ -18,6 +18,20 @@ export async function run({ runFlow }) {
         await page.getByRole('button', { name: /Errands: 1 open/ }).waitFor();
         await page.getByRole('button', { name: /Errands: 1 open/ }).click();
         await page.locator('button.tw-check').waitFor();
+
+        // TASK-8: dragging a window hard into the header stops below it, and it can be grabbed again
+        const head = page.locator('.tw-head').first();
+        const hb = await head.boundingBox();
+        await page.mouse.move(hb.x + 60, hb.y + 10);
+        await page.mouse.down();
+        await page.mouse.move(hb.x + 60, -200, { steps: 8 });
+        await page.mouse.up();
+        const afterUp = await head.boundingBox();
+        const headerBottom = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.header')].map(e => e.getBoundingClientRect().bottom)));
+        expect(afterUp.y >= headerBottom - 1, `window title bar stays below the header (y ${afterUp.y}, header bottom ${headerBottom})`);
+        const topEl = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.tw-head') !== null, [afterUp.x + 40, afterUp.y + 8]);
+        expect(topEl, 'the title bar is on top and can be grabbed');
+        expect(await page.evaluate(() => localStorage.getItem('desktop_window_positions')) === null, 'window positions are not kept in localStorage');
         const menu = async () => { await page.getByRole('button', { name: 'More options', exact: true }).first().click(); };
 
         // Priority

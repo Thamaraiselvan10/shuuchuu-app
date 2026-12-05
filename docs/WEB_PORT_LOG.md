@@ -37,6 +37,60 @@ Nothing ported yet. The web app has not started (waiting for the user's approval
 - **Web notes:** anything else the porting session must know (schema change, new setting key, migration).
 -->
 
+### 2026-12-05 · DASH-1 follow-up · Today page spacing scale
+- **What:** one spacing rhythm on Today:
+  - Gap between sections and cards: `--db-gap`, 20 to 28 px.
+  - Padding inside a card: `--db-pad` 22 to 30 px top and bottom, `--db-pad-x` 30 to 44 px left and right.
+  - Padding inside the Now card: `--db-pad-hero` 26 to 40 px on top, `--db-pad-hero-x` 36 to 56 px left and right.
+  - Page side padding: 24 to 80 px (5vw), on top of the shell's 20 px.
+  - The "Pick up to 3" box gets 16 px padding.
+- **Files:** `src/components/dashboard/dashboard.css`.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** none.
+
+### 2026-12-05 · UI-4 follow-ups · priority chip drag, dock icons
+- **What:** In a kanban card, pressing the priority chip and moving 4 px now drags the card (a plain click still cycles the priority). Dock chips use `CategoryIcon`.
+- **Files:** `src/components/TaskWindow.jsx` (`PriorityChip`), `src/components/tasks/TaskDock.jsx`.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** none.
+
+### 2026-12-05 · DASH-1 · Today: same frame at every hour
+- **What:** The Today page has fluid side gutters and a Now card whose height never changes (416 px at 1280 and 1920 wide, for every moment and the longest title and "why" line). Title and "why" are one line with a tooltip, detail is 2 lines. The grid below is 1:1 with a fluid gap. `.db-page` is now `width: 100%` (it used to shrink to its content).
+- **Files:** `src/components/dashboard/dashboard.css`, `src/components/dashboard/DashboardParts.jsx` (title attributes only).
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** none.
+
+### 2026-12-05 · UI-4 · Icons and calendar polish
+- **What:** Category icons are calm lucide line icons in a tinted tile (`CategoryIcon`), chosen from a 40-icon grid with search plus a colour row in the new category dialog. A category can now carry an optional `hue` next to `icon`. Habits show a code-drawn `SproutIcon` (fills with progress) unless the person picked their own emoji. Calendar: one 32 px toolbar with quick add, accent now line and scroll to an hour before now, overlap-safe event layout (true side-by-side columns with a 44 px minimum card width; when a cluster needs more, the last slot is a "+N" card whose click lists them; cards under 72 px show the title only; now line drawn behind cards), 22 px minimum event height, hover "+ 9:00" ghost, "+N more" popover, quiet due chips, month legend instead of the unexplained dots, "1 habit" grammar, collapsible side panel groups with counts, weekend and today tints.
+- **Files:** `src/components/CategoryIcon.jsx`, `categoryIcon.css`, `CategoryIconPicker.jsx`, `SproutIcon.jsx`, `src/data/categoryIcons.js`, `src/pages/Tasks.jsx`, `src/components/tasks/*` (CategoryCard, NewTaskModal, FocusPicker, RescheduleModal, TodayFocusPanel, TaskDock, tasks.css), `src/components/TaskWindow.jsx`, `taskWindow.css`, `src/components/habits/HabitRow.jsx`, `src/components/goals/GoalSidePanel.jsx`, `src/pages/Habits.jsx`, `src/pages/HabitDetails.jsx`, `src/pages/Calendar.jsx`, `src/components/calendar/*` (TimeGrid, MonthGrid, AgendaList, SidePanel, ItemPopover, new ItemGlyph, MorePopover, calendar.css), `src/utils/calendarInsights.js` (`plural`, `layoutDay(items, minMinutes)`).
+- **Portable:** all of it (React, CSS, pure utils, data).
+- **Desktop-only:** none.
+- **Web notes:** the stored icon format is `"lucide:Name"`; old emoji values keep rendering (common defaults map to line icons). Optional `hue` on category objects in `task_categories_v2`. No schema change.
+
+### 2026-12-05 · NAV-1 tweak · Ctrl+1..9 also works from text fields
+- **What:** the sidebar jumps (Ctrl+1..9) no longer ignore keys while the cursor is in a text field (for example the Notes capture box). Ctrl+digit never types text.
+- **Files:** `src/layouts/Sidebar.jsx`.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** in a browser, Ctrl+digit switches browser tabs. On the web, call `preventDefault` (as here) or pick another modifier.
+
+### 2026-12-05 · SYNC-2 · personal state follows the person
+- **What:** profile (name, about, why, values, avatar), theme and accents, task categories (and hidden ones), focus daily goal, chosen focus length, focus history, parking lot, a few calendar/habit/wellness choices now sync through `app_meta` rows named `state:<key>`. Open screens update when another device's change arrives. Avatar over 300 KB becomes a 256 px JPEG.
+- **Files:** `src/services/syncedStore.js` (new), `src/utils/avatar.js` (new), `src/context/{ProfileContext,ThemeContext,TimerContext,TasksContext}.jsx`, `src/pages/{Tasks,Calendar,Habits,Wellness,Dashboard}.jsx`, `src/components/goals/useSendStepToTasks.js`, `src/components/settings/settingsRows.jsx`, `src/platform/index.js` (restore marks keys as edited now), `scripts/check-synced-store.mjs`.
+- **Portable:** all of it. `syncedStore.js` only needs `platform.dbQuery` and `platform.onSyncApplied` (`createSyncedStore({ storage, query, onApplied })` takes them as arguments, which is how the check runs it).
+- **Desktop-only:** nothing new. `app_meta` already syncs per row in the main process (`state:*` is not device-only).
+- **Web notes:** the localStorage -> app_meta migration is automatic on first start: a key with no change time (`syncedStore:at`) is uploaded as the oldest copy (`1970-01-01` updated_at), so a real edit or any cloud value beats it. A never-edited value loses to the cloud. `focus_history` merges per day (larger minutes). Writing a screen's start value is not an edit (`setRaw(key, raw, defaultRaw)`). Stays local: running timer keys, window/dock layout, task window prefs, per-day UI memory, view layouts, `shuuchuu_user` (stub user with a per-minute counter), shortcuts, music paths, aiEndpoint, sidebar.pinned (these last via `settingsSync.js`). Theme was not in `app-settings`; work hours and focus lengths are (`calendar.workStart/workEnd`, `timer.*`).
+
+### 2026-12-05 · TASK-8 · task windows stay grabbable
+- **What:** a category window can no longer be dragged under the app header; positions reset on each launch; an off-screen window is pulled back on mount and when the app window is resized.
+- **Files:** `src/pages/Tasks.jsx` (`clampPosition`, positions in sessionStorage), `src/components/TaskWindow.jsx` (z-index 110 + n, above the header), `tests/smoke/flows/f03-tasks.mjs`.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** `desktop_window_positions` moved from localStorage to sessionStorage (the old key is removed on start). Layout stays local, never synced.
+
 ### 2026-12-05 · SET-9 · settings saved tick
 - **What:** no more "changed" dot or always-visible Reset link. After a change a small "Saved" tick shows beside that row for about 1.5 s. Reset to default is in a hover "..." on changed rows.
 - **Files:** `src/pages/Settings.jsx`, `src/components/settings/controls.jsx` (`SavedTick`), `src/components/settings/settingsRows.jsx` (per-row `reset`), `src/components/settings/settings.css`.

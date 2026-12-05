@@ -190,3 +190,8 @@ Decision (user, 2026-12-05): PIN-locked diary entries must open on other devices
 - **Reset cloud diary** also purges the cloud `diary_vault` row (`cloud.purge('diary_vault')`) and forgets the vault's bulk-push and pull cursors. Sign-out and key changes clear any stored conflict.
 - **Cloud side to check:** `sync_push` / `sync_pull` must accept `diary_vault` (they list it already) and the RLS delete policy must cover it. The real-cloud script was not re-run.
 - **Tests:** `scripts/check-sync-engine.mjs`, section "Diary vault sync": real WebCrypto vault functions through the Vite SSR loader; never pushed without a passphrase; no wrapped key, salt or text in any payload; B unlocks A's entry with the same PIN; PIN change follows; conflict kept and not pushed; adopt; empty vault takes the synced one; bare cloud row skipped; delete safety; reset.
+
+## SYNC-2 (personal state, 2026-12-05)
+- Renderer state that used to live only in localStorage now syncs as `app_meta` rows `state:<key>` (not device-only, so the existing per-row last-write-wins applies). Code: `src/services/syncedStore.js`; list of keys: `SYNCED_KEYS`. Local change times in localStorage `syncedStore:at`; a key with no time loses to the cloud; local-only values are uploaded once with updated_at 1970 (migration). `focus_history` merges per day.
+- Stays local: running timer keys, window/dock layout, shortcuts, music paths, aiEndpoint, sidebar.pinned, `shuuchuu_user`. Work hours and focus lengths are in `app-settings` (`sync/settings.cjs`); theme moved from ThemeContext localStorage to syncedStore.
+- Check: `scripts/check-synced-store.mjs` (three simulated devices and a fake cloud).

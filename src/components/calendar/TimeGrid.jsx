@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { format, isToday, addMinutes, startOfDay, differenceInMinutes } from 'date-fns';
 import { Check, Repeat, Moon } from 'lucide-react';
+import ItemGlyph from './ItemGlyph';
+import MorePopover from './MorePopover';
 import { SNAP, atMinutes, dayKey, fmtDuration, fmtHour, fmtRange, fmtTime, hmToMinutes, layoutDay, minutesOfDay, snap } from '../../utils/calendarInsights';
 
 /*
@@ -13,6 +15,12 @@ import { SNAP, atMinutes, dayKey, fmtDuration, fmtHour, fmtRange, fmtTime, hmToM
 
 const HOUR = 48;
 const PX_PER_MIN = HOUR / 60;
+const MIN_BLOCK_PX = 22;            // UI-4: even a 5-minute block stays readable
+const MIN_BLOCK_MIN = 30;           // ...and counts as this long when blocks are laid side by side
+const ALLDAY_SHOWN = 3;
+const MIN_CARD_PX = 44;            // narrowest a card may get; past that a cluster ends in a "+N" card
+const NARROW_PX = 72;              // below this a card shows the title only
+const isWeekend = (d) => d.getDay() === 0 || d.getDay() === 6;
 
 const AllDayChip = ({ item, onClick }) => (
     <button
@@ -26,7 +34,7 @@ const AllDayChip = ({ item, onClick }) => (
             e.dataTransfer.setData('application/x-shuuchuu', JSON.stringify({ type: 'task', id: item.ref.id }));
         }}
     >
-        {item.emoji && <span aria-hidden="true">{item.emoji}</span>}
+        <ItemGlyph item={item} />
         <span className="cl-chip-text">{item.label || item.title}</span>
     </button>
 );
@@ -40,16 +48,53 @@ const TimeGrid = ({
     const colsRef = useRef(null);
     const [drag, setDrag] = useState(null);       // { mode, item, dayIdx, startMin, endMin, grabOffset, moved }
     const [dropHint, setDropHint] = useState(null); // { dayIdx, startMin, minutes }
+    const [hover, setHover] = useState(null);       // { dayIdx, startMin }: the faint "+ 9:00" ghost on an empty slot
+    const [colW, setColW] = useState(900);
+    const [more, setMore] = useState(null);         // { rect, title, items }: the all-day "+N more" list
     const ws = hmToMinutes(workStart);
     const we = hmToMinutes(workEnd);
 
-    // Start scrolled to just before working hours.
+    // Start scrolled to about an hour before now when today is on screen, else just before working hours.
     useEffect(() => {
-        if (scrollRef.current) scrollRef.current.scrollTop = Math.max(0, (ws - 60) * PX_PER_MIN);
+        if (!scrollRef.current) return;
+        const t = new Date();
+        const showsToday = days.some(d => isToday(d));
+        // Align to a full hour line so the first visible hour is not cut through an event's top edge.
+        const target = showsToday ? Math.max(0, Math.floor((minutesOfDay(t) - 60) / 60) * 60) : Math.max(0, Math.floor((ws - 60) / 60) * 60);
+        scrollRef.current.scrollTop = target * PX_PER_MIN;
         // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [days.length, days[0]?.getTime()]);
+
+    // Width of one day column, so we know how many side-by-side cards fit.
+    useEffect(() => {
+        const el = colsRef.current;
+        if (!el) return undefined;
+        const measure = () => setColW(el.getBoundingClientRect().width / Math.max(1, days.length));
+        measure();
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+        ro?.observe(el);
+        return () => ro?.disconnect();
     }, [days.length]);
 
-    const laidOut = useMemo(() => days.map(d => layoutDay(timedByDay.get(dayKey(d)) || [])), [days, timedByDay]);
+    const laidOut = useMemo(() => {
+        const maxFit = Math.max(1, Math.floor((colW - 8) / MIN_CARD_PX));
+        return days.map(d => {
+            const items = layoutDay(timedByDay.get(dayKey(d)) || [], MIN_BLOCK_MIN);
+            const clusters = new Map();
+            items.forEach(it => { if (!clusters.has(it.cluster)) clusters.set(it.cluster, []); clusters.get(it.cluster).push(it); });
+            const out = [];
+            clusters.forEach(list => {
+                if (list[0].cols <= maxFit) { out.push(...list); return; }
+                // Too many for the width: keep the first maxFit-1 columns, the last slot is one "+N" card over the whole span.
+                const keep = list.filter(it => it.col < maxFit - 1).map(it => ({ ...it, cols: maxFit }));
+                const hidden = list.filter(it => it.col >= maxFit - 1);
+                const start = new Date(Math.min(...hidden.map(it => it.start)));
+                const end = new Date(Math.max(...hidden.map(it => (it.end - it.start < MIN_BLOCK_MIN * 60000 ? it.start.getTime() + MIN_BLOCK_MIN * 60000 : +it.end))));
+                out.push(...keep, { id: `more-${d.getTime()}-${list[0].cluster}`, kind: 'more', title: `+${hidden.length}`, start, end, col: maxFit - 1, cols: maxFit, hidden, all: list });
+            });
+            return out;
+        });
+    }, [days, timedByDay, colW]);
 
     const pointToSlot = (clientX, clientY) => {
         const rect = colsRef.current.getBoundingClientRect();
@@ -90,7 +135,15 @@ const TimeGrid = ({
     };
 
     const onPointerMove = (e) => {
-        if (!drag) return;
+        if (!drag) {
+            // Hover ghost only over empty space (not over a block or the rest strip).
+            if (e.target.classList.contains('cl-tg-col') || e.target.classList.contains('cl-off')) {
+                const { dayIdx, minute } = pointToSlot(e.clientX, e.clientY);
+                const startMin = Math.min(1440 - SNAP, Math.floor(minute / 30) * 30);
+                setHover(h => (h && h.dayIdx === dayIdx && h.startMin === startMin ? h : { dayIdx, startMin }));
+            } else setHover(null);
+            return;
+        }
         const { dayIdx, minute } = pointToSlot(e.clientX, e.clientY);
         if (drag.mode === 'create') {
             const m = snap(minute);
@@ -158,7 +211,7 @@ const TimeGrid = ({
                     const holiday = holidaysByDay.get(k);
                     const fresh = freshByDay.get(k);
                     return (
-                        <div key={k} className={`cl-tg-day ${isToday(d) ? 'is-today' : ''} ${rest ? 'is-rest' : ''}`}>
+                        <div key={k} className={`cl-tg-day ${isToday(d) ? 'is-today' : ''} ${isWeekend(d) ? 'is-weekend' : ''} ${rest ? 'is-rest' : ''}`}>
                             <button type="button" className="cl-tg-date" onClick={() => onDayHeaderClick(d)} title="Open this day">
                                 <span className="cl-tg-dow">{format(d, 'EEE')}</span>
                                 <span className="cl-tg-num">{format(d, 'd')}</span>
@@ -169,7 +222,8 @@ const TimeGrid = ({
                             ) : load && (
                                 <span
                                     className={`cl-load ${load.over ? 'is-over' : ''}`}
-                                    title={load.over ? `${fmtDuration(load.planned)} planned, ${fmtDuration(load.available)} free. Move something?` : `${fmtDuration(load.planned)} planned of ${fmtDuration(load.available)} free`}
+                                    title={load.over ? `Day load: ${fmtDuration(load.planned)} planned, only ${fmtDuration(load.available)} free in your working hours. Move something?` : `Day load: ${fmtDuration(load.planned)} planned of ${fmtDuration(load.available)} free in your working hours`}
+                                    aria-label={`Day load: ${fmtDuration(load.planned)} planned of ${fmtDuration(load.available)} available`}
                                 >
                                     <span className="cl-load-bar"><span style={{ width: `${Math.min(100, load.ratio * 100)}%` }} /></span>
                                     {fmtDuration(load.planned)}/{fmtDuration(load.available)}
@@ -182,11 +236,20 @@ const TimeGrid = ({
             </div>
             <div className="cl-tg-allday">
                 <div className="cl-tg-gutter cl-tg-allday-label">all day</div>
-                {days.map(d => (
-                    <div key={dayKey(d)} className="cl-tg-allday-cell">
-                        {(allDayByDay.get(dayKey(d)) || []).map(it => <AllDayChip key={it.id} item={it} onClick={onItemClick} />)}
-                    </div>
-                ))}
+                {days.map(d => {
+                    const list = allDayByDay.get(dayKey(d)) || [];
+                    const hidden = list.length > ALLDAY_SHOWN + 1 ? list.slice(ALLDAY_SHOWN) : [];
+                    return (
+                        <div key={dayKey(d)} className={`cl-tg-allday-cell ${isToday(d) ? 'is-today' : ''} ${isWeekend(d) ? 'is-weekend' : ''}`}>
+                            {(hidden.length ? list.slice(0, ALLDAY_SHOWN) : list).map(it => <AllDayChip key={it.id} item={it} onClick={onItemClick} />)}
+                            {hidden.length > 0 && (
+                                <button type="button" className="cl-chip cl-chip-more" onClick={(e) => setMore({ rect: e.currentTarget.getBoundingClientRect(), title: format(d, 'EEE, MMM d'), items: hidden })}>
+                                    +{hidden.length} more
+                                </button>
+                            )}
+                        </div>
+                    );
+                })}
             </div>
 
             {/* Scrolling hours */}
@@ -203,6 +266,7 @@ const TimeGrid = ({
                         onPointerMove={onPointerMove}
                         onPointerUp={onPointerUp}
                         onPointerCancel={() => setDrag(null)}
+                        onPointerLeave={() => setHover(null)}
                         onDragOver={onDragOver}
                         onDragLeave={() => setDropHint(null)}
                         onDrop={onDrop}
@@ -211,7 +275,7 @@ const TimeGrid = ({
                             const k = dayKey(d);
                             const rests = restByDay.get(k) || [];
                             return (
-                                <div key={k} className={`cl-tg-col ${isToday(d) ? 'is-today' : ''}`} onPointerDown={(e) => beginCreate(e, dayIdx)}>
+                                <div key={k} className={`cl-tg-col ${isToday(d) ? 'is-today' : ''} ${isWeekend(d) ? 'is-weekend' : ''}`} onPointerDown={(e) => beginCreate(e, dayIdx)}>
                                     {/* off-hours shading */}
                                     <span className="cl-off" style={{ top: 0, height: ws * PX_PER_MIN }} />
                                     <span className="cl-off" style={{ top: we * PX_PER_MIN, height: (1440 - we) * PX_PER_MIN }} />
@@ -237,21 +301,46 @@ const TimeGrid = ({
                                         />
                                     ))}
                                     {laidOut[dayIdx].map(it => {
+                                        if (it.kind === 'more') {
+                                            const topM = minutesOfDay(it.start) * PX_PER_MIN;
+                                            const names = it.hidden.map(h => `${fmtTime(h.start)} ${h.title}`).join('\n');
+                                            return (
+                                                <button
+                                                    key={it.id}
+                                                    type="button"
+                                                    className="cl-block cl-k-more"
+                                                    style={{
+                                                        top: topM,
+                                                        height: Math.max(MIN_BLOCK_PX, differenceInMinutes(it.end, it.start) * PX_PER_MIN - 2),
+                                                        left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
+                                                        width: `calc(${100 / it.cols}% - 6px)`,
+                                                    }}
+                                                    onPointerDown={(e) => e.stopPropagation()}
+                                                    onClick={(e) => setMore({ rect: e.currentTarget.getBoundingClientRect(), title: `${format(d, 'EEE, MMM d')} · ${fmtRange(it.start, it.end)}`, items: it.all.slice().sort((a, b2) => a.start - b2.start) })}
+                                                    title={names}
+                                                    aria-label={`${it.hidden.length} more events. Show the list.`}
+                                                >
+                                                    {it.title}
+                                                </button>
+                                            );
+                                        }
+                                        const narrow = colW / it.cols < NARROW_PX;
                                         const isDragging = drag && drag.item && drag.item.id === it.id;
                                         const top = minutesOfDay(it.start) * PX_PER_MIN;
                                         const mins = Math.max(SNAP, differenceInMinutes(it.end, it.start));
-                                        const short = mins < 45;
-                                        const tiny = mins < 30;
+                                        const heightPx = Math.max(MIN_BLOCK_PX, mins * PX_PER_MIN - 2);
+                                        const short = heightPx < 38;      // one line: the time moves to the tooltip
+                                        const tiny = heightPx < 28;
                                         return (
                                             <div
                                                 key={it.id}
-                                                className={`cl-block cl-k-${it.kind} gl-c-${it.color || 'blue'} ${it.done ? 'is-done' : ''} ${short ? 'is-short' : ''} ${tiny ? 'is-tiny' : ''} ${isDragging ? 'is-dragging' : ''} ${it.movable ? 'is-movable' : ''}`}
+                                                className={`cl-block cl-k-${it.kind} gl-c-${it.color || 'blue'} ${it.done ? 'is-done' : ''} ${short || narrow ? 'is-short' : ''} ${tiny ? 'is-tiny' : ''} ${narrow ? 'is-narrow' : ''} ${isDragging ? 'is-dragging' : ''} ${it.movable ? 'is-movable' : ''}`}
                                                 style={{
                                                     top,
                                                     // True to time (a 15-minute block never covers the next one).
-                                                    height: Math.max(10, mins * PX_PER_MIN - 2),
+                                                    height: heightPx,
                                                     left: `calc(${(it.col / it.cols) * 100}% + 2px)`,
-                                                    width: `calc(${100 / it.cols}% - 10px)`,
+                                                    width: `calc(${100 / it.cols}% - 6px)`,
                                                 }}
                                                 onPointerDown={(e) => (it.movable ? beginMove(e, it, dayIdx) : e.stopPropagation())}
                                                 onClick={(e) => { if (!it.movable) onItemClick(it, e.currentTarget.getBoundingClientRect()); }}
@@ -263,17 +352,22 @@ const TimeGrid = ({
                                                 <span className="cl-block-title">
                                                     {it.done && <Check size={11} strokeWidth={3} />}
                                                     {it.emoji && <span aria-hidden="true">{it.emoji}</span>}
-                                                    {it.title}
+                                                    <span className="cl-block-name">{it.title}</span>
                                                     {it.recurring && <Repeat size={10} className="cl-block-rep" />}
                                                 </span>
-                                                {!short && <span className="cl-block-time">{fmtRange(it.start, it.end)}{it.sub ? ` · ${it.sub}` : ''}</span>}
+                                                {!short && !narrow && <span className="cl-block-time">{fmtRange(it.start, it.end)}{it.sub ? ` · ${it.sub}` : ''}</span>}
                                                 {it.resizable && (
                                                     <span className="cl-block-resize" onPointerDown={(e) => beginResize(e, it, dayIdx)} aria-hidden="true" />
                                                 )}
                                             </div>
                                         );
                                     })}
-                                    {isToday(d) && <span className="cl-now" style={{ top: nowMin * PX_PER_MIN }} />}
+                                    {isToday(d) && <span className="cl-now" style={{ top: nowMin * PX_PER_MIN }} title={`Now, ${fmtTime(now)}`} />}
+                                    {hover && !drag && hover.dayIdx === dayIdx && (
+                                        <span className="cl-slot-ghost" style={{ top: hover.startMin * PX_PER_MIN, height: 30 * PX_PER_MIN - 2 }}>
+                                            + {fmtTime(atMinutes(d, hover.startMin))}
+                                        </span>
+                                    )}
                                 </div>
                             );
                         })}
@@ -309,6 +403,7 @@ const TimeGrid = ({
                     </div>
                 </div>
             </div>
+            {more && <MorePopover rect={more.rect} title={more.title} items={more.items} onItemClick={onItemClick} onClose={() => setMore(null)} />}
             {days.some(d => (sessionsByDay.get(dayKey(d)) || []).length > 0) && (
                 <div className="cl-tg-legend">
                     <span className="cl-session-key" aria-hidden="true" /> Green bars show the time you actually focused (sessions of 5 minutes or more)

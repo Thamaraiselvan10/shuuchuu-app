@@ -11,6 +11,7 @@ import AccountRow from '../account/AccountRow';
 import { DiaryPassphraseRow, SyncStatusRow } from '../account/SyncSettings';
 import { previewArrival } from '../arrival/arrivalEvents';
 import { previewWelcome, startTour } from '../onboarding/onboardingEvents';
+import { writePref } from '../../services/syncedStore';
 import {
     AccentPicker, ChipToggles, KeyRecorder, MusicBlock, NumberField, Segmented, Select, Switch, TimeField, comboLabel, playChime, sameCombo,
 } from './controls';
@@ -385,7 +386,7 @@ export const buildRows = (c) => {
 
         /* ---- Help & about ---- */
         { id: 'help', group: 'help', full: true, title: 'How each section works', desc: 'A line on every section. Click one to open it.', keywords: 'help guide how tutorial sections learn',
-            control: <HelpBlock navigate={navigate} onReplayHabits={() => { localStorage.removeItem('habits_intro_seen'); navigate('/habits'); }} />, changed: false },
+            control: <HelpBlock navigate={navigate} onReplayHabits={() => { writePref('habits_intro_seen', false); navigate('/habits'); }} />, changed: false },
         { id: 'about', group: 'help', full: true, title: 'About', desc: '', keywords: 'about version credits app',
             control: <AboutBlock navigate={navigate} />, changed: false },
     ];

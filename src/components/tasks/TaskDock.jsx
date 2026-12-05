@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import CategoryIcon from '../CategoryIcon';
 
 /*
  * TASK-7: floating pill dock for minimized task windows.
@@ -49,7 +50,7 @@ const TaskDock = ({ items, onRestore, onClose, blurred }) => {
                         }}
                         aria-label={`Restore ${item.name}, ${item.open.length} open ${item.open.length === 1 ? 'task' : 'tasks'}`}
                     >
-                        <span className="tk-dock-icon" aria-hidden="true">{item.icon || '📁'}</span>
+                        <CategoryIcon className="tk-dock-icon" value={item.icon} name={item.name} hue={item.hue} size={22} />
                         <span className="tk-dock-name">{short(item.name)}</span>
                         <span className="tk-dock-count">{item.open.length}</span>
                     </button>
