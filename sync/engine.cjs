@@ -42,32 +42,44 @@ const createEngine = ({ db, cloud, getUser, diary = null }) => {
         vaultHold: Boolean(diary && diary.vaultConflict()),
     });
 
+    // Diagnostics: tag which stage failed, so a thrown non-Error (no .message) still says where it came from.
+    const stage = async (name, fn) => {
+        try { return await fn(); } catch (e) {
+            if (e instanceof SyncError && e.code !== 'other') throw e;
+            const w = new Error(`[${name}] ${e?.message || require('util').inspect(e, { depth: 3 })}`);
+            if (e?.stack) w.stack = `${w.message}
+${e.stack}`;
+            w.cause = e;
+            throw w;
+        }
+    };
+
     const cycle = async () => {
         const user = getUser();
         if (!user) throw new SyncError('auth', 'Not signed in.');
         const stored = db.getSyncState('user_id');
         const userChanged = Boolean(stored) && stored !== user.userId;
         if (userChanged && !decision) return { status: 'needsDecision', email: user.email || null };
-        if (db.getSyncState('enabled') !== '1' || userChanged) begin(user, userChanged);
+        if (db.getSyncState('enabled') !== '1' || userChanged) await stage('begin', () => begin(user, userChanged));
         decision = null;
-        if (diary) diary.checkParams(); // another device replaced the diary passphrase: ask again here
+        if (diary) await stage('diary.checkParams', () => diary.checkParams()); // another device replaced the diary passphrase: ask again here
         const ctx = ctxFor(user);
         // A different vault in the cloud must not be overwritten by this PC's (push comes first): see diary.reconcileVault.
-        if (diary && ctx.diaryReady) ctx.vaultHold = await diary.reconcileVault();
+        if (diary && ctx.diaryReady) ctx.vaultHold = await stage('diary.reconcileVault', () => diary.reconcileVault());
 
         // 1. Full upload of any table not yet uploaded (first sync, or a table that was left out until now).
         const done = bulkDone();
         for (const { table } of syncedTables(db, ctx)) {
             if (done.has(table)) continue;
-            await pushAll(db, cloud, table, ctx);
+            await stage(`pushAll:${table}`, () => pushAll(db, cloud, table, ctx));
             done.add(table);
             setBulk(done);
         }
         // 2. Then what changed since.
-        const pushed = await pushOutbox(db, cloud, ctx) + await settings.pushStep(db, cloud);
+        const pushed = await stage('pushOutbox', () => pushOutbox(db, cloud, ctx)) + await stage('settings.push', () => settings.pushStep(db, cloud));
         // 3. Then the cloud's changes.
-        const applied = await pullAll(db, cloud, ctx);
-        const settingsChanged = await settings.pullStep(db, cloud);
+        const applied = await stage('pull', () => pullAll(db, cloud, ctx));
+        const settingsChanged = await stage('settings.pull', () => settings.pullStep(db, cloud));
         if (diary && diary.checkParams()) { /* key dropped; the diary pauses until the passphrase is entered again */ }
         db.setSyncState('user_id', user.userId);
         db.setSyncState('last_synced_at', new Date().toISOString());

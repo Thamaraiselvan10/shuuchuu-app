@@ -195,3 +195,7 @@ No new dashboard setting or migration. Notes:
 - `user_settings` is now used (`sync_push_settings`, and `sync_pull` with a `user_settings` cursor).
 - The old 2-argument `sync_delete(tbl, keys)` overload is still there (dropping it was declined; harmless, unused).
 - Real-cloud test: `scripts/check-sync-cloud.mjs` needs two throwaway confirmed users (insert into `auth.users` and `auth.identities` with SQL, email `sync-test-<id>@shuuchuu.test`, never `signUp`) and deletes nothing itself. Afterwards delete the users (`delete from auth.users where email like 'sync-test-%@shuuchuu.test'`; their rows go with them).
+
+## Fix 2026-12-05: sync_pull row alias
+
+Migration `fix_sync_pull_row_alias`: `sync_pull` used the row alias `x`, which collided with the `x` column of `garden_plants`, `garden_items` and `room_items`, so those tables came back as bare numbers and every pull failed locally ("tried to bind a value of an unknown type (undefined)"). The alias is now `sync_row__`. Rule for future SQL functions: never alias a row with a name a table column could have. The app also skips malformed cloud rows (`sync/pull.cjs`).

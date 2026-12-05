@@ -48,6 +48,8 @@ const pullAll = async (db, cloud, ctx) => {
             const pending = new Set(db.pendingMap().keys());
             const ups = [], dels = [];
             for (const raw of rows) {
+                // Safety net: a malformed cloud row (not an object) is skipped, never allowed to block the whole pull.
+                if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { console.warn(`[sync] skipped a malformed ${tbl} row from the cloud`); continue; }
                 // Diary rows arrive as ciphertext; one that cannot be opened is skipped, never applied.
                 const r = ctx && ctx.codec && !raw.deleted_at ? ctx.codec.open(tbl, raw) : raw;
                 if (!r) continue;

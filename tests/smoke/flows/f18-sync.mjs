@@ -68,7 +68,7 @@ export async function run({ runFlow }) {
 
         // --- Error + Retry
         await fs(page, { clearCalls: true });
-        await fs(page, { status: { state: 'error', error: { code: 'other', message: 'x' } } });
+        await fs(page, { status: { state: 'error', error: { code: 'unknown', message: 'x' } } });
         await waitKind('error');
         await indicator.click();
         expect((await page.getByTestId('sync-popover-line').innerText()) === "Can't reach the cloud. Your data is safe on this PC.", 'error text');

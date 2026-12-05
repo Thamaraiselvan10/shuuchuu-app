@@ -68,7 +68,8 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
             return { ok: true };
         } catch (e) {
             const err = mapCloudError(e);
-            if (err.code === 'other') console.warn('[sync]', e && e.message);
+            // Log the real thing: some failures are thrown as plain objects or strings (no .message).
+            if (err.code === 'other') console.warn('[sync] cycle failed:', require('util').inspect(e, { depth: 4, breakLength: 120 }), e?.stack ? `\n${e.stack}` : '');
             set(err.code === 'offline' ? { state: 'offline', error: null } : { state: 'error', error: { code: err.code, message: err.message } });
             return { ok: false };
         }

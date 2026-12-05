@@ -50,7 +50,9 @@ export const describeSync = (status, now = Date.now()) => {
     if (s.state === 'error') {
         const code = s.error && s.error.code;
         let text = "Can't reach the cloud. Your data is safe on this PC.";
-        if (isResting(s.error)) text = "The cloud is resting. Your data is safe here; it will sync when it's back.";
+        // 'other' = the cloud answered but something went wrong on our side: don't blame the connection.
+        if (code === 'other') text = "Sync hit a problem on this PC. Your data is safe here; we'll try again.";
+        else if (isResting(s.error)) text = "The cloud is resting. Your data is safe here; it will sync when it's back.";
         else if (code === 'auth') text = 'Your sign-in needs a refresh. Your data is safe on this PC.';
         return { kind: 'error', short: text, text, retry: true, tone: 'warn' };
     }
