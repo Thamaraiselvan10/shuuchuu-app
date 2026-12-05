@@ -88,11 +88,12 @@ export const expandEvents = (events, from, to) => {
         const len = Math.max(15, differenceInMinutes(e0, s0));
         const allDay = Boolean(ev.all_day);
         const ex = new Set(String(ev.exdates || '').split(',').filter(Boolean));
+        const until = ev.repeat_until || null; // last day of the series ("This and following")
         const push = (start) => {
             const end = addMinutes(start, len);
             if (end <= from || start >= to) return;
             const k = dayKey(start);
-            if (ex.has(k)) return;
+            if (ex.has(k) || (until && k > until)) return;
             out.push({ ...ev, start, end, allDay, occKey: `${ev.id}@${k}`, recurring: Boolean(ev.repeat) });
         };
         const step = stepFor(ev.repeat);

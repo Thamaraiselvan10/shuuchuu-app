@@ -111,6 +111,13 @@ export const gardenService = {
         return added;
     }),
 
+    /** Did this focus session earn a drop of sunshine? False until the garden has started (10+ minute rule lives in syncSunshine). */
+    sunshineForSession: async (sessionId) => {
+        if (!sessionId || !(await getMeta('garden_started'))) return false;
+        await gardenService.syncSunshine();
+        return (await rows('SELECT key FROM garden_gifts WHERE key = ?', [`sun:${sessionId}`])).length > 0;
+    },
+
     sunshineHeld: async () => Number((await rows("SELECT COUNT(*) AS n FROM garden_gifts WHERE kind = 'sun' AND payload = 'new'"))[0]?.n) || 0,
 
     /** Spend one sunshine drop on a plant: +3 hours of growth. */

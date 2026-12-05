@@ -194,10 +194,11 @@ export const TimerProvider = ({ children }) => {
         return () => clearInterval(intervalRef.current);
     }, [isActive, mode]);
 
-    const recordSession = (minutes, interrupted) => {
+    const recordSession = (minutes, interrupted, id) => {
         const { sessionType: type, linkedTask: task } = latest.current;
         if (type !== 'focus' || minutes < 1) return;
         sessionService.record({
+            id,
             taskId: task?.id || null,
             startAt: sessionStartRef.current || undefined,
             minutes,
@@ -236,15 +237,27 @@ export const TimerProvider = ({ children }) => {
         setMode('running');
     };
 
-    const stopTimer = () => {
-        // Stopping early still records the minutes focused (marked as interrupted).
-        const { mode: m, timeLeft: left, duration: d } = latest.current;
+    // Stopping early still records the minutes focused (marked as interrupted).
+    // With { summary: true } (the End button) a focus session of 1+ minutes ends on the session-end card,
+    // which says "12 minutes is still focus". Otherwise the timer simply goes back to setup.
+    const stopTimer = (opts) => {
+        const { mode: m, timeLeft: left, duration: d, sessionType: type, linkedTask: task } = latest.current;
+        let showSummary = false;
         if (m === 'running' || m === 'paused') {
-            recordSession(elapsedMinutes(left, d), true);
+            const mins = elapsedMinutes(left, d);
+            const sid = type === 'focus' && mins >= 1 ? uuidv4() : undefined;
+            recordSession(mins, true, sid);
+            if (opts && opts.summary === true && type === 'focus' && mins >= 1) {
+                showSummary = true;
+                setLastSession({
+                    type, minutes: mins, interrupted: true, sessionId: sid,
+                    taskId: task?.id || null, taskTitle: task?.title || null, endedAt: new Date().toISOString(),
+                });
+            }
         }
         setIsActive(false);
-        setMode('setup');
-        setTimeLeft(duration * 60);
+        setMode(showSummary ? 'completed' : 'setup');
+        setTimeLeft(showSummary ? 0 : duration * 60);
         endTimeRef.current = null;
         sessionStartRef.current = null;
         localStorage.removeItem('focus_session_start');
@@ -258,6 +271,7 @@ export const TimerProvider = ({ children }) => {
         endTimeRef.current = null;
 
         const minutesToAdd = parseInt(d, 10) || 0; // Ensure number
+        const sessionId = type === 'focus' && minutesToAdd >= 1 ? uuidv4() : null;
 
         // Only focus sessions count as focus time (breaks used to be counted too).
         if (type === 'focus') {
@@ -271,12 +285,13 @@ export const TimerProvider = ({ children }) => {
                 }
                 return [...prev, { date: todayStr, minutes: minutesToAdd }];
             });
-            recordSession(minutesToAdd, false);
+            recordSession(minutesToAdd, false, sessionId);
         }
 
         setLastSession({
             type,
             minutes: minutesToAdd,
+            sessionId,
             taskId: task?.id || null,
             taskTitle: task?.title || null,
             endedAt: new Date().toISOString(),
@@ -309,6 +324,13 @@ export const TimerProvider = ({ children }) => {
     };
     const removeParked = (id) => setParked(prev => prev.filter(p => p.id !== id));
     const clearParked = () => setParked([]);
+    // Undo for a removed thought (UI-1): put it back where it was, unless it is already there.
+    const restoreParked = (item, index) => setParked(prev => {
+        if (!item || prev.some(p => p.id === item.id)) return prev;
+        const next = [...prev];
+        next.splice(Math.max(0, Math.min(index ?? next.length, next.length)), 0, item);
+        return next;
+    });
 
     const value = {
         duration,
@@ -338,6 +360,7 @@ export const TimerProvider = ({ children }) => {
         addParked,
         removeParked,
         clearParked,
+        restoreParked,
         lastSession,
         setLastSession,
     };

@@ -7,9 +7,9 @@ import { dbQuery } from '../platform';
  * Breaks are not recorded. Later phases read this for Momentum (ANTI-1) and Weekly Recap.
  */
 export const sessionService = {
-    record: async ({ taskId = null, startAt, endAt, minutes, interrupted = false, type = 'focus' }) => {
+    record: async ({ id, taskId = null, startAt, endAt, minutes, interrupted = false, type = 'focus' }) => {
         const row = {
-            id: uuidv4(),
+            id: id || uuidv4(),
             task_id: taskId,
             start_at: startAt || new Date(Date.now() - minutes * 60000).toISOString(),
             end_at: endAt || new Date().toISOString(),

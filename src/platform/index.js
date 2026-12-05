@@ -18,6 +18,12 @@ const bridge = () => (typeof window !== 'undefined' ? window.electronAPI : undef
 /** True when running inside the Electron desktop shell. */
 export const isDesktop = () => Boolean(bridge());
 
+/**
+ * True when onboarding and Arrival should behave like a development build (nothing starts by itself).
+ * Smoke tests set SHUUCHUU_PROD_ONBOARDING=1 to exercise the real first-run path against the dev server.
+ */
+export const isDevBuild = () => Boolean(import.meta.env.DEV) && !bridge()?.testFlags?.prodOnboarding;
+
 /** Run a SQL statement against the local SQLite database. */
 export const dbQuery = async (sql, params = []) => {
     const api = bridge();
@@ -116,7 +122,7 @@ export const onTimerState = (callback) => {
     return api.onTimerState(callback);
 };
 
-/** Mini window -> main window: 'start' | 'pause' | 'resume'. */
+/** Mini window -> main window: 'start' | 'pause' | 'resume' | 'break' | 'focus'. */
 export const sendMiniCommand = (command) => {
     const api = bridge();
     if (api && typeof api.sendMiniCommand === 'function') api.sendMiniCommand(command);

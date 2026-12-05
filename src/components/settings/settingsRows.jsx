@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Sliders, Timer, Bell, LayoutGrid, Keyboard, Sparkles, ShieldCheck, LifeBuoy, FolderOpen, Download, Upload, Play, Wifi, RotateCcw } from 'lucide-react';
-import Modal from '../Modal';
+import { useConfirm } from '../../context/ConfirmContext';
+import { deleteWithUndo } from '../../utils/undo';
 import { DEFAULT_SETTINGS } from '../../context/SettingsContext';
 import { DEFAULT_ACCENT } from '../../data/themes';
 import {
     backupData, restoreData, openDataFolder, getStorageInfo, getAppVersion, sendNativeNotification, setCaptureHotkey, isDesktop,
 } from '../../platform';
 import { previewArrival } from '../arrival/arrivalEvents';
+import { previewWelcome, startTour } from '../onboarding/onboardingEvents';
 import {
     AccentPicker, ChipToggles, KeyRecorder, MusicBlock, NumberField, Segmented, Select, Switch, TimeField, comboLabel, playChime, sameCombo,
 } from './controls';
@@ -107,7 +109,7 @@ const AiTest = ({ endpoint, onChange }) => {
 
 const DataBlock = ({ notify }) => {
     const [info, setInfo] = useState(null);
-    const [confirm, setConfirm] = useState(false);
+    const confirm = useConfirm();
     const [busy, setBusy] = useState(false);
     useEffect(() => { getStorageInfo().then(setInfo); }, []);
     const mb = info ? (info.bytes / (1024 * 1024)) : 0;
@@ -121,7 +123,6 @@ const DataBlock = ({ notify }) => {
         else if (r.saved) notify(`Backup saved (${r.rows} items): ${r.filePath}`, 'success');
     };
     const restore = async () => {
-        setConfirm(false);
         setBusy(true);
         const r = await restoreData();
         setBusy(false);
@@ -129,6 +130,19 @@ const DataBlock = ({ notify }) => {
         else if (r.restored) { notify(`Restored ${r.rows} items. Reloading…`, 'success'); setTimeout(() => window.location.reload(), 900); }
         else if (r.error) notify(r.error, 'error');
     };
+    // Replaces everything, so confirm. Not a danger action: a safety copy is made first.
+    const askRestore = async () => {
+        const ok = await confirm({
+            title: 'Restore from a backup?',
+            body: 'Restoring replaces what is in the app now with the contents of the backup file. A safety copy of your current data is saved first, next to the database.',
+            tone: 'neutral',
+            confirmLabel: 'Choose a backup file',
+            cancelLabel: 'Cancel',
+            alternative: { label: 'Make a backup first', onSelect: backup },
+        });
+        if (ok) restore();
+    };
+
     return (
         <div className="st-data">
             <div className="st-data-card">
@@ -142,19 +156,9 @@ const DataBlock = ({ notify }) => {
             </div>
             <div className="st-data-actions">
                 <button type="button" className="tk-btn tk-btn-primary" onClick={backup} disabled={busy}><Download size={14} /> Back up to a file</button>
-                <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setConfirm(true)} disabled={busy}><Upload size={14} /> Restore from a file</button>
+                <button type="button" className="tk-btn tk-btn-ghost" onClick={askRestore} disabled={busy}><Upload size={14} /> Restore from a file</button>
             </div>
             <p className="st-hint">A backup includes tasks, goals, habits, notes, diary (encrypted entries stay encrypted), calendar, settings and your profile.</p>
-            <Modal isOpen={confirm} onClose={() => setConfirm(false)} title="Restore from a backup?" maxWidth="460px">
-                <div className="gl-confirm">
-                    <p>Restoring <strong>replaces</strong> what's in the app now with the contents of the backup file.</p>
-                    <p className="gl-hint">A safety copy of your current data is saved first, next to the database, so nothing is lost if you change your mind.</p>
-                    <div className="gl-confirm-actions">
-                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setConfirm(false)}>Cancel</button>
-                        <button type="button" className="tk-btn tk-btn-primary" onClick={restore}>Choose a backup file</button>
-                    </div>
-                </div>
-            </Modal>
         </div>
     );
 };
@@ -245,6 +249,14 @@ export const buildRows = (c) => {
         { id: 'arrival-preview', group: 'general', title: 'Preview Arrival', desc: 'See it now, exactly as it would appear. Nothing is saved and the day is not used up.', keywords: 'arrival preview test try startup welcome',
             control: <button type="button" className="tk-btn tk-btn-ghost" onClick={previewArrival}><Play size={13} /> Preview Arrival</button>, changed: false },
 
+        { id: 'tour', group: 'general', title: 'Take the tour again', desc: 'A 2-minute walk through the main parts of the app, on your real screens.', keywords: 'tour onboarding welcome help intro guide walkthrough learn how to start',
+            control: (
+                <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <button type="button" className="tk-btn tk-btn-ghost" onClick={startTour}><Play size={13} /> Take the tour</button>
+                    <button type="button" className="tk-btn tk-btn-ghost" onClick={previewWelcome}><Play size={13} /> Preview welcome</button>
+                </span>
+            ), changed: false },
+
         /* ---- Focus & breaks ---- */
         { id: 'focus-len', group: 'focus', title: 'Focus session', desc: 'The default length of a focus session.', keywords: 'timer focus length minutes pomodoro duration',
             control: <NumberField value={s.timer.focus} min={5} max={180} suffix="minutes" label="Focus minutes" onChange={(n) => { setNested('timer', { focus: n }); setDuration(n); }} />,
@@ -258,7 +270,11 @@ export const buildRows = (c) => {
         { id: 'music-on', group: 'focus', title: 'Music while I focus', desc: 'Play your playlist during focus sessions.', keywords: 'music focus playlist lofi audio',
             control: sw('isMusicEnabled', 'Music while I focus'), changed: s.isMusicEnabled !== D.isMusicEnabled },
         { id: 'music', group: 'focus', full: true, title: 'Your music', desc: 'Add MP3s from your computer. They stay on this computer.', keywords: 'music mp3 upload playlist tracks',
-            control: <MusicBlock playlist={s.playlist} onAdd={(t) => { addTrack(t); up({ currentTrack: t }); }} onRemove={removeTrack} notify={notify} />, changed: false },
+            control: <MusicBlock playlist={s.playlist} onAdd={(t) => { addTrack(t); up({ currentTrack: t }); }} onRemove={(id) => {
+                const before = { playlist: s.playlist, currentTrack: s.currentTrack };
+                const track = (s.playlist || []).find(t => t.id === id);
+                deleteWithUndo({ message: `Removed ${track?.name ? `"${track.name}"` : 'the track'} from your playlist.`, remove: () => removeTrack(id), restore: () => up(before) });
+            }} notify={notify} />, changed: false },
         { id: 'breaks', group: 'focus', title: 'Break reminders', desc: 'A gentle nudge to rest your eyes or stretch. Never during a focus session.', keywords: 'break reminder eyes stretch rest wellness 20-20-20',
             control: <Switch checked={s.wellness.breaks.enabled} onChange={(v) => setNested('wellness', { breaks: { ...s.wellness.breaks, enabled: v } })} label="Break reminders" />,
             changed: s.wellness.breaks.enabled !== D.wellness.breaks.enabled },

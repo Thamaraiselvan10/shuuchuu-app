@@ -1315,3 +1315,25 @@
     .tk-cats { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
     .tk-section-hint { display: none; }
 }
+
+/* ---------- Category limit note and New category dialog (UI-1) ---------- */
+
+.tk-cat-new.is-limit {
+    cursor: default;
+    opacity: 0.55;
+    border-style: solid;
+    border-color: var(--tk-line-strong);
+}
+.tk-cat-new.is-limit:hover { color: var(--text-muted); border-color: var(--tk-line-strong); background: transparent; }
+
+.tk-limit-note {
+    margin: 10px 2px 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.tk-newcat-intro { margin-bottom: 16px; }
+.tk-newcat-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.tk-newcat-label { font-size: 13px; font-weight: 600; color: var(--text-color); }
+.tk-newcat-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }

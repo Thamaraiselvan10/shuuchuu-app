@@ -2,7 +2,7 @@ import React, { useId } from 'react';
 import './wordmark.css';
 
 /*
- * The Shuuchuu wordmark (BRAND-1, D-25). Custom monoline lettering: the name only, and the stem of the
+ * The Shuuchuu wordmark (BRAND-1, D-29). Custom monoline lettering: the name only, and the stem of the
  * first "h" bends into a leaf (what you focus on grows). Brief: docs/phase-one/briefs/header-brand.md
  * The paths are the approved drawing. Do not redraw or restyle them.
  *

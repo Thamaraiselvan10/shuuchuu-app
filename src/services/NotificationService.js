@@ -77,8 +77,8 @@ export const sendNotification = (title, body, icon = '🔔') => {
         // For browser, use web Notification API
         const notification = new Notification(title, {
             body,
-            icon: '/icon.png', // Fallback icon
-            badge: '/icon.png',
+            icon: './favicon.svg', // Fallback icon
+            badge: './favicon.svg',
             tag: 'shuuchuu-motivation',
             renotify: true,
             silent: false

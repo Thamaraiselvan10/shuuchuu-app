@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { dbQuery } from "../platform";
+import { captureRows, restoreRows } from './restoreService';
 
 /*
  * Notes data (brief: docs/phase-one/briefs/notes.md).
@@ -145,6 +146,11 @@ export const noteService = {
         await dbQuery('DELETE FROM note_labels WHERE label_id = ?', [id]);
         await dbQuery('DELETE FROM labels WHERE id = ?', [id]);
     },
+
+    /** The label and its note_labels rows, for Undo (UI-1). */
+    captureLabel: (id) => captureRows([['labels', 'id = ?', [id]], ['note_labels', 'label_id = ?', [id]]]),
+    captureLink: (id) => captureRows([['note_links', 'id = ?', [id]]]),
+    restoreCaptured: (captured) => restoreRows(captured),
 
     setNoteLabels: async (noteId, labelIds) => {
         await dbQuery('DELETE FROM note_labels WHERE note_id = ?', [noteId]);

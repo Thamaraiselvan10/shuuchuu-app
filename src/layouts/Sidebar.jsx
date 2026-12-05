@@ -9,6 +9,7 @@ import useKeyboardShortcuts from '../hooks/useKeyboardShortcuts';
 import { FOOTER_ITEMS, TODAY_GLYPHS, flatItems, visibleGroups } from './navItems';
 import Wordmark from '../components/brand/Wordmark';
 import useNavSignals from './useNavSignals';
+import { SIDEBAR_PEEK_EVENT } from '../components/onboarding/onboardingEvents';
 import { ringState, sproutStage } from '../utils/navSignals';
 import './sidebar.css';
 
@@ -111,13 +112,21 @@ const Sidebar = ({ drawerOpen = false, onDrawerChange = () => {} }) => {
     useEffect(() => () => { clearTimeout(intentTimer.current); clearTimeout(leaveTimer.current); }, []);
     useEffect(() => { setHoverOpen(false); setAutoOpen(false); }, [mode, pinned, narrow]);
 
+    // The quick tour's first stop shows the names for a moment (SET-4), then lets go.
+    const [peek, setPeek] = useState(false);
+    useEffect(() => {
+        const on = (e) => setPeek(Boolean(e.detail));
+        window.addEventListener(SIDEBAR_PEEK_EVENT, on);
+        return () => window.removeEventListener(SIDEBAR_PEEK_EVENT, on);
+    }, []);
+
     let expanded;
     let hidden = false;
     let slot;
     if (narrow) { expanded = drawerOpen; hidden = !drawerOpen; slot = 'none'; }
     else if (mode === 'expanded') { expanded = true; slot = 'wide'; }
     else if (mode === 'auto') { expanded = true; hidden = !(autoOpen || drawerOpen || pinned); slot = pinned ? 'wide' : 'none'; }
-    else { expanded = pinned || hoverOpen || drawerOpen; slot = pinned ? 'wide' : 'rail'; }
+    else { expanded = pinned || hoverOpen || drawerOpen || peek; slot = pinned ? 'wide' : 'rail'; }
     const overlay = expanded && !hidden && slot !== 'wide';
 
     const onEnter = () => {
@@ -259,6 +268,7 @@ const Sidebar = ({ drawerOpen = false, onDrawerChange = () => {} }) => {
                 to={item.to}
                 end={item.end}
                 data-nav={item.id}
+                data-tour={`nav-${item.id}`}
                 className={({ isActive }) => `sb-item${isActive ? ' is-active' : ''}${isFocusItem ? ' is-focus-item' : ''}${showRing ? ' is-live' : ''}`}
                 onClick={onNavigate}
                 {...tipProps(data)}
@@ -306,6 +316,7 @@ const Sidebar = ({ drawerOpen = false, onDrawerChange = () => {} }) => {
             {drawerOpen && <div className="sb-scrim" onClick={() => onDrawerChange(false)} aria-hidden="true" />}
             <aside
                 ref={asideRef}
+                data-tour="sidebar"
                 className={`sb${expanded ? ' is-expanded' : ''}${overlay ? ' is-overlay' : ''}${hidden ? ' is-hidden' : ''}${focusing ? ' is-focusing' : ''}`}
                 onMouseEnter={onEnter}
                 onMouseLeave={onLeave}
@@ -331,7 +342,7 @@ const Sidebar = ({ drawerOpen = false, onDrawerChange = () => {} }) => {
                 <nav className="sb-scroll" aria-label="Main" ref={listRef}>
                     <span className={`sb-pill${pill.show ? ' is-shown' : ''}${pill.ready ? ' is-ready' : ''}`} style={{ transform: `translateY(${pill.y}px)`, height: pill.h }} aria-hidden="true" />
                     {groups.map(g => (
-                        <div className="sb-group" key={g.id}>
+                        <div className="sb-group" key={g.id} data-tour={`group-${g.id}`}>
                             <div className="sb-group-name" aria-hidden="true">{g.label}</div>
                             {g.items.map(renderItem)}
                         </div>

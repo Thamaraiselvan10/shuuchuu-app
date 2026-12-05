@@ -10,6 +10,8 @@ import { useGoals } from '../context/GoalsContext';
 import { useHabits } from '../context/HabitsContext';
 import { useSettings } from '../context/SettingsContext';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
+import { deleteWithUndo } from '../utils/undo';
 import { calendarService } from '../services/calendarService';
 import { sessionService } from '../services/sessionService';
 import { useSendStepToTasks } from '../components/goals/useSendStepToTasks';
@@ -62,6 +64,7 @@ const pushTo = (map, key, item) => { if (!map.has(key)) map.set(key, []); map.ge
 const Calendar = () => {
     const navigate = useNavigate();
     const { showToast } = useToast();
+    const confirm = useConfirm();
     const { settings, updateSettings } = useSettings();
     // Time format and week start come from Settings > General (applied before anything renders).
     applyCalendarPrefs(settings.general);
@@ -453,12 +456,22 @@ const Calendar = () => {
 
     /* ---------- Rest days ---------- */
 
+    // Small and reversible: remove at once, Undo puts the same rest block(s) back (UI-1).
+    const removeRest = async (ids, message) => {
+        const captured = await calendarService.captureRest(ids);
+        await deleteWithUndo({
+            message,
+            remove: async () => { await Promise.all(ids.map(id => calendarService.deleteRest(id))); await loadStatic(); },
+            restore: async () => { await calendarService.restoreCaptured(captured); await loadStatic(); },
+        });
+    };
+
     const toggleRestDay = async (day) => {
         const k = dayKey(day);
         const existing = (model.restByDay.get(k) || []).filter(r => r.all_day);
         if (existing.length) {
-            await Promise.all(existing.map(r => calendarService.deleteRest(r.id)));
-            showToast(`${format(day, 'EEEE')} is a normal day again`, 'info');
+            await removeRest(existing.map(r => r.id), `${format(day, 'EEEE')} is a normal day again.`);
+            return;
         } else {
             await calendarService.addRest({ start_at: startOfDay(day).toISOString(), end_at: addDays(startOfDay(day), 1).toISOString(), all_day: true, label: 'Rest day' });
             showToast(`${format(day, 'EEEE')} is a rest day. Nothing will be suggested there.`, 'success');
@@ -526,6 +539,55 @@ const Calendar = () => {
         showToast(`${placements.length} big rock${placements.length === 1 ? '' : 's'} on your calendar. The rest fits around them.`, 'success');
     };
 
+    /* ---------- Deleting events (UI-1) ---------- */
+
+    const deleteWholeEvent = async (ev, message) => {
+        const captured = await calendarService.captureEvent(ev.id);
+        await deleteWithUndo({
+            message,
+            remove: async () => { await calendarService.deleteEvent(ev.id); await loadStatic(); },
+            restore: async () => { await calendarService.restoreCaptured(captured); await loadStatic(); },
+        });
+    };
+
+    // One occurrence: add its day to exdates. Undo puts the old list back.
+    const deleteOneOccurrence = async (ev, day) => {
+        const before = ev.exdates || null;
+        await deleteWithUndo({
+            message: `Removed ${format(parseISO(day), 'EEE, MMM d')} from "${ev.title}".`,
+            remove: async () => { await calendarService.skipOccurrence(ev, day); await loadStatic(); },
+            restore: async () => { await calendarService.updateEvent(ev.id, { exdates: before }); await loadStatic(); },
+        });
+    };
+
+    // This day and every later one: end the series the day before. Undo puts the old end back.
+    const deleteFollowing = async (ev, day) => {
+        const before = ev.repeat_until || null;
+        await deleteWithUndo({
+            message: `"${ev.title}" now ends before ${format(parseISO(day), 'EEE, MMM d')}.`,
+            remove: async () => { await calendarService.endSeriesBefore(ev, day); await loadStatic(); },
+            restore: async () => { await calendarService.updateEvent(ev.id, { repeat_until: before }); await loadStatic(); },
+        });
+    };
+
+    /** A single event deletes at once with Undo. A repeating one asks which part: this event, this and following, or all. */
+    const deleteEvent = async (ev, occurrence) => {
+        if (!ev.repeat) { await deleteWholeEvent(ev, 'Event deleted.'); return; }
+        const day = dayKey(occurrence || toDate(ev.start_at));
+        const isFirst = day <= dayKey(toDate(ev.start_at));
+        const alternatives = [{ label: 'This event', onSelect: () => deleteOneOccurrence(ev, day) }];
+        if (!isFirst) alternatives.push({ label: 'This and following', onSelect: () => deleteFollowing(ev, day) });
+        const all = await confirm({
+            title: `Delete “${ev.title}”?`,
+            body: 'This event repeats. Choose what to remove.',
+            tone: 'danger',
+            confirmLabel: 'All events',
+            cancelLabel: 'Keep it',
+            alternatives,
+        });
+        if (all) await deleteWholeEvent(ev, 'All events in the series deleted.');
+    };
+
     /* ---------- Popover ---------- */
 
     const onItemClick = async (item, rect) => {
@@ -581,8 +643,7 @@ const Calendar = () => {
                     actions: [
                         { label: 'Edit', icon: <Pencil size={13} />, primary: true, onClick: () => setModal({ initial: { event: ev, occurrence: it.start } }) },
                         { label: 'Take notes', icon: <FileText size={13} />, onClick: () => takeNotes(ev, it.start) },
-                        { label: 'Delete this one', icon: <Trash2 size={13} />, onClick: async () => { await calendarService.skipOccurrence(ev, dayKey(it.start)); await loadStatic(); }, hidden: !ev.repeat },
-                        { label: ev.repeat ? 'Delete all' : 'Delete', icon: <Trash2 size={13} />, danger: true, onClick: async () => { await calendarService.deleteEvent(ev.id); await loadStatic(); showToast('Event deleted', 'info'); } },
+                        { label: ev.repeat ? 'Delete…' : 'Delete', icon: <Trash2 size={13} />, danger: true, onClick: () => deleteEvent(ev, it.start) },
                     ],
                 };
             }
@@ -623,7 +684,7 @@ const Calendar = () => {
                 return {
                     title: it.title, color: 'slate', emoji: '🌙',
                     lines: [it.ref.all_day ? `${format(it.start, 'EEEE')} is a rest day.` : fmtRange(it.start, it.end), 'Find a time never plans anything here.'],
-                    actions: [{ label: 'Remove rest', icon: <Trash2 size={13} />, onClick: async () => { await calendarService.deleteRest(it.ref.id); await loadStatic(); } }],
+                    actions: [{ label: 'Remove rest', icon: <Trash2 size={13} />, onClick: () => removeRest([it.ref.id], it.ref.all_day ? `${format(it.start, 'EEEE')} is a normal day again.` : 'Rest block removed.') }],
                 };
             default:
                 return { title: it.title, lines: [when], actions: [] };
@@ -792,8 +853,7 @@ const Calendar = () => {
                 initial={modal?.initial}
                 onClose={() => setModal(null)}
                 onSave={saveItem}
-                onDelete={async () => { await calendarService.deleteEvent(modal.initial.event.id); await loadStatic(); }}
-                onDeleteOne={async () => { await calendarService.skipOccurrence(modal.initial.event, dayKey(modal.initial.occurrence)); await loadStatic(); }}
+                onDelete={() => deleteEvent(modal.initial.event, modal.initial.occurrence)}
             />
             <WeekPlanner
                 isOpen={plannerOpen}

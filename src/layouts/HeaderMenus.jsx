@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Check, ChevronDown, ChevronRight, Clock, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun, User, X } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Clock, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun, User, X } from 'lucide-react';
 import { differenceInMinutes, formatDistanceToNow } from 'date-fns';
 import './headerMenus.css';
 
 /*
  * Header menus: the notification bell and the profile pill, each with its own panel.
- * Brief: docs/phase-one/briefs/profile-settings.md (header polish).
+ * Briefs: docs/phase-one/briefs/profile-settings.md (header polish), header-brand.md (NAV-2: soft dot, 28 px avatar).
  */
 
 /** Open/close with outside click and Escape; focus returns to the trigger on Escape. */
@@ -71,7 +71,7 @@ export const NotificationMenu = ({ tasks, messages, enabled, onDismissMessage, o
                 aria-expanded={open}
             >
                 {enabled ? <Bell size={18} strokeWidth={2} /> : <BellOff size={18} strokeWidth={2} />}
-                {count > 0 && <span className="hd-badge" aria-hidden="true">{count > 9 ? '9+' : count}</span>}
+                {count > 0 && <span className="hd-dot" aria-hidden="true" />}
             </button>
 
             {open && (
@@ -182,9 +182,7 @@ export const ProfileMenu = ({ profile, shortcuts, theme, setTheme, onOpenProfile
                 aria-expanded={open}
                 aria-label={unset ? 'Set up your profile' : `Profile menu for ${profile.name}`}
             >
-                <MenuAvatar profile={profile} size={34} />
-                <span className="hd-me-name">{unset ? 'Set up profile' : (profile.name || 'You')}</span>
-                <ChevronDown size={15} className="hd-chev" />
+                <MenuAvatar profile={profile} size={28} />
             </button>
 
             {open && (

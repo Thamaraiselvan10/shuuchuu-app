@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { dbQuery } from "../platform";
+import { captureRows, restoreRows } from './restoreService';
 import { htmlToText } from './noteService';
 import { encryptJSON, decryptJSON, isUnlocked } from './diaryVault';
 
@@ -142,6 +143,8 @@ export const diaryService = {
         await dbQuery('INSERT INTO stickers (id, name, src, kind, created_at) VALUES (?, ?, ?, ?, ?)', [id, name, src, 'photo', now()]);
         return id;
     },
+    captureSticker: (id) => captureRows([['stickers', 'id = ?', [id]]]),
+    restoreSticker: (captured) => restoreRows(captured),
     deleteSticker: (id) => dbQuery('DELETE FROM stickers WHERE id = ?', [id]),
 
     /* ---------- Context from the rest of the app (local only) ---------- */

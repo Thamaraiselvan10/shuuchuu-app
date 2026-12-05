@@ -313,28 +313,6 @@
 .fx-task-bar span.is-over { background: var(--tk-amber); }
 .fx-task-empty p { margin: 8px 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
 
-/* Completion */
-.fx-done { border-color: color-mix(in srgb, var(--tk-success) 35%, transparent); }
-.fx-done-head { display: flex; align-items: center; gap: 12px; }
-.fx-done-head h3 { margin: 0; font-family: var(--font-heading); font-size: 17px; font-weight: 600; }
-.fx-done-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); }
-.fx-done-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--tk-success-soft); color: var(--tk-success); flex-shrink: 0; }
-.fx-done-task { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color); }
-.fx-done-task p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; }
-.fx-done-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.fx-eyerest {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    margin-top: 14px;
-    padding: 12px;
-    border-radius: 12px;
-    background: var(--tk-info-soft);
-    color: var(--primary-color);
-}
-.fx-eyerest p { flex: 1; min-width: 160px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-color); }
-
 /* Parking lot */
 .fx-park-head { display: flex; align-items: center; justify-content: space-between; }
 .fx-park-form {
@@ -543,4 +521,145 @@
 @media (prefers-reduced-motion: reduce) {
     .fx-page *, .fx-page *::before, .fx-page *::after { animation: none !important; transition: none !important; }
     .fx-stream { display: none; }
+}
+
+/* ---------- Session End (FOCUS-4) — prefix fx-end-. Brief: docs/phase-one/briefs/session-end.md ---------- */
+
+.fx-end {
+    --fx-accent: var(--primary-color);
+    --fx-accent-2: color-mix(in srgb, var(--primary-color) 55%, #5fd0c4);
+    color: var(--text-color);
+    font-variant-numeric: tabular-nums;
+}
+.fx-end.is-break { --fx-accent: #34c77b; --fx-accent-2: #9be3b8; }
+/* White text needs a deeper green to stay readable (about 4.5:1). */
+.fx-end.is-break .fx-btn-primary { background: #178a50; }
+
+/* Overlay: a soft blur behind one centred card. Sits under Arrival (900). */
+.fx-end-back {
+    position: fixed;
+    inset: 0;
+    z-index: 850;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(8, 10, 16, 0.38);
+    -webkit-backdrop-filter: blur(7px);
+    backdrop-filter: blur(7px);
+    animation: fx-end-fade 220ms ease-out both;
+}
+[data-theme='light'] .fx-end-back { background: rgba(240, 244, 250, 0.5); }
+
+.fx-end-card.is-overlay {
+    width: min(420px, 100%);
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    padding: 30px 28px 24px;
+    border-radius: 22px;
+    background: var(--card-bg);
+    border: 1px solid var(--tk-line-strong);
+    box-shadow: 0 30px 70px -28px rgba(0, 0, 0, 0.7), 0 2px 0 rgba(255, 255, 255, 0.03) inset;
+    outline: none;
+    animation: fx-end-rise 300ms var(--tk-ease) both;
+}
+.fx-end-card.is-inline { padding: 22px 20px 18px; }
+
+.fx-end-body { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.fx-end-title { margin: 14px 0 0; font-family: var(--font-heading); font-size: 22px; font-weight: 600; line-height: 1.25; }
+.fx-end-sub { margin: 5px 0 0; font-size: 13.5px; color: var(--text-muted); }
+
+/* The ring that closes: 600 ms, once. Reduced motion: a fade only. */
+.fx-end-ring { position: relative; display: grid; place-items: center; width: 76px; height: 76px; color: var(--fx-accent); }
+.fx-end-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.fx-end-ring-track { fill: none; stroke: var(--tk-track); stroke-width: 6; }
+.fx-end-ring-bar {
+    fill: none;
+    stroke: var(--fx-accent);
+    stroke-width: 6;
+    stroke-linecap: round;
+    stroke-dashoffset: var(--to);
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--fx-accent) 40%, transparent));
+    animation: fx-end-close 600ms cubic-bezier(0.22, 0.9, 0.25, 1) both;
+}
+.fx-end-ring.is-closed { animation: fx-end-settle 600ms var(--tk-ease) both; }
+.fx-end-ring-icon { position: relative; display: grid; place-items: center; }
+@keyframes fx-end-close { from { stroke-dashoffset: var(--from); } to { stroke-dashoffset: var(--to); } }
+@keyframes fx-end-settle { 0% { transform: scale(0.94); } 70% { transform: scale(1.03); } 100% { transform: scale(1); } }
+@keyframes fx-end-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fx-end-rise { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+/* Daily goal */
+.fx-end-goal { width: 100%; max-width: 280px; margin-top: 14px; display: flex; align-items: center; gap: 10px; }
+.fx-end-goal-track { flex: 1; height: 6px; border-radius: 999px; background: var(--tk-track); overflow: hidden; }
+.fx-end-goal-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--fx-accent), var(--tk-success)); transition: width 0.6s var(--tk-ease); }
+.fx-end-goal-label { font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+
+/* Rows that only appear when they have something to say */
+.fx-end-row { width: 100%; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color); }
+.fx-end-row p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.fx-end-task p svg { vertical-align: -2px; color: var(--tk-success); }
+.fx-end-task p + .fx-end-pair { margin-top: 10px; }
+.fx-end-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.fx-end-parked { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.fx-end-rewards { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+.fx-end-rewards p { margin: 0; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12.5px; color: var(--text-muted); }
+.fx-end-rewards svg { color: var(--tk-amber); flex-shrink: 0; }
+
+/* Actions: one obvious next step, two quiet ones */
+.fx-end-actions { width: 100%; margin-top: 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.fx-end-actions .fx-btn-primary { width: 100%; max-width: 300px; }
+.fx-end-secondary { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.fx-end-link {
+    background: none;
+    border: 0;
+    padding: 4px 2px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-radius: 6px;
+}
+.fx-end-link:hover { color: var(--text-color); }
+.fx-end-link:focus-visible { outline: 2px solid var(--fx-accent); outline-offset: 2px; }
+.fx-end-parked .fx-end-link { color: var(--fx-accent); }
+
+/* Mini window */
+.fx-end-mini {
+    --fx-accent: var(--primary-color);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #fff;
+}
+.fx-end-mini .fx-end-ring { width: 56px; height: 56px; }
+.fx-end-mini-title { font-size: 1.1rem; font-weight: 600; }
+.fx-end-mini-actions { display: flex; gap: 8px; margin-top: 2px; -webkit-app-region: no-drag; }
+.fx-end-mini-btn {
+    padding: 7px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.85);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+}
+.fx-end-mini-btn:hover { background: rgba(255, 255, 255, 0.13); }
+.fx-end-mini-btn.is-primary { background: var(--primary-color); border-color: transparent; color: #fff; }
+.fx-end-mini-btn.is-primary:hover { filter: brightness(1.1); }
+
+@media (max-width: 480px) {
+    .fx-end-card.is-overlay { padding: 24px 18px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fx-end-back, .fx-end-card.is-overlay { animation: fx-end-fade 200ms ease-out both; }
+    .fx-end-ring.is-closed { animation: none; }
+    .fx-end-ring-bar { animation: fx-end-fade 300ms ease-out both; }
 }

@@ -19,7 +19,7 @@ const GoalCard = ({ goal, nextStep, onOpen, onCompleteStep, onSetStatus, onDelet
     const last = goal.last_activity_at || goal.updated_at;
 
     const menuItems = [
-        { label: 'Move to Someday', icon: <Moon size={15} />, onClick: () => onSetStatus(goal, 'someday'), hidden: status !== 'active' },
+        { label: 'Move to someday', icon: <Moon size={15} />, onClick: () => onSetStatus(goal, 'someday'), hidden: status !== 'active' },
         { label: 'Make active', icon: <Sun size={15} />, onClick: () => onSetStatus(goal, 'active'), hidden: status !== 'someday' },
         { label: 'Mark achieved', icon: <Trophy size={15} />, onClick: () => onSetStatus(goal, 'achieved'), hidden: status === 'achieved' },
         { label: 'Reopen', icon: <RotateCcw size={15} />, onClick: () => onSetStatus(goal, 'active'), hidden: status !== 'achieved' },

@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { dbQuery } from '../platform';
+import { captureRows, restoreRows } from './restoreService';
 
 /*
  * Calendar data (brief: docs/phase-one/briefs/calendar.md).
@@ -9,7 +10,7 @@ import { dbQuery } from '../platform';
 
 const now = () => new Date().toISOString();
 
-const EVENT_FIELDS = ['title', 'start_at', 'end_at', 'all_day', 'place', 'color', 'repeat', 'exdates', 'notes'];
+const EVENT_FIELDS = ['title', 'start_at', 'end_at', 'all_day', 'place', 'color', 'repeat', 'exdates', 'repeat_until', 'notes'];
 
 export const calendarService = {
     // ---------- Events ----------
@@ -37,6 +38,24 @@ export const calendarService = {
     },
 
     deleteEvent: async (id) => dbQuery('DELETE FROM events WHERE id = ?', [id]),
+
+    /** The event row, so Undo can put it back with the same id (UI-1). */
+    captureEvent: (id) => captureRows([['events', 'id = ?', [id]]]),
+    captureRest: (ids) => captureRows(ids.map(id => ['rest_blocks', 'id = ?', [id]])),
+    restoreCaptured: (captured) => restoreRows(captured),
+
+    /**
+     * End a repeating series before `dayKey` ("This and following"): the last
+     * occurrence kept is the day before. Returns the previous value for Undo.
+     */
+    endSeriesBefore: async (event, dayKey) => {
+        const [y, m, d] = dayKey.split('-').map(Number);
+        const prev = new Date(y, m - 1, d - 1);
+        const pad = (n) => String(n).padStart(2, '0');
+        const until = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}-${pad(prev.getDate())}`;
+        await calendarService.updateEvent(event.id, { repeat_until: until });
+        return until;
+    },
 
     /** Remove one occurrence of a repeating event (yyyy-MM-dd). */
     skipOccurrence: async (event, dayKey) => {

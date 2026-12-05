@@ -3,6 +3,13 @@ const path = require('path');
 const fs = require('fs');
 const dbManager = require('./database.cjs');
 
+// TEST-ONLY (tests/smoke): run against a throwaway data folder so tests never touch real data.
+// Must run before anything reads userData (database, localStorage, caches).
+if (process.env.SHUUCHUU_USER_DATA) {
+    app.setPath('userData', process.env.SHUUCHUU_USER_DATA);
+}
+const IS_TEST = process.env.SHUUCHUU_TEST === '1';
+
 // Fix for Windows Notifications to show correct App Name
 if (process.platform === 'win32') {
     app.setAppUserModelId('com.focusbro.app');
@@ -21,9 +28,11 @@ const MINI_WIDTH = 260;
 const MINI_HEIGHT = 330;
 
 const isDev = () => process.env.NODE_ENV === 'development' || !app.isPackaged;
+// TEST-ONLY: SHUUCHUU_DIST=1 loads the built dist/ over file:// (like the installed app) instead of the Vite server.
+const distMode = () => IS_TEST && process.env.SHUUCHUU_DIST === '1';
 
 function loadRenderer(win, query) {
-    if (isDev()) {
+    if (isDev() && !distMode()) {
         const qs = query ? `?${new URLSearchParams(query).toString()}` : '';
         win.loadURL(`http://localhost:5173/${qs}`);
     } else {
@@ -164,6 +173,7 @@ function showCaptureWindow() {
 
 /** (Re)register the capture hotkey. Returns false if Windows or another app already uses it. */
 function registerCaptureHotkey(accelerator) {
+    if (IS_TEST) return true; // TEST-ONLY: never grab the user's global hotkey while testing
     if (captureHotkey) {
         try { globalShortcut.unregister(captureHotkey); } catch (e) { /* not registered */ }
         captureHotkey = null;
@@ -404,6 +414,12 @@ ipcMain.handle('set-launch-at-login', (event, enabled) => {
     app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
     return { supported: true, enabled: app.getLoginItemSettings().openAtLogin };
 });
+
+// TEST-ONLY hooks (SHUUCHUU_TEST=1): flags for the renderer, and a way to open the capture box without the global hotkey.
+ipcMain.on('get-test-flags', (event) => {
+    event.returnValue = { test: IS_TEST, prodOnboarding: IS_TEST && process.env.SHUUCHUU_PROD_ONBOARDING === '1' };
+});
+if (IS_TEST) ipcMain.handle('test-show-capture', () => showCaptureWindow());
 
 // Quick capture
 ipcMain.handle('set-capture-hotkey', (event, accelerator) => registerCaptureHotkey(accelerator || null));

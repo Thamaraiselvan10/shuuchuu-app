@@ -65,7 +65,8 @@
     transition: width 200ms var(--sb-ease), transform 200ms var(--sb-ease), visibility 0s;
 }
 .sb.is-expanded { width: var(--sb-wide); }
-.sb.is-overlay { box-shadow: 10px 0 28px rgba(0, 0, 0, 0.16); }
+/* Overlay must be opaque: the header title would otherwise show through. */
+.sb.is-overlay { background: var(--card-bg); box-shadow: 10px 0 28px rgba(0, 0, 0, 0.16); }
 .sb.is-hidden {
     transform: translateX(-100%);
     visibility: hidden;

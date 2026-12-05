@@ -8,10 +8,11 @@ import { useCelebration } from '../context/CelebrationContext';
 import { useSettings } from '../context/SettingsContext';
 import HabitRow from '../components/habits/HabitRow';
 import HabitBuilder from '../components/habits/HabitBuilder';
-import HabitIntro from '../components/habits/HabitIntro';
+import { HabitIdeasRow, HabitIdeaReader } from '../components/habits/HabitIdeas';
 import { TIME_OF_DAY, dayKey, milestoneFor, scheduleLabel, strugglingHabits } from '../utils/habitInsights';
 import '../components/tasks/tasks.css';
 import '../components/goals/goals.css';
+import '../components/wellness/wellness.css';
 import '../components/habits/habits.css';
 
 /*
@@ -91,6 +92,9 @@ const Habits = () => {
 
     const [builder, setBuilder] = useState({ open: false, data: null });
     const [introOpen, setIntroOpen] = useState(false);
+    const [introStart, setIntroStart] = useState(0);
+    // HABIT-6: idea row. Open for new users, collapsed once there are 3+ habits, until the user chooses.
+    const [ideasPref, setIdeasPref] = useState(() => read('habits_ideas_collapsed', null));
     const [justChecked, setJustChecked] = useState(null);
     const [openLists, setOpenLists] = useState(() => read('habits_open_lists', { notToday: false, paused: false, archived: false }));
     const [hidden, setHidden] = useState(() => read('habits_cards_hidden', {}));
@@ -100,11 +104,13 @@ const Habits = () => {
 
     useEffect(() => write('habits_open_lists', openLists), [openLists]);
     useEffect(() => write('habits_cards_hidden', hidden), [hidden]);
+    useEffect(() => { if (ideasPref !== null) write('habits_ideas_collapsed', ideasPref); }, [ideasPref]);
 
     // First visit: intro slides (HABIT-1).
     useEffect(() => {
-        if (!loading && !read('habits_intro_seen', false)) setIntroOpen(true);
+        if (!loading && !read('habits_intro_seen', false)) openIntro(0);
     }, [loading]);
+    const openIntro = (start = 0) => { setIntroStart(start); setIntroOpen(true); };
     const closeIntro = () => {
         write('habits_intro_seen', true);
         setIntroOpen(false);
@@ -211,12 +217,20 @@ const Habits = () => {
                         <p className="tk-date">{freshStartLine()}</p>
                     </div>
                     <div className="hb-head-actions">
-                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setIntroOpen(true)}><BookOpen size={15} /> How habits work</button>
+                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => openIntro(0)}><BookOpen size={15} /> How habits work</button>
                         <button type="button" className="tk-btn tk-btn-primary tk-btn-lg" onClick={() => setBuilder({ open: true, data: null })}>
                             <Plus size={17} /> New habit
                         </button>
                     </div>
                 </header>
+
+                {!loading && (
+                    <HabitIdeasRow
+                        collapsed={ideasPref ?? habits.length >= 3}
+                        onToggle={() => setIdeasPref(!(ideasPref ?? habits.length >= 3))}
+                        onOpen={openIntro}
+                    />
+                )}
 
                 {!loading && habits.length === 0 && paused.length === 0 ? (
                     <div className="gl-empty">
@@ -225,7 +239,7 @@ const Habits = () => {
                         <p>Pick something you can do in two minutes, and tie it to something you already do every day. That's the whole trick.</p>
                         <div className="gl-empty-actions">
                             <button type="button" className="tk-btn tk-btn-primary tk-btn-lg" onClick={() => setBuilder({ open: true, data: null })}><Plus size={17} /> Build my first habit</button>
-                            <button type="button" className="tk-btn tk-btn-ghost tk-btn-lg" onClick={() => setIntroOpen(true)}><BookOpen size={16} /> How habits work</button>
+                            <button type="button" className="tk-btn tk-btn-ghost tk-btn-lg" onClick={() => openIntro(0)}><BookOpen size={16} /> How habits work</button>
                         </div>
                     </div>
                 ) : (
@@ -361,9 +375,9 @@ const Habits = () => {
                 otherHabits={allHabits}
                 onClose={() => setBuilder({ open: false, data: null })}
                 onSave={saveHabit}
-                onOpenIntro={() => setIntroOpen(true)}
+                onOpenIntro={() => openIntro(0)}
             />
-            <HabitIntro isOpen={introOpen} onClose={closeIntro} />
+            <HabitIdeaReader isOpen={introOpen} start={introStart} onClose={closeIntro} onBuild={() => { closeIntro(); if (!builder.open) setBuilder({ open: true, data: null }); }} />
         </div>
     );
 };

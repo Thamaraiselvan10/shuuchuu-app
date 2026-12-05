@@ -75,3 +75,66 @@ export const durationForTask = (task, fallback = 25) => {
 };
 
 export const shouldSuggestEyeRest = (minutes) => Number(minutes) >= EYE_REST_AFTER_MINUTES;
+
+/* ---------- Session end (FOCUS-4). Brief: docs/phase-one/briefs/session-end.md ---------- */
+
+/** 1 -> "1st", 2 -> "2nd", 11 -> "11th", 22 -> "22nd". */
+export const ordinal = (n) => {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    const last2 = v % 100;
+    if (last2 >= 11 && last2 <= 13) return `${v}th`;
+    return `${v}${({ 1: 'st', 2: 'nd', 3: 'rd' })[v % 10] || 'th'}`;
+};
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** "25 minutes of focus". An early stop is kind about it: "12 minutes is still focus". */
+export const sessionSummary = (minutes, { interrupted = false } = {}) => {
+    const m = Math.max(0, Math.round(Number(minutes) || 0));
+    if (interrupted) return `${plural(m, 'minute')} is still focus`;
+    return `${plural(m, 'minute')} of focus`;
+};
+
+const hm = (minutes) => {
+    const m = Math.max(0, Math.round(Number(minutes) || 0));
+    if (m < 60) return `${m}m`;
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return r ? `${h}h ${r}m` : `${h}h`;
+};
+
+/** "2nd session today, 1h 10m so far". */
+export const todayLine = (sessionNumber, todayMinutes) => {
+    const n = Math.max(0, Math.round(Number(sessionNumber) || 0));
+    const total = hm(todayMinutes);
+    return n > 0 ? `${ordinal(n)} session today, ${total} so far` : `${total} focused today`;
+};
+
+/** Daily goal progress, 0..100. 0 when there is no goal. */
+export const goalPercent = (todayMinutes, goalHours) => {
+    const goal = Math.max(0, Number(goalHours) || 0) * 60;
+    return goal ? clamp(Math.round((Number(todayMinutes) / goal) * 100), 0, 100) : 0;
+};
+
+/**
+ * The one obvious next step after a focus session: a break, or the 2-minute eye rest after a long session.
+ * Returns { kind: 'break' | 'eyeRest', minutes, label }.
+ */
+export const primaryAction = (minutes, breakMinutes = 5) => {
+    if (shouldSuggestEyeRest(minutes)) {
+        return { kind: 'eyeRest', minutes: EYE_REST_MINUTES, label: `Rest your eyes (${EYE_REST_MINUTES} min)` };
+    }
+    const b = Math.max(1, Math.round(Number(breakMinutes) || 5));
+    return { kind: 'break', minutes: b, label: `Take a ${b}-min break` };
+};
+
+/** The reward line from this session's ledger row (or null). Never invents numbers. */
+export const rewardLine = (row) => {
+    if (!row) return null;
+    const coins = Number(row.coins) || 0;
+    const xp = Number(row.xp) || 0;
+    if (coins > 0) return `+${coins} coins${xp > 0 ? `, +${xp} XP` : ''}`;
+    if (/daily limit/i.test(String(row.note || ''))) return 'Daily coin limit reached, XP still counts';
+    if (xp > 0) return `+${xp} XP`;
+    return null;
+};

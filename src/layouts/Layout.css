@@ -16,18 +16,15 @@
     /* If we were using absolute positioning, but we're using flex so this is less critical, but good for smoothness if logic changes */
 }
 
+/* The header is a quiet, transparent context bar (NAV-2). Its look lives in header.css. */
 .header {
-    height: 70px;
-    background-color: var(--header-bg);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border-color);
+    height: 56px;
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
-    padding: 0 30px;
-    justify-content: space-between;
+    padding: 0 24px;
     position: relative;
-    z-index: 50;
+    z-index: 100;
 }
 
 .header h2 {

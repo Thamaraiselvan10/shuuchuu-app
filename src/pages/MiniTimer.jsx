@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import FocusDial from '../components/focus/FocusDial';
+import SessionEnd from '../components/focus/SessionEnd';
 import { formatClock, remainingFraction } from '../utils/focusMath';
 import { getTimerState, onTimerState, sendMiniCommand, setMiniTimer } from '../platform';
 import '../components/tasks/tasks.css';
@@ -45,33 +46,6 @@ const iconBtn = {
     padding: 0,
 };
 
-const playSuccessSound = () => {
-    try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        const ctx = new Ctx();
-        const playNote = (freq, time, dur) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.frequency.value = freq;
-            osc.type = 'sine';
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            gain.gain.setValueAtTime(0, time);
-            gain.gain.linearRampToValueAtTime(0.1, time + 0.05);
-            gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
-            osc.start(time);
-            osc.stop(time + dur);
-        };
-        const now = ctx.currentTime;
-        playNote(523.25, now, 0.3);
-        playNote(659.25, now + 0.15, 0.3);
-        playNote(783.99, now + 0.3, 0.6);
-    } catch (e) {
-        console.error('Audio play failed', e);
-    }
-};
-
 const MiniTimer = () => {
     const [state, setState] = useState(null);
     const [quote] = useState(() => QUOTES[Math.floor(Math.random() * QUOTES.length)]);
@@ -88,14 +62,7 @@ const MiniTimer = () => {
     const duration = state?.duration || 25;
     const timeLeft = state?.timeLeft ?? duration * 60;
 
-    // Chime when the session ends while the widget is open.
-    // (Not on the first snapshot, so opening the widget on a finished session stays quiet.)
-    const prevMode = React.useRef(null);
-    useEffect(() => {
-        if (!state) return;
-        if (mode === 'completed' && prevMode.current && prevMode.current !== 'completed') playSuccessSound();
-        prevMode.current = mode;
-    }, [mode, state]);
+    // No chime here: the main window plays the one session-end chime (FOCUS-4), so it never sounds twice.
 
     const expand = () => setMiniTimer(false);
     const toggleRun = () => sendMiniCommand(mode === 'running' ? 'pause' : mode === 'paused' ? 'resume' : 'start');
@@ -144,29 +111,15 @@ const MiniTimer = () => {
             )}
 
             {mode === 'completed' ? (
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                    <div style={{ fontSize: '2.6rem' }}>🏆</div>
-                    <div style={{ fontSize: '1.15rem', color: '#00d4aa', fontWeight: 600 }}>Well done!</div>
-                    <div style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.5)' }}>Session complete</div>
-                    <button
-                        type="button"
-                        onClick={expand}
-                        style={{
-                            ...noDrag,
-                            marginTop: 6,
-                            padding: '8px 24px',
-                            background: 'linear-gradient(135deg, #00d4aa 0%, #00a8b5 100%)',
-                            border: 'none',
-                            borderRadius: 20,
-                            color: '#fff',
-                            cursor: 'pointer',
-                            fontSize: '0.85rem',
-                            fontWeight: 600,
-                        }}
-                    >
-                        Open app
-                    </button>
-                </div>
+                <SessionEnd
+                    variant="mini"
+                    type={state?.lastType || sessionType}
+                    minutes={state?.lastMinutes ?? duration}
+                    interrupted={Boolean(state?.lastInterrupted)}
+                    onBreak={() => sendMiniCommand('break')}
+                    onFocus={() => sendMiniCommand('focus')}
+                    onOpen={expand}
+                />
             ) : (
                 <>
                     <div className={`fx-mini type-${sessionType}`} style={{ flex: 1, justifyContent: 'center', gap: 4 }}>

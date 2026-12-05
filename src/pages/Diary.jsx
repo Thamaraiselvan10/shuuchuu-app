@@ -8,7 +8,8 @@ import {
     FileDown, Shuffle, Check, X, Mic, Settings2,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
-import Modal from '../components/Modal';
+import { useConfirm } from '../context/ConfirmContext';
+import { deleteWithUndo } from '../utils/undo';
 import NoteEditor from '../components/notes/NoteEditor';
 import LockScreen from '../components/diary/LockScreen';
 import { VaultSetup, VaultSettings } from '../components/diary/VaultModal';
@@ -59,6 +60,7 @@ const isEmptyEntry = (e) => e && !e.mood_score && !(e.stickers || []).length && 
 
 const Diary = () => {
     const { showToast } = useToast();
+    const confirm = useConfirm();
     const [vault, setVault] = useState(undefined);          // undefined = loading, null = no lock
     const [unlocked, setUnlocked] = useState(vaultApi.isUnlocked());
     const [entries, setEntries] = useState([]);
@@ -76,7 +78,6 @@ const Diary = () => {
     const [setupOpen, setSetupOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [exportOpen, setExportOpen] = useState(false);
-    const [confirmDelete, setConfirmDelete] = useState(null);
     const [supportHidden, setSupportHidden] = useState({});
     const [signals, setSignals] = useState({});
     const [protectHidden, setProtectHidden] = useState(() => read('diary_protect_hidden', false));
@@ -240,12 +241,30 @@ const Diary = () => {
         setMonth(parseISO(day));
     };
 
+    // Costly (the writing is gone for good): confirm. A locked diary can't reach this at all.
     const removeEntry = async (e) => {
+        const ok = await confirm({
+            title: `Delete the entry from ${format(parseISO(e.entry_date), 'EEEE, MMM d')}?`,
+            body: "The entry and its stickers are removed. This can't be undone.",
+            tone: 'danger',
+            confirmLabel: 'Delete entry',
+            cancelLabel: 'Keep it',
+        });
+        if (!ok) return;
         await diaryService.delete(e.id);
-        setConfirmDelete(null);
         if (draft?.id === e.id) setDraft(null);
         setEntries(list => list.filter(x => x.id !== e.id));
-        showToast('Entry deleted', 'info');
+        showToast('Entry deleted.', 'info');
+    };
+
+    // A photo sticker is small and reversible: delete at once, Undo restores the same id (so stickers placed in entries come back).
+    const removeSticker = async (p) => {
+        const captured = await diaryService.captureSticker(p.id);
+        await deleteWithUndo({
+            message: 'Sticker deleted.',
+            remove: async () => { await diaryService.deleteSticker(p.id); setPhotos(await diaryService.getStickers()); },
+            restore: async () => { await diaryService.restoreSticker(captured); setPhotos(await diaryService.getStickers()); },
+        });
     };
 
     const openDay = (day, id) => {
@@ -486,11 +505,11 @@ const Diary = () => {
                                                 onClose={() => setTrayOpen(false)}
                                                 onPick={(kind, value) => { update({ stickers: [...(draft.stickers || []), makePlacement(kind, value)] }); setTrayOpen(false); }}
                                                 onMake={() => { setTrayOpen(false); setMakerOpen(true); }}
-                                                onDeletePhoto={async (p) => { await diaryService.deleteSticker(p.id); setPhotos(await diaryService.getStickers()); }}
+                                                onDeletePhoto={removeSticker}
                                             />
                                         )}
                                     </span>
-                                    <button type="button" className="tk-icon-btn" onClick={() => setConfirmDelete(draft)} title="Delete entry"><Trash2 size={16} /></button>
+                                    <button type="button" className="tk-icon-btn" onClick={() => removeEntry(draft)} title="Delete entry"><Trash2 size={16} /></button>
                                 </span>
                             </div>
                             <input className="dy-entry-title" value={draft.title} onChange={(e) => update({ title: e.target.value })}
@@ -571,15 +590,6 @@ const Diary = () => {
                     if (draftRef.current) update({ stickers: [...(draftRef.current.stickers || []), makePlacement('photo', id)] });
                     showToast('Sticker saved', 'success');
                 }} />
-            <Modal isOpen={Boolean(confirmDelete)} onClose={() => setConfirmDelete(null)} title="Delete this entry?">
-                <div className="gl-confirm">
-                    <p>The entry from <strong>{confirmDelete && format(parseISO(confirmDelete.entry_date), 'EEEE, MMM d')}</strong> will be removed. This can't be undone.</p>
-                    <div className="gl-confirm-actions">
-                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setConfirmDelete(null)}>Keep it</button>
-                        <button type="button" className="tk-btn gl-btn-danger" onClick={() => removeEntry(confirmDelete)}>Delete</button>
-                    </div>
-                </div>
-            </Modal>
         </div>
     );
 };

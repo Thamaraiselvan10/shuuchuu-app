@@ -7,6 +7,9 @@
   --secondary-color: #569cd6;
   --accent-color: #4988C4;
   --primary-rgb: 73, 136, 196;
+  /* Destructive actions (UI-1). Use var(--danger); tints use --danger-rgb. */
+  --danger: #e5484d;
+  --danger-rgb: 229, 72, 77;
 
   --card-bg: #252526;
   --card-elevated: #2d2d30;
@@ -45,6 +48,8 @@
   --primary-color: #4988C4;
   --secondary-color: #2563eb;
   --accent-color: #4988C4;
+  --danger: #d93036;
+  --danger-rgb: 217, 48, 54;
   --card-bg: #ffffff;
   --card-elevated: #f3f4f6;
   --glass-border: 1px solid rgba(0, 0, 0, 0.06);

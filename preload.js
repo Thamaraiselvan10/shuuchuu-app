@@ -2,6 +2,8 @@ console.log("PRELOAD SCRIPT LOADED");
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+    // TEST-ONLY flags (always false outside SHUUCHUU_TEST=1)
+    testFlags: ipcRenderer.sendSync('get-test-flags'),
     dbQuery: (sql, params) => ipcRenderer.invoke('db-query', sql, params),
     invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
 

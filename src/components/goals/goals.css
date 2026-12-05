@@ -13,7 +13,7 @@
     --gl-good-soft: rgba(62, 207, 142, 0.14);
     --gl-amber: #f0b44c;
     --gl-amber-soft: rgba(240, 180, 76, 0.13);
-    --gl-danger: #e5604a;
+    --gl-danger: var(--danger);
     --gl-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 14px 34px -20px rgba(0, 0, 0, 0.7);
     --gl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -27,7 +27,7 @@
     --gl-good-soft: rgba(20, 138, 90, 0.11);
     --gl-amber: #a4680f;
     --gl-amber-soft: rgba(217, 150, 40, 0.14);
-    --gl-danger: #c2412b;
+    --gl-danger: var(--danger);
     --gl-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 14px 34px -22px rgba(16, 24, 40, 0.22);
 }
 
@@ -198,40 +198,6 @@
 .gl-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .gl-avatar-more { background: var(--gl-track); color: var(--text-muted); font-size: 10px; }
 
-/* Menu */
-.gl-menu { position: relative; }
-.gl-menu-pop {
-    position: absolute;
-    top: calc(100% + 4px);
-    z-index: 30;
-    min-width: 180px;
-    padding: 5px;
-    border-radius: 12px;
-    background: var(--card-elevated);
-    border: 1px solid var(--gl-line-strong);
-    box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.55);
-    display: flex;
-    flex-direction: column;
-    animation: gl-pop 0.14s var(--gl-ease);
-}
-.gl-menu-pop.align-right { right: 0; }
-.gl-menu-pop.align-left { left: 0; }
-.gl-menu-item {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    padding: 8px 10px;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text-color);
-    font: inherit;
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-}
-.gl-menu-item:hover { background: var(--gl-hover); }
-.gl-menu-item.is-danger { color: var(--gl-danger); }
 @keyframes gl-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 
 /* Horizon chip */
@@ -1145,7 +1111,7 @@ button.gl-horizon { cursor: pointer; }
 .gl-chip:focus-visible, .gl-seg-btn:focus-visible, .gl-tab:focus-visible, .gl-check:focus-visible,
 .gl-jp-node:focus-visible, .gl-send:focus-visible, .gl-emoji:focus-visible, .gl-swatch:focus-visible,
 .gl-wiz-step:focus-visible, .gl-step-title:focus-visible, .gl-hero-why:focus-visible, .gl-back:focus-visible,
-.gl-next-chip-text:focus-visible, .gl-card-new:focus-visible, .gl-menu-item:focus-visible {
+.gl-next-chip-text:focus-visible, .gl-card-new:focus-visible {
     outline: 2px solid var(--gl-c, var(--primary-color));
     outline-offset: 2px;
 }

@@ -5,7 +5,7 @@ import { ArrowLeft, Pencil, Pause, Play, Archive, RotateCcw, Trash2, UserPlus, T
 import { useHabits } from '../context/HabitsContext';
 import { useGoals } from '../context/GoalsContext';
 import { useToast } from '../context/ToastContext';
-import Modal from '../components/Modal';
+import { useConfirm } from '../context/ConfirmContext';
 import Menu from '../components/goals/Menu';
 import HabitBuilder from '../components/habits/HabitBuilder';
 import { StrengthMeter } from '../components/habits/HabitRow';
@@ -23,6 +23,7 @@ const HabitDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { showToast } = useToast();
+    const confirm = useConfirm();
     const { goals } = useGoals();
     const {
         allHabits, loading, updateHabit, deleteHabit, setHabitLog,
@@ -30,7 +31,6 @@ const HabitDetails = () => {
     } = useHabits();
     const habit = allHabits.find(h => h.id === id) || null;
     const [editOpen, setEditOpen] = useState(false);
-    const [confirmDelete, setConfirmDelete] = useState(false);
 
     useEffect(() => {
         if (!loading && !habit) navigate('/habits', { replace: true });
@@ -53,8 +53,20 @@ const HabitDetails = () => {
         await setHabitLog(habit.id, cell.date, NEXT_KIND[cell.state] ?? null);
     };
 
-    const remove = async () => {
+    // Costly (the history goes too): confirm, with Archive as the gentler path.
+    const askDelete = async () => {
+        const days = habit.logs.length;
+        const ok = await confirm({
+            title: `Delete “${habit.title}”?`,
+            body: `Removes the habit and ${days} ${days === 1 ? 'day' : 'days'} of history. This can't be undone.`,
+            tone: 'danger',
+            confirmLabel: 'Delete habit',
+            cancelLabel: 'Keep it',
+            alternative: status !== 'archived' ? { label: 'Archive instead', onSelect: () => archiveHabit(habit.id) } : null,
+        });
+        if (!ok) return;
         await deleteHabit(habit.id);
+        showToast('Habit deleted.', 'success');
         navigate('/habits');
     };
 
@@ -63,7 +75,7 @@ const HabitDetails = () => {
         { label: 'Resume', icon: <Play size={15} />, onClick: () => resumeHabit(habit), hidden: status !== 'paused' },
         { label: 'Archive', icon: <Archive size={15} />, onClick: () => archiveHabit(habit.id), hidden: status === 'archived' },
         { label: 'Restore', icon: <RotateCcw size={15} />, onClick: () => unarchiveHabit(habit.id), hidden: status !== 'archived' },
-        { label: 'Delete', icon: <Trash2 size={15} />, onClick: () => setConfirmDelete(true), danger: true },
+        { label: 'Delete', icon: <Trash2 size={15} />, onClick: askDelete, danger: true },
     ];
 
     const monthLabels = cells.map((col, i) => {
@@ -208,20 +220,6 @@ const HabitDetails = () => {
                 onClose={() => setEditOpen(false)}
                 onSave={async (data) => { await updateHabit(habit.id, data); showToast('Habit updated', 'success'); }}
             />
-
-            <Modal isOpen={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete habit?">
-                <div className="gl-confirm">
-                    <p>This removes <strong>{habit.title}</strong> and all {habit.logs.length} days of history. This can't be undone.</p>
-                    <p className="gl-hint">Done with it for now? <em>Archive</em> keeps the history and hides it from Today.</p>
-                    <div className="gl-confirm-actions">
-                        {status !== 'archived' && (
-                            <button type="button" className="tk-btn tk-btn-ghost" onClick={() => { setConfirmDelete(false); archiveHabit(habit.id); }}>Archive instead</button>
-                        )}
-                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
-                        <button type="button" className="tk-btn gl-btn-danger" onClick={remove}>Delete</button>
-                    </div>
-                </div>
-            </Modal>
         </div>
     );
 };

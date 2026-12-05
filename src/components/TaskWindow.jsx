@@ -67,7 +67,7 @@ const FILTER_GROUPS = [
 const openMenuFromButton = (e, task, onContextMenu) => {
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
-    onContextMenu?.({ preventDefault: () => {}, clientX: r.left, clientY: r.bottom + 4 }, task);
+    onContextMenu?.({ preventDefault: () => {}, rect: r, clientX: r.left, clientY: r.bottom + 4 }, task);
 };
 
 const CheckButton = ({ task, onStatusChange, size = 20 }) => {

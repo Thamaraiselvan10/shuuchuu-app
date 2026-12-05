@@ -4,6 +4,7 @@ import { taskService } from '../services/taskService';
 import { useCelebration } from './CelebrationContext';
 import { useSettings } from './SettingsContext';
 import { dayKey, isInTodayFocus } from '../utils/taskInsights';
+import { deleteWithUndo } from '../utils/undo';
 
 const TasksContext = createContext();
 
@@ -171,6 +172,16 @@ export const TasksProvider = ({ children }) => {
         }
     };
 
+    /** Delete at once and offer Undo (UI-1). Undo puts the task back with the same id. */
+    const deleteTaskWithUndo = async (id) => {
+        const captured = await taskService.capture(id);
+        await deleteWithUndo({
+            message: 'Task deleted.',
+            remove: () => deleteTask(id),
+            restore: async () => { await taskService.restore(captured); await refreshTasks(); },
+        });
+    };
+
     const checkCategoryCompletion = (taskId, upcomingStatus) => {
         if (upcomingStatus !== 'completed') return;
         const task = tasks.find(t => t.id === taskId);
@@ -249,6 +260,7 @@ export const TasksProvider = ({ children }) => {
         addTask,
         updateTask,
         deleteTask,
+        deleteTaskWithUndo,
         toggleTaskStatus,
         updateTaskStatus,
         updateTaskPriority,

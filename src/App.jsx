@@ -8,6 +8,7 @@ import { ThemeProvider } from './context/ThemeContext'
 import { SettingsProvider } from './context/SettingsContext'
 import { GoalsProvider } from './context/GoalsContext'
 import { ToastProvider } from './context/ToastContext'
+import { ConfirmProvider } from './context/ConfirmContext'
 import { CelebrationProvider } from './context/CelebrationContext'
 import { TasksProvider } from './context/TasksContext'
 import { HabitsProvider } from './context/HabitsContext'
@@ -57,10 +58,13 @@ const NavigationHandler = ({ isMiniMode, prevMiniModeRef }) => {
 // and runs the start/pause/resume buttons pressed on it.
 const MiniTimerBridge = () => {
     const timer = useTimerContext();
-    const { timeLeft, mode, duration, sessionType, linkedTask } = timer;
+    const { timeLeft, mode, duration, sessionType, linkedTask, lastSession } = timer;
+    const { settings } = useSettings();
 
     const latest = React.useRef(timer);
     latest.current = timer;
+    const latestSettings = React.useRef(settings);
+    latestSettings.current = settings;
 
     React.useEffect(() => {
         publishTimerState({
@@ -69,14 +73,28 @@ const MiniTimerBridge = () => {
             duration,
             sessionType,
             linkedTaskTitle: linkedTask?.title || null,
+            // For the mini session-end card (FOCUS-4)
+            lastMinutes: lastSession?.minutes ?? null,
+            lastType: lastSession?.type || null,
+            lastInterrupted: Boolean(lastSession?.interrupted),
         });
-    }, [timeLeft, mode, duration, sessionType, linkedTask]);
+    }, [timeLeft, mode, duration, sessionType, linkedTask, lastSession]);
 
     React.useEffect(() => onMiniCommand((command) => {
         const t = latest.current;
         if (command === 'start') t.startTimer();
         else if (command === 'pause') t.pauseTimer();
         else if (command === 'resume') t.resumeTimer();
+        else if (command === 'break') {
+            // From the mini session-end card: the break length is the user's setting.
+            t.setLastSession(null);
+            t.setSessionType('shortBreak');
+            t.startTimer(Number(latestSettings.current.timer?.shortBreak) || 5);
+        } else if (command === 'focus') {
+            t.setLastSession(null);
+            t.setSessionType('focus');
+            t.startTimer(Number(latestSettings.current.timer?.focus) || 25);
+        }
     }), []);
 
     return null;
@@ -113,6 +131,7 @@ function App() {
                     <ProfileProvider>
                         <GoalsProvider>
                             <ToastProvider>
+                              <ConfirmProvider>
                                 <CelebrationProvider>
                                     <AuthProvider>
                                     <TasksProvider>
@@ -151,6 +170,7 @@ function App() {
                                     </TasksProvider>
                                 </AuthProvider>
                                 </CelebrationProvider>
+                              </ConfirmProvider>
                             </ToastProvider>
                         </GoalsProvider>
                     </ProfileProvider>

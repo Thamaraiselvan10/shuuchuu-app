@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { startOfDay } from 'date-fns';
 import {
-    Play, Pause, Square, Pin, Plus, X, Check, Music, VolumeX, Target, Hourglass, Eye, StickyNote,
-    ArrowRight, RotateCcw, Coffee, Sparkles, ListTodo,
+    Play, Pause, Square, Pin, Plus, X, Music, VolumeX, Target, Hourglass, StickyNote,
+    ArrowRight, Coffee, ListTodo,
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import { useTimerContext, SESSION_TYPES } from '../context/TimerContext';
@@ -13,13 +13,15 @@ import Modal from '../components/Modal';
 import Quote from '../components/Quote';
 import FocusDial from '../components/focus/FocusDial';
 import FocusTaskPicker from '../components/focus/FocusTaskPicker';
+import SessionEnd from '../components/focus/SessionEnd';
 import { sessionService } from '../services/sessionService';
 import { noteService, textToHtml } from '../services/noteService';
 import { isDesktop, setMiniTimer, notifyNotesChanged } from '../platform';
 import {
-    formatClock, remainingFraction, durationForTask, shouldSuggestEyeRest, EYE_REST_MINUTES, clamp, DIAL_MIN, DIAL_MAX,
+    formatClock, remainingFraction, durationForTask, clamp, DIAL_MIN, DIAL_MAX,
 } from '../utils/focusMath';
-import { formatMinutes, truncate } from '../utils/taskInsights';
+import { formatMinutes } from '../utils/taskInsights';
+import { deleteWithUndo } from '../utils/undo';
 import '../components/tasks/tasks.css';
 import '../components/focus/focus.css';
 
@@ -66,10 +68,10 @@ const FocusTime = () => {
     const {
         duration, timeLeft, mode, startTimer, pauseTimer, resumeTimer, stopTimer, setDuration, setMode,
         sessionType, setSessionType, linkedTask, setLinkedTask,
-        parked, addParked, removeParked, clearParked, lastSession, setLastSession,
+        parked, addParked, removeParked, clearParked, restoreParked, lastSession,
         getTodayMinutes, dailyGoalHours, getStreak,
     } = useTimerContext();
-    const { tasks, addTask, updateTaskStatus } = useTasks();
+    const { tasks, addTask } = useTasks();
     const { settings, updateSettings } = useSettings();
     const { showToast } = useToast();
     const { isMusicEnabled, playlist, currentTrack } = settings;
@@ -163,44 +165,12 @@ const FocusTime = () => {
         startTimer();
     };
 
-    const startAnother = () => {
-        setLastSession(null);
-        setSessionType('focus');
-        startTimer(duration);
-    };
-
-    const startEyeRest = () => {
-        setLastSession(null);
-        setSessionType('shortBreak');
-        startTimer(EYE_REST_MINUTES);
-    };
-
-    const startBreak = () => {
-        setLastSession(null);
-        setSessionType('shortBreak');
-        startTimer(SESSION_TYPES.shortBreak.defaultMinutes);
-    };
-
-    const backToSetup = () => {
-        setLastSession(null);
-        setSessionType('focus');
-        setDuration(task ? durationForTask(task, 25) : 25);
-        setMode('setup');
-    };
-
     const pinToTop = () => {
         // Minimizes the app and floats a small always-on-top timer window.
         if (isDesktop()) setMiniTimer(true);
     };
 
     /* ---------- Completion actions ---------- */
-
-    const finishTask = async () => {
-        if (!task) return;
-        await updateTaskStatus(task.id, 'completed');
-        showToast(`Done: ${truncate(task.title, 36)}`, 'success');
-        setLinkedTask(null);
-    };
 
     const parkToTask = async (p) => {
         try {
@@ -260,7 +230,7 @@ const FocusTime = () => {
         setup: isFocus ? 'Drag the ring to set your time' : 'Set your break',
         running: isFocus ? 'Focusing' : 'On a break',
         paused: 'Paused',
-        completed: completedFocus ? 'Session complete' : 'Break over',
+        completed: !completedFocus ? 'Break over' : lastSession?.interrupted ? 'Session ended' : 'Session complete',
     }[mode];
     const rules = RULES[sessionType] || RULES.focus;
 
@@ -339,7 +309,7 @@ const FocusTime = () => {
                                         <Play size={17} fill="currentColor" /> Resume
                                     </button>
                                 )}
-                                <button type="button" className="fx-btn fx-btn-ghost fx-btn-lg" onClick={stopTimer} title="End the session now. Minutes so far are still saved.">
+                                <button type="button" className="fx-btn fx-btn-ghost fx-btn-lg" onClick={() => stopTimer({ summary: true })} title="End the session now. Minutes so far are still saved.">
                                     <Square size={15} fill="currentColor" /> End
                                 </button>
                                 {isDesktop() && (
@@ -348,22 +318,6 @@ const FocusTime = () => {
                                     </button>
                                 )}
                             </>
-                        )}
-                        {mode === 'completed' && (
-                            completedFocus ? (
-                                <>
-                                    <button type="button" className="fx-btn fx-btn-primary fx-btn-lg" onClick={startBreak}>
-                                        <Coffee size={17} /> Take a 5m break
-                                    </button>
-                                    <button type="button" className="fx-btn fx-btn-ghost fx-btn-lg" onClick={startAnother}>
-                                        <RotateCcw size={16} /> Another {duration}m
-                                    </button>
-                                </>
-                            ) : (
-                                <button type="button" className="fx-btn fx-btn-primary fx-btn-lg" onClick={backToSetup}>
-                                    <Target size={17} /> Back to focus
-                                </button>
-                            )
                         )}
                     </div>
                     </div>
@@ -412,34 +366,8 @@ const FocusTime = () => {
                         )}
                     </section>
 
-                    {/* Completion */}
-                    {mode === 'completed' && completedFocus && (
-                        <section className="fx-card fx-done" aria-label="Session complete">
-                            <div className="fx-done-head">
-                                <span className="fx-done-icon"><Sparkles size={18} /></span>
-                                <div>
-                                    <h3>{lastSession?.minutes || duration} minutes of focus</h3>
-                                    <p>That's {sessionsToday} {sessionsToday === 1 ? 'session' : 'sessions'} today. Nice work.</p>
-                                </div>
-                            </div>
-                            {task && task.status !== 'completed' && (
-                                <div className="fx-done-task">
-                                    <p>Did you finish <strong>{truncate(task.title, 48)}</strong>?</p>
-                                    <div className="fx-done-actions">
-                                        <button type="button" className="tk-btn tk-btn-primary" onClick={finishTask}><Check size={14} /> Yes, it's done</button>
-                                        <button type="button" className="tk-btn tk-btn-ghost" onClick={startAnother}>Not yet, another session</button>
-                                    </div>
-                                </div>
-                            )}
-                            {shouldSuggestEyeRest(lastSession?.minutes || duration) && (
-                                <div className="fx-eyerest">
-                                    <Eye size={16} />
-                                    <p>Rest your eyes: look at something far away for {EYE_REST_MINUTES} minutes.</p>
-                                    <button type="button" className="tk-btn tk-btn-soft" onClick={startEyeRest}>Start {EYE_REST_MINUTES}m rest</button>
-                                </div>
-                            )}
-                        </section>
-                    )}
+                    {/* Session end (FOCUS-4): the same card the rest of the app shows as an overlay */}
+                    {mode === 'completed' && <SessionEnd variant="inline" />}
 
                     {/* Distraction parking lot (FOCUS-1) */}
                     {(active || parked.length > 0) && isFocus && (
@@ -469,7 +397,7 @@ const FocusTime = () => {
                                             {!active && (
                                                 <button type="button" className="fx-icon-btn sm" onClick={() => parkToTask(p)} title="Turn into a task" aria-label="Turn into a task"><ArrowRight size={14} /></button>
                                             )}
-                                            <button type="button" className="fx-icon-btn sm" onClick={() => removeParked(p.id)} title="Remove" aria-label="Remove"><X size={14} /></button>
+                                            <button type="button" className="fx-icon-btn sm" onClick={() => { const i = parked.findIndex(x => x.id === p.id); deleteWithUndo({ message: 'Thought removed.', remove: () => removeParked(p.id), restore: () => restoreParked(p, i) }); }} title="Remove" aria-label="Remove"><X size={14} /></button>
                                         </li>
                                     ))}
                                 </ul>

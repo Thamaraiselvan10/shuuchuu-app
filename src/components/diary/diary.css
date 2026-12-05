@@ -338,7 +338,7 @@
 }
 .dy-st-rot { top: -26px; left: 50%; margin-left: -10px; cursor: grab; }
 .dy-st-size { right: -10px; bottom: -10px; cursor: nwse-resize; }
-.dy-st-del { right: -10px; top: -10px; background: #e5604a; cursor: pointer; }
+.dy-st-del { right: -10px; top: -10px; background: var(--danger); cursor: pointer; }
 
 .dy-tray {
     position: absolute;
@@ -375,7 +375,7 @@
 .dy-tray-item img { width: 100%; height: 100%; object-fit: contain; }
 .dy-tray-item.is-make { border: 1.5px dashed var(--gl-line-strong); background: transparent; }
 .dy-tray-photo { position: relative; }
-.dy-tray-del { position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 50%; border: none; background: #e5604a; color: #fff; display: none; align-items: center; justify-content: center; cursor: pointer; }
+.dy-tray-del { position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 50%; border: none; background: var(--danger); color: #fff; display: none; align-items: center; justify-content: center; cursor: pointer; }
 .dy-tray-photo:hover .dy-tray-del { display: inline-flex; }
 .dy-shop { margin-top: 4px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: none; border-radius: 9px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12.5px; cursor: not-allowed; }
 

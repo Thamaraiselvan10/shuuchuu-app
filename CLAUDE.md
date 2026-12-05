@@ -35,7 +35,9 @@ index.html           Vite entry HTML
 src/
   main.jsx           React entry
   App.jsx            HashRouter and route table (all pages)
-  layouts/           Layout.jsx: app shell (header, audio, completion modal) and the small-window drawer state
+  layouts/           Layout.jsx: app shell (header, background music, session-end overlay) and the small-window drawer state
+                     Header.jsx (slim header: title/trail, search field, bell, avatar), CommandPalette.jsx (Ctrl+K: Go to,
+                     Do, Settings rows), header.css (hd- prefix, extends headerMenus.css), HeaderMenus.jsx (bell, avatar menu)
                      Sidebar (NAV-1): Sidebar.jsx, sidebar.css (sb- prefix), navItems.js (single source: groups, items,
                      icons, routes, Ctrl+1..9 order), useNavSignals.js (feeds the dots; rules in utils/navSignals.js).
                      Modes: settings.sidebar.mode rail | expanded | auto. Brief: docs/phase-one/briefs/sidebar.md
@@ -45,7 +47,10 @@ src/
   components/        Reusable UI (Modal, Button, Card, ...)
   components/tasks/  Tasks page redesign: TodayFocusPanel, FocusPicker, ProgressPanel,
                      CategoryCard, RescheduleModal, EstimatePicker, tasks.css (tk- prefix)
-  components/focus/  Focus Time redesign: FocusDial (hourglass SVG), FocusTaskPicker, focus.css (fx- prefix)
+  components/ActionMenu.jsx + actionMenu.css (am- prefix): the one "..." / right-click menu for the whole app
+                     (items, dividers, inline segmented row, keyboard, edge-aware, portal). goals/Menu.jsx wraps it.
+                     Brief: docs/phase-one/briefs/menus.md (UI-2)
+  components/focus/  Focus Time redesign: FocusDial (hourglass SVG), FocusTaskPicker, SessionEnd (FOCUS-4: overlay, inline and mini end card), focus.css (fx- prefix)
   components/settings/ Settings redesign: settingsRows.jsx (the registry: every setting is a row), controls.jsx,
                      settings.css (st- prefix). Add a setting = add a row + a default in SettingsContext.DEFAULT_SETTINGS
   components/profile/ Profile redesign: ProfileParts (identity card, year ribbon, totals), ProfileSheet, profile.css (pf- prefix)
@@ -55,7 +60,10 @@ src/
                      (global-hotkey window, ?view=capture), notes.css (nt- prefix)
   components/calendar/ Calendar redesign: TimeGrid (day/week, drag), MonthGrid, AgendaList, SidePanel,
                      ItemModal, ItemPopover, WeekPlanner, calendar.css (cl- prefix)
-  components/habits/ Habits redesign: HabitBuilder, HabitRow, HabitIntro, habits.css (hb- prefix)
+  components/habits/ Habits redesign: HabitBuilder, HabitRow, habits.css (hb- prefix). Idea cards (HABIT-6): HabitIdeas.jsx (row + reader),
+                     HabitIdeaArt.jsx (code-drawn covers), content in data/habitIdeas.js; look reuses .wl-tool from wellness.css
+  components/celebrate/ Quiet celebrations (UI-3): celebrate.css (ce- prefix). Logic in context/CelebrationContext.jsx: small wins are toasts,
+                     goal achieved / habit milestone are one moment card (waits for Arrival, Welcome/Tour, Session End). Brief: briefs/celebrations.md
   components/momentum/ Momentum (MOM): MomentumParts (level, coins, streak, quests, reward timeline, badge cards,
                      activity log), momentum.css (mo- prefix). Engine: services/rewardService.js (hash-chained
                      ledger, sync from real activity), rules + numbers: utils/rewardRules.js and docs/phase-one/ECONOMY.md.
@@ -75,11 +83,19 @@ src/
                      controller, Welcome back chip), ArrivalBeats.jsx (breath, identity, action cards, tip), arrivalEvents.js
                      (Settings Preview), arrival.css (ar- prefix). Rules: utils/arrivalRules.js (mode, once-a-day, tip of the day).
                      Shared Close-your-day actions: services/dayRitual.js (Dashboard and Arrival both use it)
+  components/onboarding/ Welcome + Quick tour (SET-4): Onboarding.jsx (controller, mounted in Layout), Welcome.jsx, Tour.jsx (spotlight),
+                     tourSteps.js (7 stops, data-tour targets), onboarding.css (ob- prefix). Rules: utils/onboardingRules.js (welcome, existing users,
+                     Arrival day-one gate); state in app_meta.onboarding via services/onboardingService.js. Brief: briefs/beta-release.md
   components/extensions/ Extensions "Coming soon" page (EXT-1): ExtensionCard, ExtensionSheet, extensions.css (ex- prefix).
                      Catalog: data/extensions.js; page: pages/Extensions.jsx; interest and suggestions stored in the
                      app_meta table via services/appMetaService.js (in backups)
   components/goals/  Goals & Projects redesign: GoalCard, GoalTimeline, GoalWizard, JourneyPath,
                      MilestonePanel (steps), GoalSidePanel, people.jsx (team slots), goals.css (gl- prefix)
+  components/Modal.jsx   Modal v2 (same API: isOpen, onClose, title, maxWidth; plus size, hideHeader, initialFocus): focus trap and return,
+                     stacked Esc, bottom sheet under 640 px. components/ConfirmDialog.jsx + context/ConfirmContext.jsx: useConfirm()
+                     for costly actions (tone, confirmLabel, cancelLabel, alternative(s), typeToConfirm). utils/undo.js: deleteWithUndo({ remove, restore,
+                     message }) for small deletes; services/restoreService.js captures rows first so Undo restores the same ids. Toasts: context/ToastContext.jsx
+                     + toast.css. Colour for destructive actions: var(--danger). Brief: docs/phase-one/briefs/dialogs.md (UI-1)
   utils/             taskInsights.js: pure rules for focus, nudges, stats (no React, no DB)
                      focusMath.js: dial angles, sand levels, eye-rest rule
                      goalInsights.js: horizon, pace forecast, stall detection, goal-gradient copy
@@ -87,11 +103,16 @@ src/
                      calendarInsights.js: repeats, overlap layout, day load, Find a time, quick-add parser
                      navSignals.js: sidebar dots (needs-you-now rules), Today glyph, sprout stage, focus ring numbers
   services/sessionService.js  Focus session records (pomodoro_sessions)
+  components/brand/  Wordmark.jsx (BRAND-1): the name as custom monoline lettering, the first h grows a leaf. Never redraw the
+                     paths (briefs/header-brand.md). Icons: scripts/make-icons.mjs -> assets/, public/favicon.svg
   platform/          index.js: the only file that touches window.electronAPI (F-1)
   ai/                tools.js: AI tool registry skeleton (F-2)
   hooks/             Custom hooks (useTimer, useKeyboardShortcuts)
   data/              Static content (articles.js, indianHolidays.js, themes.js = accent themes)
-public/              Static assets (avatars, music)
+tests/smoke/        Playwright smoke suite (npm run test:smoke): lib.mjs (launch, error watch), run.mjs, flows/ (one file per flow group).
+                     main.js honours SHUUCHUU_USER_DATA / SHUUCHUU_TEST for it only. Report: docs/phase-one/BETA_TEST_REPORT.md
+public/              Static assets (avatars, music, favicon.svg)
+assets/              App icons for Electron and the installer (generated by npm run icons)
 documentation/       Older product docs (PDFs and Project_Documentation.md)
 docs/phase-one/      Plan and build checklist (see above)
 ```
@@ -105,13 +126,15 @@ docs/phase-one/      Plan and build checklist (see above)
 5. **Respect the coin economy.** Coins are capped per day (`ANTI-2`). Do not add any reward path that skips the caps.
 6. **Goals plans, Tasks does** (D-7). Do not merge the two sections.
 7. **Do not commit unless asked.** Do not commit `.env`, `node_modules/` or `dist/`.
+8. **Deletes: small and reversible means an Undo toast (`utils/undo.js`); costly means `useConfirm` with a gentler alternative. Never `window.confirm`.**
 
 ## Known issues and traps
 
 - **Old copy in the repo: `--win32-x64/`.** This is a stale Electron build with an older copy of `src/` and `electron/`. It is tracked by git and pollutes searches. Do not edit it or search it. Ask the user before deleting it.
 - **Firebase is leftover.** `.env.example`, `firebase.json` and parts of `README.md` mention Firebase cloud sync, but `src/` does not use Firebase. The app is local-only. Do not add Firebase calls without asking.
 - **Fake local user.** `src/context/AuthContext.jsx` creates a local user and has no real sign-in. This matches the no-account rule (D-2).
-- **Missing icon.** `main.js` loads `assets/icon.png`, but the `assets/` folder is not in the repo.
+- ~~**Missing icon.**~~ Fixed (BRAND-1): `assets/` now holds `icon.png`, `icon.ico`, `tray.png`, `tray@2x.png`. Regenerate with `npm run icons` (`scripts/make-icons.mjs`).
+- **Remote alarm URLs removed.** `Layout.jsx` used to load a looping alarm from mixkit and Google. It is gone (FOCUS-4). The session-end chime is made with WebAudio in `src/utils/chime.js`, so nothing is fetched.
 - **Two `invoke` definitions in `preload.js`.** The second overrides the first. Check before changing either.
 - **Version mismatch.** `package.json` says `1.0.0`, `README.md` badge says `1.3.1`.
 
@@ -122,7 +145,9 @@ npm install             # install dependencies
 npm run dev             # Vite dev server only (web)
 npm run electron:dev    # Vite + Electron together (desktop, hot reload)
 npm run electron:build  # production build and Windows installer (output in dist/)
+npm run icons           # rebuild assets/ icons from the brand SVG (uses the project's Electron)
 npm run lint            # ESLint (no ESLint config file found in the repo yet)
+npm run test:smoke      # Playwright smoke test of every section against the real Electron app (tests/smoke/). Fresh temp data folder each run, never your real data. Needs nothing running: it starts Vite on :5173 if it is not up. Optional: `-- 3 tasks` runs only those flows, `-- --offline` blocks the network, `-- --dist` tests the built dist/ over file:// (run `npx vite build` first)
 ```
 
 ## Working style for this repo

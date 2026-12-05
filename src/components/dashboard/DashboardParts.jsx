@@ -42,7 +42,7 @@ export const NowCard = ({ phase, greeting, name, mission, date, candidates, inde
     const ActionIcon = actionIcon || ArrowRight;
 
     return (
-        <section className={`db-now is-${phase} is-${c.kind}`} aria-label="Right now">
+        <section data-tour="today-now" className={`db-now is-${phase} is-${c.kind}`} aria-label="Right now">
             <div className="db-now-top">
                 <div className="db-hello">
                     <span className="db-hello-line"><Icon size={16} /> {greeting}{name ? `, ${name}` : ''}</span>

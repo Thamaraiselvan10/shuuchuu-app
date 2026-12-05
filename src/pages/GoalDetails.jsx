@@ -5,6 +5,9 @@ import { useGoals } from '../context/GoalsContext';
 import { useTasks } from '../context/TasksContext';
 import { useHabits } from '../context/HabitsContext';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
+import { deleteWithUndo } from '../utils/undo';
+import { goalService } from '../services/goalService';
 import { useCelebration } from '../context/CelebrationContext';
 import Modal from '../components/Modal';
 import GoalWizard from '../components/goals/GoalWizard';
@@ -30,6 +33,7 @@ const GoalDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { showToast } = useToast();
+    const askConfirm = useConfirm();
     const { triggerCelebration } = useCelebration();
     const { tasks, completions } = useTasks();
     const sendStep = useSendStepToTasks();
@@ -52,7 +56,6 @@ const GoalDetails = () => {
     const [msModal, setMsModal] = useState({ open: false, data: null });
     const [finishing, setFinishing] = useState(null);
     const [note, setNote] = useState('');
-    const [confirm, setConfirm] = useState(null); // { kind: 'goal' | 'milestone' | 'step', item }
     const [whyEditing, setWhyEditing] = useState(false);
     const [whyDraft, setWhyDraft] = useState('');
 
@@ -179,7 +182,7 @@ const GoalDetails = () => {
         await refreshAll();
         const nextOpen = phases.find(p => p.id !== phase.id && p.status !== 'completed');
         if (nextOpen) setSelectedId(nextOpen.id);
-        triggerCelebration('goals');
+        triggerCelebration('goals', goal?.title);
     };
 
     const reopenMilestone = async (phase) => {
@@ -220,32 +223,51 @@ const GoalDetails = () => {
 
     /* ---------- Deletes ---------- */
 
-    const runConfirm = async () => {
-        const c = confirm;
-        setConfirm(null);
-        if (!c) return;
-        if (c.kind === 'goal') {
-            await deleteGoal(goal.id);
-            navigate('/goals');
-            return;
-        }
-        if (c.kind === 'milestone') await deletePhase(c.item.id);
-        if (c.kind === 'step') await deleteStep(c.item.id);
-        await refreshAll();
+    // The goal itself is costly: confirm, with the gentler path first.
+    const askDeleteGoal = async () => {
+        const parts = [];
+        if (phases.length) parts.push(`${phases.length} ${phases.length === 1 ? 'milestone' : 'milestones'}`);
+        if (steps.length) parts.push(`${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`);
+        const ok = await askConfirm({
+            title: `Delete “${goal.title}”?`,
+            body: `Removes the goal${parts.length ? `, ${parts.join(' and ')}` : ''} and its logbook. This can't be undone.`,
+            tone: 'danger',
+            confirmLabel: 'Delete goal',
+            cancelLabel: 'Keep it',
+            alternative: status === 'active' ? { label: 'Move to someday', onSelect: () => setStatus('someday') } : null,
+        });
+        if (!ok) return;
+        await deleteGoal(goal.id);
+        showToast('Goal deleted.', 'success');
+        navigate('/goals');
     };
 
-    const deleteStepNow = (step) => {
-        // Deleting a fresh step is low-stakes; finished or sent ones ask first.
-        if (step.done || step.task_id) setConfirm({ kind: 'step', item: step });
-        else deleteStep(step.id).then(refreshAll);
+    // Milestones and steps are small and reversible: delete at once, Undo restores the same rows (UI-1).
+    const deleteMilestone = async (phase) => {
+        const captured = await goalService.capturePhase(phase.id);
+        const n = captured.find(c => c.table === 'goal_steps')?.rows.length || 0;
+        await deleteWithUndo({
+            message: n ? `Milestone deleted, with ${n} ${n === 1 ? 'step' : 'steps'}.` : 'Milestone deleted.',
+            remove: async () => { await deletePhase(phase.id); await refreshAll(); },
+            restore: async () => { await goalService.restoreCaptured(captured); await refreshAll(); },
+        });
+    };
+
+    const deleteStepNow = async (step) => {
+        const captured = await goalService.captureStep(step.id);
+        await deleteWithUndo({
+            message: 'Step deleted.',
+            remove: async () => { await deleteStep(step.id); await refreshAll(); },
+            restore: async () => { await goalService.restoreCaptured(captured); await refreshAll(); },
+        });
     };
 
     const goalMenu = [
-        { label: 'Move to Someday', icon: <Moon size={15} />, onClick: () => setStatus('someday'), hidden: status !== 'active' },
+        { label: 'Move to someday', icon: <Moon size={15} />, onClick: () => setStatus('someday'), hidden: status !== 'active' },
         { label: 'Make active', icon: <Sun size={15} />, onClick: () => setStatus('active'), hidden: status !== 'someday' },
         { label: 'Mark achieved', icon: <Trophy size={15} />, onClick: () => setStatus('achieved'), hidden: achieved },
         { label: 'Reopen', icon: <RotateCcw size={15} />, onClick: () => setStatus('active'), hidden: !achieved },
-        { label: 'Delete goal', icon: <Trash2 size={15} />, onClick: () => setConfirm({ kind: 'goal', item: goal }), danger: true },
+        { label: 'Delete goal', icon: <Trash2 size={15} />, onClick: askDeleteGoal, danger: true },
     ];
 
     return (
@@ -333,7 +355,7 @@ const GoalDetails = () => {
                                 onReorderSteps={reorder}
                                 onSendStep={sendToTasks}
                                 onEdit={(p) => setMsModal({ open: true, data: p })}
-                                onDelete={(p) => setConfirm({ kind: 'milestone', item: p })}
+                                onDelete={deleteMilestone}
                                 onMove={moveMilestone}
                                 onFinish={(p) => { setNote(''); setFinishing(p); }}
                                 onReopen={reopenMilestone}
@@ -402,28 +424,6 @@ const GoalDetails = () => {
                     <div className="gl-confirm-actions">
                         <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setFinishing(null)}>Not yet</button>
                         <button type="button" className="tk-btn tk-btn-primary" onClick={confirmFinish}><Trophy size={14} /> Finish milestone</button>
-                    </div>
-                </div>
-            </Modal>
-
-            <Modal isOpen={Boolean(confirm)} onClose={() => setConfirm(null)} title={
-                confirm?.kind === 'goal' ? 'Delete goal?' : confirm?.kind === 'milestone' ? 'Delete milestone?' : 'Delete step?'
-            }>
-                <div className="gl-confirm">
-                    <p>
-                        {confirm?.kind === 'goal' && <>This removes <strong>{goal.title}</strong> with all its milestones, steps and logbook. This can't be undone.</>}
-                        {confirm?.kind === 'milestone' && <>This removes <strong>{confirm.item.title}</strong> and its steps.</>}
-                        {confirm?.kind === 'step' && <>Remove <strong>{confirm.item.title}</strong>?{confirm.item.task_id ? ' The task in Tasks stays.' : ''}</>}
-                    </p>
-                    {confirm?.kind === 'goal' && status === 'active' && (
-                        <p className="gl-hint">Not ready to work on it? <em>Move to Someday</em> keeps it safe instead.</p>
-                    )}
-                    <div className="gl-confirm-actions">
-                        {confirm?.kind === 'goal' && status === 'active' && (
-                            <button type="button" className="tk-btn tk-btn-ghost" onClick={() => { setConfirm(null); setStatus('someday'); }}>Move to Someday</button>
-                        )}
-                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setConfirm(null)}>Cancel</button>
-                        <button type="button" className="tk-btn gl-btn-danger" onClick={runConfirm}>Delete</button>
                     </div>
                 </div>
             </Modal>

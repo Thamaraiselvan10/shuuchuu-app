@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RotateCw, X, Upload, ShoppingBag, Trash2 } from 'lucide-react';
 import Modal from '../Modal';
 import { STARTER_STICKERS } from '../../data/diaryData';
+import { deleteWithUndo } from '../../utils/undo';
 
 /*
  * Stickers (DIARY-3, DIARY-4 starter pack).
@@ -21,13 +22,31 @@ export const StickerLayer = ({ placements, photos, onChange }) => {
     const ref = useRef(null);
     const [sel, setSel] = useState(null);
     const drag = useRef(null);
+    const latest = useRef({ placements, onChange });
+    latest.current = { placements, onChange };
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+    // Small and reversible: remove at once, Undo puts the same sticker back where it was (UI-1).
+    const removePlacement = (p) => {
+        setSel(null);
+        deleteWithUndo({
+            message: 'Sticker removed.',
+            remove: () => latest.current.onChange(latest.current.placements.filter(x => x.id !== p.id)),
+            restore: () => {
+                if (!alive.current) throw new Error('The page is no longer open');
+                const cur = latest.current.placements;
+                if (!cur.some(x => x.id === p.id)) latest.current.onChange([...cur, p]);
+            },
+        });
+    };
 
     useEffect(() => {
         const onKey = (e) => {
             if (!sel) return;
             if ((e.key === 'Delete' || e.key === 'Backspace') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) {
-                onChange(placements.filter(p => p.id !== sel));
-                setSel(null);
+                const p = placements.find(x => x.id === sel);
+                if (p) removePlacement(p);
             }
             if (e.key === 'Escape') setSel(null);
         };
@@ -88,7 +107,7 @@ export const StickerLayer = ({ placements, photos, onChange }) => {
                             <>
                                 <span className="dy-st-rot" onPointerDown={(e) => start(e, p, 'rot')} title="Rotate"><RotateCw size={11} /></span>
                                 <span className="dy-st-size" onPointerDown={(e) => start(e, p, 'size')} title="Resize" />
-                                <button type="button" className="dy-st-del" onPointerDown={(e) => e.stopPropagation()} onClick={() => { onChange(placements.filter(x => x.id !== p.id)); setSel(null); }} aria-label="Remove sticker"><X size={11} /></button>
+                                <button type="button" className="dy-st-del" onPointerDown={(e) => e.stopPropagation()} onClick={() => removePlacement(p)} aria-label="Remove sticker"><X size={11} /></button>
                             </>
                         )}
                     </div>

@@ -19,7 +19,7 @@ const KINDS = [
     { id: 'rest', label: 'Rest', icon: Moon },
 ];
 
-const ItemModal = ({ isOpen, onClose, initial, onSave, onDelete, onDeleteOne }) => {
+const ItemModal = ({ isOpen, onClose, initial, onSave, onDelete }) => {
     const editing = Boolean(initial?.event);
     const [kind, setKind] = useState('event');
     const [title, setTitle] = useState('');
@@ -150,11 +150,8 @@ const ItemModal = ({ isOpen, onClose, initial, onSave, onDelete, onDeleteOne }) 
                 <div className="gl-confirm-actions cl-form-actions">
                     {editing && (
                         <span className="cl-form-del">
-                            {initial.event.repeat && initial.occurrence && (
-                                <button type="button" className="tk-btn tk-btn-ghost" onClick={() => { onDeleteOne(); onClose(); }}>Delete this one</button>
-                            )}
                             <button type="button" className="tk-btn tk-btn-ghost cl-danger-text" onClick={() => { onDelete(); onClose(); }}>
-                                <Trash2 size={14} /> {initial.event.repeat ? 'Delete all' : 'Delete'}
+                                <Trash2 size={14} /> {initial.event.repeat ? 'Delete…' : 'Delete'}
                             </button>
                         </span>
                     )}

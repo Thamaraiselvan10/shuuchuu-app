@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { dbQuery } from "../platform";
+import { captureRows, restoreRows } from './restoreService';
 
 export const taskService = {
     getAll: async () => {
@@ -52,6 +53,10 @@ export const taskService = {
         await dbQuery('DELETE FROM tasks WHERE id = ?', [id]);
         return { success: true };
     },
+
+    /** Everything delete(id) removes, so Undo can put it back with the same ids (UI-1). */
+    capture: (id) => captureRows([['tasks', 'id = ?', [id]], ['subtasks', 'task_id = ?', [id]]]),
+    restore: (captured) => restoreRows(captured),
 
     toggleStatus: async (id, currentStatus) => {
         // 3-state cycle: pending -> progress -> completed -> pending

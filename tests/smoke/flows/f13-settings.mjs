@@ -1,0 +1,81 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, sleep } from '../lib.mjs';
+
+export const id = 'settings';
+export const title = 'Settings: theme, accent, sections, backup and restore';
+
+export async function run({ runFlow }) {
+    await runFlow(async (c) => {
+        const { page } = c;
+        await c.go('/settings');
+        await page.getByRole('heading', { name: 'General', exact: true }).waitFor();
+
+        // Theme and accent
+        await page.getByRole('radio', { name: 'Light', exact: true }).click();
+        await sleep(300);
+        const read = () => page.evaluate(() => ({ theme: localStorage.getItem('theme'), accent: localStorage.getItem('accent'), bg: getComputedStyle(document.body).backgroundColor, primary: getComputedStyle(document.documentElement).getPropertyValue('--primary-color').trim() }));
+        const light = await read();
+        expect(light.theme === 'light', `theme saved as light (got ${light.theme})`);
+        await page.getByRole('radio', { name: 'Dark', exact: true }).click();
+        await sleep(300);
+        const dark = await read();
+        expect(dark.theme === 'dark' && dark.bg !== light.bg, 'dark theme changes the page colour');
+        await page.getByRole('radio', { name: /Neon Rain/ }).click();
+        await sleep(300);
+        const neon = await read();
+        expect(neon.primary !== dark.primary && neon.accent, `accent changes the primary colour (${dark.primary} -> ${neon.primary})`);
+
+        const flip = (label) => page.locator('label.st-switch').filter({ has: page.locator(`input[aria-label="${label}"]`) }).click();
+        // Sections: switch rows hide sidebar items
+        await page.getByRole('button', { name: 'Sections', exact: true }).click();
+        const sidebarHas = (name) => page.locator('[data-tour="sidebar"]').getByRole('link', { name: new RegExp(name) }).count();
+        expect(await sidebarHas('Extensions') === 1, 'Extensions is in the sidebar');
+        await flip('Extensions in the sidebar');
+        await sleep(400);
+        expect(await sidebarHas('Extensions') === 0, 'switching it off hides Extensions');
+        await flip('Extensions in the sidebar');
+        await sleep(400);
+        expect(await sidebarHas('Extensions') === 1, 'switching it on brings it back');
+        expect(await sidebarHas('Level') === 1, 'Momentum entry is shown');
+        await flip('Momentum rewards');
+        await sleep(500);
+        expect(await sidebarHas('Level') === 0, 'turning Momentum off hides it');
+        await flip('Momentum rewards');
+        await sleep(500);
+
+        // Backup and restore
+        await c.sql("INSERT INTO tasks (id, title, created_at) VALUES ('t1', 'Backup me', datetime('now'))");
+        await page.getByRole('button', { name: 'Privacy & data' }).click();
+        const out = path.join(c.tmp, 'backup.json');
+        await c.stubDialog('save', out);
+        await page.getByRole('button', { name: 'Back up to a file' }).click();
+        await page.getByText(/Backup saved/).waitFor({ timeout: 8000 });
+        const file = JSON.parse(fs.readFileSync(out, 'utf8'));
+        expect(file.tables.tasks?.length === 1 && file.tables.tasks[0].title === 'Backup me', 'backup file holds the task');
+        expect(file.local && 'theme' in file.local, 'backup carries local settings (theme)');
+
+        await c.sql("DELETE FROM tasks");
+        await c.stubDialog('open', out);
+        await page.getByRole('button', { name: 'Restore from a file' }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Choose a backup file' }).click();
+        await page.getByText(/Restored \d+ items/).first().waitFor({ timeout: 10000 });
+        await page.waitForEvent('load', { timeout: 10000 }); // the app reloads itself after a restore
+        await page.waitForSelector('[data-tour="sidebar"]');
+        await sleep(500);
+        const back = await c.sql('SELECT title FROM tasks');
+        expect(back.length === 1 && back[0].title === 'Backup me', `restore brought the task back (got ${JSON.stringify(back)})`);
+
+        // Bad file is refused without harm
+        await c.go('/settings');
+        await page.getByRole('button', { name: 'Privacy & data' }).click();
+        const bad = path.join(c.tmp, 'bad.json');
+        fs.writeFileSync(bad, 'not json');
+        await c.stubDialog('open', bad);
+        await page.getByRole('button', { name: 'Restore from a file' }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Choose a backup file' }).click();
+        await sleep(1200);
+        expect((await c.sql('SELECT COUNT(*) AS n FROM tasks'))[0].n === 1, 'a bad file leaves the data alone');
+        await c.assertClean('settings');
+    });
+}

@@ -9,11 +9,15 @@ import { useToast } from '../../context/ToastContext';
 import { diaryService } from '../../services/diaryService';
 import { isUnlocked } from '../../services/diaryVault';
 import { isDayClosed, markDayClosed, moveFocusToTomorrow } from '../../services/dayRitual';
-import { isCaptureWindow, isMiniTimerWindow } from '../../platform';
+import { isCaptureWindow, isDevBuild, isMiniTimerWindow } from '../../platform';
 import { dayPhase, focusSuggestions } from '../../utils/dashboardInsights';
 import { completionsOnDay, dayKey, getFocusProgress } from '../../utils/taskInsights';
 import { isQuietNow } from '../../utils/quietHours';
 import { chooseMode, shouldShowToday, shouldWelcomeBack, tipOfDay } from '../../utils/arrivalRules';
+import { setArrivalOpen } from '../../hooks/useArrivalOpen';
+import { isOnboardingOpen } from '../../hooks/useOnboardingOpen';
+import { onboardingService, CHANGED_EVENT as ONBOARDING_CHANGED } from '../../services/onboardingService';
+import { holdArrival } from '../../utils/onboardingRules';
 import { PREVIEW_EVENT } from './arrivalEvents';
 import { BeginCard, BreathBeat, CloseCard, FreshCard, IdentityBeat, PlanCard, TipBeat } from './ArrivalBeats';
 import '../tasks/tasks.css';
@@ -82,6 +86,8 @@ const Arrival = () => {
         const L = live.current;
         if (special || L.loading || L.view) return;
         const t = new Date();
+        // Day one belongs to the Welcome and the Tour (SET-4): Arrival starts the next day.
+        if (!force && (isOnboardingOpen() || holdArrival({ meta: onboardingService.cached(), today: dayKey(t), dev: isDevBuild() }))) return;
         const visible = document.visibilityState === 'visible';
         const st = L.settings.startup || {};
         const running = L.isActive || L.timerMode === 'running';
@@ -91,7 +97,7 @@ const Arrival = () => {
 
         const show = shouldShowToday({
             setting: st.arrival || 'daily', now: t, lastShownDay: read(LAST_DAY_KEY), visible, special,
-            timerActive: running, quiet, dev: import.meta.env.DEV, force,
+            timerActive: running, quiet, dev: isDevBuild(), force,
         });
         if (!show) { if (!force) touchActive(); return; }
 
@@ -125,6 +131,10 @@ const Arrival = () => {
         if (special || loading) return undefined;
         open(false);
         checkWelcome();
+        // The onboarding state loads on its own; try again once it is known or has changed (SET-4).
+        onboardingService.load().then(() => open(false));
+        const onOnboarding = () => open(false);
+        window.addEventListener(ONBOARDING_CHANGED, onOnboarding);
         const onShown = () => {
             if (document.visibilityState !== 'visible') { write(LAST_SEEN_KEY, Date.now()); return; }
             open(false);
@@ -134,6 +144,7 @@ const Arrival = () => {
         window.addEventListener('focus', onShown);
         const beat = setInterval(() => { if (document.visibilityState === 'visible') write(LAST_SEEN_KEY, Date.now()); }, 60 * 1000);
         return () => {
+            window.removeEventListener(ONBOARDING_CHANGED, onOnboarding);
             document.removeEventListener('visibilitychange', onShown);
             window.removeEventListener('focus', onShown);
             clearInterval(beat);
@@ -147,6 +158,12 @@ const Arrival = () => {
         window.addEventListener(PREVIEW_EVENT, onPreview);
         return () => window.removeEventListener(PREVIEW_EVENT, onPreview);
     }, [special, open]);
+
+    // Tell Session End when Arrival is on screen, so it waits instead of stacking (FOCUS-4).
+    useEffect(() => {
+        setArrivalOpen(Boolean(view));
+        return () => setArrivalOpen(false);
+    }, [view]);
 
     // The welcome-back chip fades away by itself.
     useEffect(() => {

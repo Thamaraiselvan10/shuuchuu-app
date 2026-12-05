@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { dbQuery } from "../platform";
+import { captureRows, restoreRows } from './restoreService';
 
 /*
  * Goals & Projects data (brief: docs/phase-one/briefs/goals.md).
@@ -194,6 +195,13 @@ export const goalService = {
         await dbQuery('DELETE FROM goal_steps WHERE id = ?', [id]);
         return { success: true };
     },
+
+    // ---------- Undo (UI-1) ----------
+    // What deletePhase / deleteStep remove, captured first so Undo restores the same ids.
+
+    capturePhase: (id) => captureRows([['goal_phases', 'id = ?', [id]], ['goal_steps', 'phase_id = ?', [id]]]),
+    captureStep: (id) => captureRows([['goal_steps', 'id = ?', [id]]]),
+    restoreCaptured: (captured) => restoreRows(captured),
 
     // ---------- Logbook (goal_activity) ----------
 

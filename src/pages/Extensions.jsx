@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Lightbulb, Puzzle, ShieldCheck, Trash2 } from 'lucide-react';
 import { EXTENSIONS, EXTENSIONS_BY_ID, SHELVES } from '../data/extensions';
 import { extensionService } from '../services/appMetaService';
 import ExtensionCard from '../components/extensions/ExtensionCard';
 import ExtensionSheet from '../components/extensions/ExtensionSheet';
+import { deleteWithUndo } from '../utils/undo';
 import '../components/tasks/tasks.css';
 import '../components/extensions/extensions.css';
 
@@ -23,6 +24,8 @@ const Extensions = () => {
     const [openId, setOpenId] = useState(null);
     const [error, setError] = useState('');
     const [ready, setReady] = useState(false);
+    const ideasRef = useRef(suggestions);
+    ideasRef.current = suggestions;
 
     useEffect(() => {
         let alive = true;
@@ -51,11 +54,21 @@ const Extensions = () => {
         extensionService.setSuggestions(next).catch((err) => { console.error('Extensions: could not save', err); setError('Could not save your idea.'); });
     };
 
-    const removeIdea = (at) => {
-        const next = suggestions.filter(s => s.at !== at);
+    const saveIdeas = (next) => {
         setSuggestions(next);
-        extensionService.setSuggestions(next).catch((err) => console.error('Extensions: could not save', err));
+        return extensionService.setSuggestions(next).catch((err) => console.error('Extensions: could not save', err));
     };
+
+    // Small and reversible: remove at once, Undo puts the idea back in its place (UI-1).
+    const removeIdea = (idea) => deleteWithUndo({
+        message: 'Idea removed.',
+        remove: () => saveIdeas(ideasRef.current.filter(s => s.at !== idea.at)),
+        restore: () => {
+            const cur = ideasRef.current;
+            if (cur.some(s => s.at === idea.at)) return undefined;
+            return saveIdeas([...cur, idea].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, MAX_SUGGESTIONS));
+        },
+    });
 
     const count = EXTENSIONS.filter(x => interest[x.id]).length;
 
@@ -98,7 +111,7 @@ const Extensions = () => {
                         {suggestions.map(s => (
                             <li key={s.at}>
                                 <span>{s.text}</span>
-                                <button type="button" onClick={() => removeIdea(s.at)} aria-label={`Remove idea: ${s.text}`}><Trash2 size={13} /></button>
+                                <button type="button" onClick={() => removeIdea(s)} aria-label={`Remove idea: ${s.text}`}><Trash2 size={13} /></button>
                             </li>
                         ))}
                     </ul>

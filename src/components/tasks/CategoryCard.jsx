@@ -47,7 +47,7 @@ const CategoryCard = ({ category, stats, onOpen, onAddTask, onMore }) => {
                         onClick={(e) => {
                             e.stopPropagation();
                             const r = e.currentTarget.getBoundingClientRect();
-                            onMore({ preventDefault: () => {}, clientX: r.left, clientY: r.bottom + 4 }, category);
+                            onMore({ preventDefault: () => {}, rect: r, clientX: r.left, clientY: r.bottom + 4 }, category);
                         }}
                         aria-label={`More options for ${category.name}`}
                         title="More"

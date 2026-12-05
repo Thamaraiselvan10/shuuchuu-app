@@ -368,6 +368,13 @@ export const rewardService = {
     sync,
     getMeta,
 
+    /** The ledger row paid for one focus session (or null). Read-only: Session End shows it, never creates it. */
+    forFocusSession: async (sessionId) => {
+        if (!sessionId) return null;
+        const r = await dbQuery("SELECT coins, xp, note FROM reward_ledger WHERE source = 'focus' AND source_id = ?", [String(sessionId)]);
+        return r?.[0] || null;
+    },
+
     /** Everything the Momentum page needs. */
     getState: async () => {
         const [ledger, badgeRows, freezes, started, closed] = await Promise.all([

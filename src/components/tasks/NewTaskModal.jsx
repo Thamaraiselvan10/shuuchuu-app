@@ -144,9 +144,11 @@ const NewTaskModal = ({ isOpen, onClose, categories, initialCategory, initialToT
                                 <span aria-hidden="true">{c.icon}</span> {c.name}
                             </button>
                         ))}
-                        <button type="button" className="tk-chip is-quiet" onClick={onNewCategory}>
-                            <Plus size={13} /> New
-                        </button>
+                        {onNewCategory && (
+                            <button type="button" className="tk-chip is-quiet" onClick={onNewCategory}>
+                                <Plus size={13} /> New
+                            </button>
+                        )}
                     </div>
                 </div>
 

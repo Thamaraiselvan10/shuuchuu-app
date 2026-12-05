@@ -7,6 +7,8 @@ import {
     Target, CheckSquare, CalendarDays, CornerDownLeft,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
+import { deleteWithUndo } from '../utils/undo';
 import { useTasks } from '../context/TasksContext';
 import { useGoals } from '../context/GoalsContext';
 import { useSettings } from '../context/SettingsContext';
@@ -105,6 +107,7 @@ const Notes = () => {
     const navigate = useNavigate();
     const [params, setParams] = useSearchParams();
     const { showToast } = useToast();
+    const confirm = useConfirm();
     const { tasks, addTask } = useTasks();
     const { goals } = useGoals();
     const { settings, updateSettings } = useSettings();
@@ -279,12 +282,60 @@ const Notes = () => {
         if (reload) await load();
     };
 
+    // Trash is already reversible; the toast makes it one click (UI-1).
     const trashNote = async (note) => {
         await flush();
-        await noteService.trash(note.id);
-        if (selectedId === note.id) setSelectedId(null);
+        await deleteWithUndo({
+            message: 'Moved to Trash. Kept for 30 days.',
+            remove: async () => {
+                await noteService.trash(note.id);
+                if (selectedId === note.id) setSelectedId(null);
+                await load();
+            },
+            restore: async () => { await noteService.restore(note.id); await load(); },
+        });
+    };
+
+    // Costly: gone for good, so confirm. Keep in Trash is the gentler path.
+    const deleteNoteForever = async (note) => {
+        const ok = await confirm({
+            title: `Delete “${note.title?.trim() || 'Untitled'}” forever?`,
+            body: "It is removed from the Trash, with its labels and links. This can't be undone.",
+            tone: 'danger',
+            confirmLabel: 'Delete forever',
+            cancelLabel: 'Keep in Trash',
+        });
+        if (!ok) return;
+        await noteService.deleteForever(note.id);
+        setSelectedId(null);
         await load();
-        showToast('Moved to Trash (kept 30 days)', 'info', { action: { label: 'Undo', onClick: async () => { await noteService.restore(note.id); await load(); } } });
+        showToast('Note deleted forever.', 'info');
+    };
+
+    const emptyTrash = async () => {
+        const n = notes.filter(x => x.trashed_at).length;
+        if (!n) return;
+        const ok = await confirm({
+            title: 'Empty the Trash?',
+            body: `${n} ${n === 1 ? 'note' : 'notes'} will be deleted forever. This can't be undone.`,
+            tone: 'danger',
+            confirmLabel: 'Empty trash',
+            cancelLabel: 'Keep in Trash',
+        });
+        if (!ok) return;
+        await noteService.emptyTrash();
+        setSelectedId(null);
+        await load();
+        showToast('Trash emptied.', 'info');
+    };
+
+    const removeLink = async (chip) => {
+        const captured = await noteService.captureLink(chip.id);
+        await deleteWithUndo({
+            message: 'Link removed.',
+            remove: async () => { await noteService.removeLink(chip.id); await load(); },
+            restore: async () => { await noteService.restoreCaptured(captured); await load(); },
+        });
     };
 
     const archiveNote = async (note) => {
@@ -329,11 +380,19 @@ const Notes = () => {
         await load();
     };
 
+    // Small and reversible: the label is removed from its notes, and Undo puts it back on the same ones.
     const deleteLabel = async (label) => {
-        await noteService.deleteLabel(label.id);
-        if (view === `label:${label.id}`) setView('all');
-        await load();
-        showToast(`Label "${label.name}" removed. Its notes stay.`, 'info');
+        const captured = await noteService.captureLabel(label.id);
+        const n = captured.find(c => c.table === 'note_labels')?.rows.length || 0;
+        await deleteWithUndo({
+            message: `Label "${label.name}" deleted${n ? `, removed from ${n} ${n === 1 ? 'note' : 'notes'}` : ''}.`,
+            remove: async () => {
+                await noteService.deleteLabel(label.id);
+                if (view === `label:${label.id}`) setView('all');
+                await load();
+            },
+            restore: async () => { await noteService.restoreCaptured(captured); await load(); },
+        });
     };
 
     /* ---------- Inbox sorting ---------- */
@@ -356,7 +415,7 @@ const Notes = () => {
         await load();
     };
     const sortArchive = async (note) => { await noteService.update(note.id, { inbox: 0, archived: 1 }, { touch: false }); await load(); };
-    const sortDelete = async (note) => { await noteService.trash(note.id); await load(); };
+    const sortDelete = (note) => trashNote(note);
 
     /* ---------- Hotkey ---------- */
 
@@ -558,7 +617,7 @@ const Notes = () => {
                     {view === 'trash' && counts.trash > 0 && (
                         <div className="nt-banner is-quiet">
                             <span>Notes stay here for 30 days, then they're deleted.</span>
-                            <button type="button" className="tk-btn tk-btn-ghost cl-danger-text" onClick={async () => { await noteService.emptyTrash(); setSelectedId(null); await load(); }}>Empty trash</button>
+                            <button type="button" className="tk-btn tk-btn-ghost cl-danger-text" onClick={emptyTrash}>Empty trash</button>
                         </div>
                     )}
                     {resurface && (view === 'all' || view === 'inbox') && (
@@ -613,7 +672,7 @@ const Notes = () => {
                             {selected.trashed_at ? (
                                 <>
                                     <button type="button" className="tk-btn tk-btn-ghost" onClick={async () => { await noteService.restore(selected.id); await load(); }}><RotateCcw size={14} /> Restore</button>
-                                    <button type="button" className="tk-btn tk-btn-ghost cl-danger-text" onClick={async () => { await noteService.deleteForever(selected.id); setSelectedId(null); await load(); }}><Trash2 size={14} /> Delete forever</button>
+                                    <button type="button" className="tk-btn tk-btn-ghost cl-danger-text" onClick={() => deleteNoteForever(selected)}><Trash2 size={14} /> Delete forever</button>
                                 </>
                             ) : (
                                 <div className="nt-actions">
@@ -679,7 +738,7 @@ const Notes = () => {
                                 {linkChips(selected).map(ch => (
                                     <span key={ch.id} className={`nt-chip is-link ${ch.done ? 'is-done' : ''}`}>
                                         <button type="button" className="nt-chip-go" onClick={ch.go || undefined}>{ch.icon} {ch.label}</button>
-                                        <button type="button" onClick={async () => { await noteService.removeLink(ch.id); await load(); }} aria-label="Remove link"><X size={11} /></button>
+                                        <button type="button" onClick={() => removeLink(ch)} aria-label="Remove link"><X size={11} /></button>
                                     </span>
                                 ))}
                             </div>

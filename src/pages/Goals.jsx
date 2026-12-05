@@ -5,7 +5,7 @@ import { Plus, LayoutGrid, GanttChartSquare, Check, X, Sparkles } from 'lucide-r
 import { useGoals } from '../context/GoalsContext';
 import { useToast } from '../context/ToastContext';
 import { useCelebration } from '../context/CelebrationContext';
-import Modal from '../components/Modal';
+import { useConfirm } from '../context/ConfirmContext';
 import GoalCard from '../components/goals/GoalCard';
 import GoalTimeline from '../components/goals/GoalTimeline';
 import GoalWizard from '../components/goals/GoalWizard';
@@ -44,6 +44,7 @@ const Goals = () => {
     const navigate = useNavigate();
     const { showToast } = useToast();
     const { triggerCelebration } = useCelebration();
+    const confirm = useConfirm();
     const {
         goals, loading, addGoal, updateGoal, deleteGoal, addPhase,
         getOpenSteps, getStepsDoneSince, getAllMilestones, setStepDone, refreshGoals,
@@ -56,7 +57,6 @@ const Goals = () => {
     const [weekDone, setWeekDone] = useState([]);
     const [milestones, setMilestones] = useState([]);
     const [wizardOpen, setWizardOpen] = useState(false);
-    const [toDelete, setToDelete] = useState(null);
     const [nudgeHidden, setNudgeHidden] = useState(() => read('goals_wip_nudge_hidden', null) === todayKey());
 
     useEffect(() => write('goals_tab', tab), [tab]);
@@ -121,11 +121,24 @@ const Goals = () => {
         else showToast(status === 'someday' ? 'Moved to Someday. It will wait for you.' : 'Back in Active.', 'success');
     };
 
-    const confirmDelete = async () => {
-        if (!toDelete) return;
-        await deleteGoal(toDelete.id);
-        setToDelete(null);
-        showToast('Goal deleted', 'success');
+    // Costly (milestones, steps and the logbook go with it): confirm, with the gentler path first.
+    const askDelete = async (goal) => {
+        const phases = Number(goal.total_phases) || 0;
+        const steps = Number(goal.total_steps) || 0;
+        const parts = [];
+        if (phases) parts.push(`${phases} ${phases === 1 ? 'milestone' : 'milestones'}`);
+        if (steps) parts.push(`${steps} ${steps === 1 ? 'step' : 'steps'}`);
+        const ok = await confirm({
+            title: `Delete “${goal.title}”?`,
+            body: `Removes the goal${parts.length ? `, ${parts.join(' and ')}` : ''} and its logbook. This can't be undone.`,
+            tone: 'danger',
+            confirmLabel: 'Delete goal',
+            cancelLabel: 'Keep it',
+            alternative: goalStatus(goal) === 'active' ? { label: 'Move to Someday', onSelect: () => setStatus(goal, 'someday') } : null,
+        });
+        if (!ok) return;
+        await deleteGoal(goal.id);
+        showToast('Goal deleted.', 'success');
     };
 
     const hideNudge = () => {
@@ -238,7 +251,7 @@ const Goals = () => {
                                 onOpen={open}
                                 onCompleteStep={completeStep}
                                 onSetStatus={setStatus}
-                                onDelete={setToDelete}
+                                onDelete={askDelete}
                             />
                         ))}
                         {tab === 'active' && (
@@ -252,23 +265,6 @@ const Goals = () => {
             </div>
 
             <GoalWizard isOpen={wizardOpen} onClose={() => setWizardOpen(false)} onSave={handleCreate} areas={areas} />
-
-            <Modal isOpen={Boolean(toDelete)} onClose={() => setToDelete(null)} title="Delete goal?">
-                <div className="gl-confirm">
-                    <p>
-                        <strong>{toDelete?.title}</strong> and all its milestones, steps and logbook will be removed.
-                        This can't be undone.
-                    </p>
-                    <p className="gl-hint">Not ready to work on it? <em>Move to Someday</em> keeps it safe instead.</p>
-                    <div className="gl-confirm-actions">
-                        {toDelete && goalStatus(toDelete) === 'active' && (
-                            <button type="button" className="tk-btn tk-btn-ghost" onClick={() => { setStatus(toDelete, 'someday'); setToDelete(null); }}>Move to Someday</button>
-                        )}
-                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setToDelete(null)}>Cancel</button>
-                        <button type="button" className="tk-btn gl-btn-danger" onClick={confirmDelete}>Delete</button>
-                    </div>
-                </div>
-            </Modal>
         </div>
     );
 };

@@ -308,7 +308,14 @@ class DatabaseManager {
                 ran_at TEXT
             );
         `);
-        this.runOnce('calendar-events-from-tasks', () => {
+                // UI-1: "This and following" ends a repeating series on a day (yyyy-MM-dd, last day included).
+        try {
+            this.db.run('ALTER TABLE events ADD COLUMN repeat_until TEXT');
+            console.log('Migrated: Added repeat_until to events');
+        } catch (e) {
+            // Column exists
+        }
+this.runOnce('calendar-events-from-tasks', () => {
             // The old calendar saved events as tasks in fixed categories. Move the clearly
             // event-like ones (Event, Meeting) into the events table, once.
             const stmt = this.db.prepare("SELECT * FROM tasks WHERE category IN ('Event', 'Meeting') AND due_at IS NOT NULL");

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Header menus: notification bell + profile pill. Prefix: hd-.
+   Header menus: notification bell + avatar menu. Prefix: hd-.
    One quiet visual family: 40px controls, one border, the accent only for state.
    ========================================================================== */
 
@@ -12,8 +12,8 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    height: 40px;
-    padding: 0 6px 0 10px;
+    height: 34px;
+    padding: 0 5px 0 10px;
     border-radius: 999px;
     border: 1px solid var(--border-color);
     background: var(--card-bg);
@@ -38,41 +38,32 @@
 
 .hd-bell {
     position: relative;
-    width: 40px;
-    height: 40px;
+    width: 34px;
+    height: 34px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
     border-radius: 50%;
-    border: 1px solid var(--border-color);
-    background: var(--card-bg);
+    border: 1px solid transparent;
+    background: transparent;
     color: var(--text-muted);
     cursor: pointer;
     transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
-.hd-bell:hover { color: var(--text-color); border-color: var(--gl-line-strong, rgba(255, 255, 255, 0.16)); }
-.hd-bell.has-items { color: var(--primary-color); }
+.hd-bell:hover { color: var(--text-color); background: color-mix(in srgb, var(--text-color) 8%, transparent); }
+.hd-bell.has-items { color: var(--text-color); }
 .hd-bell.is-open { color: var(--primary-color); border-color: var(--primary-color); background: rgba(var(--primary-rgb), 0.12); }
 .hd-bell:focus-visible, .hd-me:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-.hd-badge {
+.hd-dot {
     position: absolute;
-    top: -5px;
-    right: -5px;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    box-sizing: border-box;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 999px;
+    top: 6px;
+    right: 7px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
     background: var(--primary-color);
-    color: #fff;
-    font-size: 11px;
-    font-weight: 800;
-    line-height: 1;
-    box-shadow: 0 0 0 2.5px var(--header-bg, var(--bg-gradient));
+    box-shadow: 0 0 0 2px var(--bg-gradient);
 }
 .hd-bell.is-ringing svg { animation: hd-ring 0.8s cubic-bezier(0.36, 0.07, 0.19, 0.97); transform-origin: 50% 12%; }
 @keyframes hd-ring {
@@ -156,23 +147,20 @@ button.hd-row:hover .hd-go, button.hd-row:focus-visible .hd-go { opacity: 1; tra
 .hd-me {
     display: inline-flex;
     align-items: center;
-    gap: 9px;
-    height: 40px;
-    padding: 0 12px 0 3px;
-    border-radius: 999px;
-    border: 1px solid var(--border-color);
-    background: var(--card-bg);
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid transparent;
+    background: transparent;
     color: var(--text-color);
     font: inherit;
     cursor: pointer;
     transition: border-color 0.15s ease, background 0.15s ease;
 }
-.hd-me:hover { border-color: var(--gl-line-strong, rgba(255, 255, 255, 0.16)); }
+.hd-me:hover { background: color-mix(in srgb, var(--text-color) 8%, transparent); }
 .hd-me.is-open { border-color: var(--primary-color); background: rgba(var(--primary-rgb), 0.1); }
-.hd-me-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 700; }
-.hd-me.is-unset .hd-me-name { color: var(--primary-color); }
-.hd-chev { color: var(--text-muted); transition: transform 0.18s ease; }
-.hd-me.is-open .hd-chev { transform: rotate(180deg); }
 
 .hd-avatar { flex-shrink: 0; display: inline-flex; padding: 2px; border-radius: 50%; box-sizing: border-box; background: conic-gradient(from 210deg, var(--primary-color), var(--secondary-color), var(--primary-color)); }
 .hd-avatar.is-unset { background: none; border: 1.5px dashed var(--primary-color); }
@@ -229,8 +217,6 @@ button.hd-row:hover .hd-go, button.hd-row:focus-visible .hd-go { opacity: 1; tra
 .hd-seg button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
 
 @media (max-width: 760px) {
-    .hd-me-name, .hd-chev { display: none; }
-    .hd-me { padding: 0 3px; }
     .hd-notif { width: min(380px, calc(100vw - 24px)); }
 }
 @media (prefers-reduced-motion: reduce) {

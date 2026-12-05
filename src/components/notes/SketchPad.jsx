@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2 } from 'lucide-react';
+import { deleteWithUndo } from '../../utils/undo';
 
 /*
  * Drawing space (NOTE-2). Strokes are kept as data (editable later) and
@@ -155,10 +156,15 @@ const SketchPad = ({ initialStrokes = [], onChange, autoFocus = false }) => {
         setRedo(r => r.slice(0, -1));
         commit([...strokes, s]);
     };
+    // Small and reversible: clear at once, keep the strokes in memory so Undo brings the drawing back (UI-1).
     const clear = () => {
         if (!strokes.length) return;
-        setRedo([]);
-        commit([]);
+        const before = strokes;
+        deleteWithUndo({
+            message: 'Sketch cleared.',
+            remove: () => { setRedo([]); commit([]); },
+            restore: () => commit(before),
+        });
     };
 
     useEffect(() => {

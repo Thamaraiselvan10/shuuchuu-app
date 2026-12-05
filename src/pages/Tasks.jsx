@@ -1,12 +1,17 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { AlertCircle, Plus } from 'lucide-react';
+import {
+    Plus, Play, Pin, PinOff, CheckCircle2, Circle, CalendarPlus, CalendarClock, Trash2, FolderOpen,
+} from 'lucide-react';
 import { useTasks } from '../context/TasksContext';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
+import { deleteWithUndo } from '../utils/undo';
 import { useTimerContext } from '../context/TimerContext';
-import Button from '../components/Button';
 import Modal from '../components/Modal';
+import ActionMenu from '../components/ActionMenu';
+import { moveFocusToTomorrow } from '../services/dayRitual';
 import TaskWindow from '../components/TaskWindow';
 import IconPicker from '../components/IconPicker';
 import TodayFocusPanel from '../components/tasks/TodayFocusPanel';
@@ -18,7 +23,7 @@ import NewTaskModal from '../components/tasks/NewTaskModal';
 import {
     dayKey, isInTodayFocus, getCarryOverCandidates, getFocusProgress, buildNudges,
     computeProgress, categoryStats, completionsOnDay, truncate, MAX_VISIBLE_NUDGES,
-    LEGACY_DEFAULT_CATEGORIES,
+    LEGACY_DEFAULT_CATEGORIES, rescheduleDueDate,
 } from '../utils/taskInsights';
 import '../components/tasks/tasks.css';
 
@@ -41,10 +46,11 @@ const writeStore = (key, value) => {
 
 const Tasks = () => {
     const {
-        tasks, completions, loading, addTask, deleteTask, toggleTaskStatus, updateTask,
-        updateTaskStatus, updateTaskPriority, setTodayFocus,
+        tasks, completions, loading, addTask, deleteTaskWithUndo, toggleTaskStatus, updateTask,
+        updateTaskStatus, updateTaskPriority, setTodayFocus, refreshTasks,
     } = useTasks();
     const { showToast } = useToast();
+    const confirm = useConfirm();
     const timer = useTimerContext();
     const navigate = useNavigate();
 
@@ -102,10 +108,10 @@ const Tasks = () => {
     const [isNewTaskModalOpen, setIsNewTaskModalOpen] = useState(false);
     const [isNewCategoryModalOpen, setIsNewCategoryModalOpen] = useState(false);
     const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
-    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [isPickerOpen, setIsPickerOpen] = useState(false);
     const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
-    const [isCategoryLimitModalOpen, setIsCategoryLimitModalOpen] = useState(false);
+    // One task sent to the reschedule dialog from its menu (UI-2). Null means the overdue list.
+    const [rescheduleOne, setRescheduleOne] = useState(null);
     const [isContentBlurred, setIsContentBlurred] = useState(() => {
         const saved = localStorage.getItem('isContentBlurred');
         return saved ? JSON.parse(saved) : false;
@@ -126,9 +132,6 @@ const Tasks = () => {
     useEffect(() => {
         localStorage.setItem('isContentBlurred', JSON.stringify(isContentBlurred));
     }, [isContentBlurred]);
-
-    const [itemToDelete, setItemToDelete] = useState(null);
-    const [deleteType, setDeleteType] = useState(null); // 'task' or 'category'
 
     // New task form: which category it opens with, and whether "Add to today" starts on.
     const [taskFormDefaults, setTaskFormDefaults] = useState({ category: '', toToday: false });
@@ -180,6 +183,11 @@ const Tasks = () => {
         localStorage.setItem('task_categories_v2', JSON.stringify(categories));
     }, [categories]);
 
+    // Categories the person deleted while tasks still used the name. The "add categories
+    // from existing tasks" rule below must not bring them back.
+    const [hiddenCategories, setHiddenCategories] = useState(() => readStore('task_categories_hidden_v1', []));
+    useEffect(() => { writeStore('task_categories_hidden_v1', hiddenCategories); }, [hiddenCategories]);
+
     // Save window positions
     useEffect(() => {
         localStorage.setItem('desktop_window_positions', JSON.stringify(windowPositions));
@@ -217,12 +225,12 @@ const Tasks = () => {
             setCategories(prev => {
                 const existingNames = prev.map(c => c.name);
                 const newCategories = usedCategories
-                    .filter(name => !existingNames.includes(name))
+                    .filter(name => !existingNames.includes(name) && !hiddenCategories.includes(name))
                     .map(name => ({ name, icon: getDefaultIcon(name) }));
                 return newCategories.length ? [...prev, ...newCategories] : prev;
             });
         }
-    }, [tasks]);
+    }, [tasks, hiddenCategories]);
 
     // Helper to get default icon for category name
     function getDefaultIcon(name) {
@@ -374,26 +382,8 @@ const Tasks = () => {
         }
     };
 
-    const handleDeleteTask = async (id) => {
-        setItemToDelete(id);
-        setDeleteType('task');
-        setIsDeleteModalOpen(true);
-    };
-
-    const confirmDelete = async () => {
-        if (deleteType === 'task' && itemToDelete) {
-            await deleteTask(itemToDelete);
-            showToast('Task deleted', 'success');
-        } else if (deleteType === 'category' && itemToDelete) {
-            setCategories(prev => prev.filter(c => c.name !== itemToDelete));
-            closeWindow(itemToDelete);
-            setMinimizedWindows(prev => prev.filter(n => n !== itemToDelete));
-            showToast(`Category "${itemToDelete}" deleted`, 'success');
-        }
-        setIsDeleteModalOpen(false);
-        setItemToDelete(null);
-        setDeleteType(null);
-    };
+    // Small and reversible: delete at once, offer Undo (UI-1, TASK-1).
+    const handleDeleteTask = (id) => deleteTaskWithUndo(id);
 
     const handleCompleteFocusTask = async (task) => {
         await updateTaskStatus(task.id, 'completed');
@@ -414,7 +404,9 @@ const Tasks = () => {
 
     const handleRemoveFromFocus = async (task) => {
         await setTodayFocus([task.id], false);
-        showToast(`Moved out of today. It's still in ${task.category || 'its category'}.`, 'info');
+        showToast(`Moved out of today. It's still in ${task.category || 'its category'}.`, 'info', {
+            action: { label: 'Undo', onClick: () => setTodayFocus([task.id], true) },
+        });
     };
 
     const handlePickerConfirm = async (ids) => {
@@ -454,6 +446,16 @@ const Tasks = () => {
         showToast(iso ? `New date set for ${truncate(task.title, 32)}` : 'Date removed', 'success');
     };
 
+    // Moves the focus day and the due date (if any) to tomorrow, keeping the time of day.
+    const handleMoveToTomorrow = async (task) => {
+        if (task.due_at) await updateTask(task.id, { due_at: rescheduleDueDate('tomorrow', task, now) });
+        if (task.focus_date) {
+            await moveFocusToTomorrow([task.id], []);
+            await refreshTasks();
+        }
+        showToast(`Moved to tomorrow: ${truncate(task.title, 32)}`, 'success');
+    };
+
     const toggleDoneOpen = () => {
         setDoneOpen(prev => {
             writeStore('tasks_done_today_open', !prev);
@@ -467,12 +469,8 @@ const Tasks = () => {
     const handleCreateCategory = () => {
         if (!newCategory.name.trim()) return;
 
-        // Check category limit
-        if (categories.length >= CATEGORY_LIMIT) {
-            setIsNewCategoryModalOpen(false);
-            setIsCategoryLimitModalOpen(true);
-            return;
-        }
+        // The limit is shown inline where "New category" is (atLimit); this is only a guard.
+        if (categories.length >= CATEGORY_LIMIT) return;
 
         if (categories.some(c => c.name.toLowerCase() === newCategory.name.trim().toLowerCase())) {
             showToast('Category already exists', 'error');
@@ -484,6 +482,7 @@ const Tasks = () => {
             icon: newCategory.icon || '📁'
         };
 
+        setHiddenCategories(prev => prev.filter(n => n !== category.name));
         setCategories(prev => [...prev, category]);
         setNewCategory({ name: '', icon: '📁' });
         setIsNewCategoryModalOpen(false);
@@ -505,44 +504,118 @@ const Tasks = () => {
         setPendingTaskAfterCategory(null);
     };
 
-    const handleCategoryMenu = (e, category) => {
+    // "..." buttons pass { rect }, right-clicks pass a point (UI-2).
+    const openMenu = (type, data, e) => {
         e.preventDefault();
-        setContextMenu({
-            type: 'category',
-            x: e.clientX,
-            y: e.clientY,
-            data: category
-        });
+        setContextMenu({ type, data, anchor: e.rect ? { rect: e.rect } : { x: e.clientX, y: e.clientY } });
+    };
+    const handleCategoryMenu = (e, category) => openMenu('category', category, e);
+    const handleTaskContextMenu = (e, task) => openMenu('task', task, e);
+
+    const atLimit = categories.length >= CATEGORY_LIMIT;
+    const openNewCategory = () => { if (!atLimit) setIsNewCategoryModalOpen(true); };
+
+    // Removes the category from the list and closes its window. Its tasks are not touched.
+    const removeCategory = (name) => {
+        setHiddenCategories(prev => (prev.includes(name) ? prev : [...prev, name]));
+        setCategories(prev => prev.filter(c => c.name !== name));
+        closeWindow(name);
+        setMinimizedWindows(prev => prev.filter(n => n !== name));
     };
 
-    const handleTaskContextMenu = (e, task) => {
-        e.preventDefault();
-        setContextMenu({
-            type: 'task',
-            x: e.clientX,
-            y: e.clientY,
-            data: task
-        });
-    };
-
-    const handleDeleteCategory = (category) => {
-        setItemToDelete(category.name);
-        setDeleteType('category');
-        setIsDeleteModalOpen(true);
+    const handleDeleteCategory = async (category) => {
         setContextMenu(null);
-    };
+        const { name } = category;
+        const inside = getTasksForCategory(name);
 
-    // Close context menu on click outside
-    useEffect(() => {
-        const handleClick = () => setContextMenu(null);
-        document.addEventListener('click', handleClick);
-        return () => document.removeEventListener('click', handleClick);
-    }, []);
+        if (inside.length === 0) {
+            // Empty: delete at once, Undo puts it back in the same place.
+            const index = categories.findIndex(c => c.name === name);
+            await deleteWithUndo({
+                message: `Category "${name}" deleted.`,
+                remove: () => removeCategory(name),
+                restore: () => {
+                    setHiddenCategories(prev => prev.filter(n => n !== name));
+                    setCategories(prev => {
+                        if (prev.some(c => c.name === name)) return prev;
+                        const next = [...prev];
+                        next.splice(Math.min(index, next.length), 0, category);
+                        return next;
+                    });
+                },
+            });
+            return;
+        }
+
+        const others = categories.filter(c => c.name !== name);
+        const n = inside.length;
+        const ok = await confirm({
+            title: `Delete “${name}”?`,
+            body: `${n} ${n === 1 ? 'task is' : 'tasks are'} in it. ${n === 1 ? 'It keeps' : 'They keep'} the details, but won't be listed under a category.`,
+            tone: 'danger',
+            confirmLabel: 'Delete category',
+            cancelLabel: 'Keep it',
+            alternative: others.length ? {
+                label: 'Move tasks and delete',
+                choices: others.map(c => ({ value: c.name, label: `${c.icon || ''} ${c.name}`.trim() })),
+                choiceLabel: 'Move tasks to',
+                choicePlaceholder: 'Choose a category',
+                onSelect: async (target) => {
+                    if (!target) return;
+                    for (const t of inside) await updateTask(t.id, { category: target });
+                    removeCategory(name);
+                    showToast(`${n} ${n === 1 ? 'task' : 'tasks'} moved to ${target}. "${name}" deleted.`, 'success');
+                },
+            } : null,
+        });
+        if (ok) {
+            removeCategory(name);
+            showToast(`Category "${name}" deleted`, 'success');
+        }
+    };
 
     // Get tasks for a category
     const getTasksForCategory = (categoryName) => {
         return tasks.filter(t => t.category === categoryName);
     };
+
+    // ---------- Action menus (UI-2) ----------
+    const taskMenuItems = (task) => {
+        const done = task.status === 'completed';
+        const inFocus = isInTodayFocus(task, now);
+        const hasDate = Boolean(task.due_at || task.focus_date);
+        return [
+            { label: 'Start focus', icon: <Play size={15} />, onSelect: () => handleStartFocus(task), hidden: done },
+            inFocus
+                ? { label: 'Remove from today', icon: <PinOff size={15} />, onSelect: () => handleRemoveFromFocus(task) }
+                : { label: "Add to Today's Focus", icon: <Pin size={15} />, onSelect: async () => { await setTodayFocus([task.id], true); showToast('Added to today', 'success'); }, hidden: done },
+            done
+                ? { label: 'Mark not done', icon: <Circle size={15} />, onSelect: () => updateTaskStatus(task.id, 'pending') }
+                : { label: 'Mark complete', icon: <CheckCircle2 size={15} />, onSelect: () => updateTaskStatus(task.id, 'completed') },
+            { label: 'Move to tomorrow', icon: <CalendarPlus size={15} />, hidden: done || !hasDate, onSelect: () => handleMoveToTomorrow(task) },
+            { label: 'Reschedule…', icon: <CalendarClock size={15} />, hidden: done || !task.due_at, onSelect: () => { setRescheduleOne(task); setIsRescheduleOpen(true); } },
+            {
+                type: 'segmented',
+                label: 'Priority',
+                value: Number(task.priority) || 0,
+                options: [
+                    { value: 2, label: 'High', color: 'var(--danger)' },
+                    { value: 1, label: 'Medium', color: '#e0a23a' },
+                    { value: 0, label: 'Low', color: '#43b86b' },
+                ],
+                onChange: (v) => updateTaskPriority(task.id, v),
+            },
+            'divider',
+            { label: 'Delete task', icon: <Trash2 size={15} />, danger: true, onSelect: () => handleDeleteTask(task.id) },
+        ];
+    };
+
+    const categoryMenuItems = (category) => [
+        { label: 'Open', icon: <FolderOpen size={15} />, onSelect: () => openCategoryWindow(category) },
+        { label: 'Add task', icon: <Plus size={15} />, onSelect: () => openNewTaskModal(category.name) },
+        'divider',
+        { label: 'Delete category', icon: <Trash2 size={15} />, danger: true, onSelect: () => handleDeleteCategory(category) },
+    ];
 
     return (
         <div className="desktop-container" ref={containerRef}>
@@ -626,13 +699,20 @@ const Tasks = () => {
                         ))}
                         <button
                             type="button"
-                            className="tk-cat tk-cat-new"
-                            onClick={() => setIsNewCategoryModalOpen(true)}
+                            className={`tk-cat tk-cat-new ${atLimit ? 'is-limit' : ''}`}
+                            onClick={openNewCategory}
+                            aria-disabled={atLimit}
+                            aria-describedby={atLimit ? 'tk-limit-note' : undefined}
                         >
                             <span className="tk-cat-new-icon"><Plus size={18} /></span>
                             New category
                         </button>
                     </div>
+                    {atLimit && (
+                        <p id="tk-limit-note" className="tk-limit-note" role="note">
+                            You have {CATEGORY_LIMIT} categories, the most Shuuchuu keeps. Merge or delete one to add another.
+                        </p>
+                    )}
                 </section>
             </div>
 
@@ -664,7 +744,7 @@ const Tasks = () => {
                         onPositionChange={handlePositionChange}
                         onSizeChange={handleSizeChange}
                         onTaskToggle={toggleTaskStatus}
-                        onTaskDelete={deleteTask}
+                        onTaskDelete={deleteTaskWithUndo}
                         onTaskStatusChange={updateTaskStatus}
                         onTaskPriorityChange={updateTaskPriority}
                         onAddTask={() => openNewTaskModal(window.name)}
@@ -695,70 +775,15 @@ const Tasks = () => {
                 </div>
             )}
 
-            {/* Context Menu */}
+            {/* Action menu (UI-2) */}
             {contextMenu && (
-                <div
-                    className="context-menu"
-                    style={{ top: contextMenu.y, left: contextMenu.x }}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {contextMenu.type === 'category' ? (
-                        <>
-                            <div className="context-menu-header">
-                                <span className="context-menu-icon">{contextMenu.data.icon}</span>
-                                <span className="context-menu-title">{contextMenu.data.name}</span>
-                            </div>
-                            <div className="context-divider"></div>
-                            <button className="context-btn" onClick={() => {
-                                openCategoryWindow(contextMenu.data);
-                                setContextMenu(null);
-                            }}>
-                                <span className="context-btn-icon open">⎋</span>
-                                <span>Open</span>
-                            </button>
-                            <button className="context-btn" onClick={() => {
-                                openNewTaskModal(contextMenu.data.name);
-                                setContextMenu(null);
-                            }}>
-                                <span className="context-btn-icon add">+</span>
-                                <span>Add Task</span>
-                            </button>
-                            <div className="context-divider"></div>
-                            <button
-                                className="context-btn danger"
-                                onClick={() => handleDeleteCategory(contextMenu.data)}
-                            >
-                                <span className="context-btn-icon delete">✕</span>
-                                <span>Delete Category</span>
-                            </button>
-                        </>
-                    ) : (
-                        <>
-                            <div className="context-menu-header">
-                                <span className="context-menu-title">{contextMenu.data.title}</span>
-                            </div>
-                            <div className="context-divider"></div>
-                            <button className="context-btn" onClick={() => {
-                                toggleTaskStatus(contextMenu.data.id, contextMenu.data.status);
-                                setContextMenu(null);
-                            }}>
-                                <span className="context-btn-icon complete">{contextMenu.data.status === 'completed' ? '○' : '✓'}</span>
-                                <span>{contextMenu.data.status === 'completed' ? 'Mark Undone' : 'Mark Complete'}</span>
-                            </button>
-                            <div className="context-divider"></div>
-                            <button
-                                className="context-btn danger"
-                                onClick={() => {
-                                    handleDeleteTask(contextMenu.data.id);
-                                    setContextMenu(null);
-                                }}
-                            >
-                                <span className="context-btn-icon delete">✕</span>
-                                <span>Delete Task</span>
-                            </button>
-                        </>
-                    )}
-                </div>
+                <ActionMenu
+                    anchor={contextMenu.anchor}
+                    onClose={() => setContextMenu(null)}
+                    label={contextMenu.type === 'category' ? `Actions for ${contextMenu.data.name}` : `Actions for ${contextMenu.data.title}`}
+                    caption={contextMenu.anchor.rect ? undefined : truncate(contextMenu.type === 'category' ? contextMenu.data.name : contextMenu.data.title, 36)}
+                    items={contextMenu.type === 'category' ? categoryMenuItems(contextMenu.data) : taskMenuItems(contextMenu.data)}
+                />
             )}
 
             {/* Today's Focus picker (TASK-1, TASK-2) */}
@@ -777,11 +802,14 @@ const Tasks = () => {
             {/* Needs a new date */}
             <RescheduleModal
                 isOpen={isRescheduleOpen}
-                onClose={() => setIsRescheduleOpen(false)}
-                tasks={stats.needNewDate}
+                onClose={() => { setIsRescheduleOpen(false); setRescheduleOne(null); }}
+                tasks={rescheduleOne ? [rescheduleOne] : stats.needNewDate}
                 categoriesByName={categoriesByName}
                 now={now}
-                onSetDue={handleSetDue}
+                onSetDue={async (task, iso) => {
+                    await handleSetDue(task, iso);
+                    if (rescheduleOne) { setIsRescheduleOpen(false); setRescheduleOne(null); }
+                }}
             />
 
             {/* New Task */}
@@ -792,19 +820,20 @@ const Tasks = () => {
                 initialCategory={taskFormDefaults.category}
                 initialToToday={taskFormDefaults.toToday}
                 onCreate={handleCreateTask}
-                onNewCategory={() => setIsNewCategoryModalOpen(true)}
+                onNewCategory={atLimit ? undefined : openNewCategory}
             />
 
             {/* New Category Modal */}
-            <Modal isOpen={isNewCategoryModalOpen} onClose={closeCategoryModal} title={categories.length === 0 ? 'Create your first category' : 'New Category'}>
+            <Modal isOpen={isNewCategoryModalOpen} onClose={closeCategoryModal} title={categories.length === 0 ? 'Create your first category' : 'New category'}>
                 {categories.length === 0 && (
-                    <p className="tk-picker-intro" style={{ marginBottom: '16px' }}>
+                    <p className="tk-picker-intro tk-newcat-intro">
                         Group your tasks the way you think about your life. You can add more categories any time.
                     </p>
                 )}
-                <div style={{ marginBottom: '15px' }}>
-                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Category Name</label>
+                <div className="tk-newcat-field">
+                    <label className="tk-newcat-label" htmlFor="tk-newcat-name">Category name</label>
                     <input
+                        id="tk-newcat-name"
                         type="text"
                         value={newCategory.name}
                         onChange={e => setNewCategory({ ...newCategory, name: e.target.value })}
@@ -813,8 +842,8 @@ const Tasks = () => {
                         autoFocus
                     />
                 </div>
-                <div style={{ marginBottom: '15px' }}>
-                    <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Icon</label>
+                <div className="tk-newcat-field">
+                    <span className="tk-newcat-label">Icon</span>
                     <div className="icon-selector">
                         <button
                             type="button"
@@ -826,8 +855,9 @@ const Tasks = () => {
                         </button>
                     </div>
                 </div>
-                <div style={{ marginTop: '20px', textAlign: 'right' }}>
-                    <Button onClick={handleCreateCategory}>Add Category</Button>
+                <div className="tk-newcat-foot">
+                    <button type="button" className="tk-btn tk-btn-ghost" onClick={closeCategoryModal}>Cancel</button>
+                    <button type="button" className="tk-btn tk-btn-primary" onClick={handleCreateCategory} disabled={!newCategory.name.trim()}>Add category</button>
                 </div>
             </Modal>
 
@@ -839,74 +869,6 @@ const Tasks = () => {
                     onClose={() => setIsIconPickerOpen(false)}
                 />
             )}
-
-            {/* Delete Confirmation Modal */}
-            <Modal isOpen={isDeleteModalOpen} onClose={() => setIsDeleteModalOpen(false)} title={`Delete ${deleteType === 'task' ? 'Task' : 'Category'}`}>
-                <div style={{ padding: '20px', textAlign: 'center' }}>
-                    <p style={{ marginBottom: '20px', color: 'var(--text-color)' }}>
-                        {deleteType === 'task'
-                            ? 'Are you sure you want to delete this task?'
-                            : `Delete category "${itemToDelete}"? Tasks will keep their category but won't be listed under it.`
-                        }
-                    </p>
-                    <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
-                        <Button onClick={() => setIsDeleteModalOpen(false)} style={{ background: 'var(--card-bg)', color: 'var(--text-color)' }}>Cancel</Button>
-                        <Button onClick={confirmDelete} style={{ background: '#ff4444', color: 'white' }}>Delete</Button>
-                    </div>
-                </div>
-            </Modal>
-
-            {/* Category Limit Modal */}
-            <Modal isOpen={isCategoryLimitModalOpen} onClose={() => setIsCategoryLimitModalOpen(false)} title="">
-                <div style={{
-                    textAlign: 'center',
-                    padding: '30px 20px',
-                    maxWidth: '500px'
-                }}>
-                    <div style={{
-                        marginBottom: '20px',
-                        color: 'var(--primary-color)',
-                        display: 'flex',
-                        justifyContent: 'center'
-                    }}>
-                        <AlertCircle size={64} strokeWidth={1.5} />
-                    </div>
-                    <h3 style={{
-                        margin: '0 0 16px',
-                        fontSize: '1.3rem',
-                        fontWeight: '600',
-                        color: 'var(--text-color)'
-                    }}>
-                        You've Reached the Limit
-                    </h3>
-                    <p style={{
-                        color: 'var(--text-muted)',
-                        lineHeight: '1.6',
-                        fontSize: '0.95rem',
-                        margin: '0 0 24px'
-                    }}>
-                        You can only create <strong style={{ color: 'var(--primary-color)' }}>15 categories</strong>.
-                        Too many categories can be overwhelming — focus on what truly matters!
-                    </p>
-                    <p style={{
-                        color: 'var(--text-muted)',
-                        fontSize: '0.85rem',
-                        fontStyle: 'italic',
-                        margin: '0 0 24px'
-                    }}>
-                        "Simplicity is the ultimate sophistication."
-                    </p>
-                    <Button
-                        onClick={() => setIsCategoryLimitModalOpen(false)}
-                        style={{
-                            padding: '12px 32px',
-                            fontSize: '1rem'
-                        }}
-                    >
-                        Got it!
-                    </Button>
-                </div>
-            </Modal>
 
             <style>{`
                 .desktop-container {
@@ -986,119 +948,6 @@ const Tasks = () => {
 
                 .dock-label {
                     font-weight: 500;
-                }
-
-                .context-menu {
-                    position: fixed;
-                    background: rgba(28, 28, 32, 0.95);
-                    backdrop-filter: blur(24px);
-                    -webkit-backdrop-filter: blur(24px);
-                    border: 1px solid rgba(255, 255, 255, 0.1);
-                    border-radius: 14px;
-                    padding: 6px;
-                    min-width: 200px;
-                    box-shadow:
-                        0 20px 50px -12px rgba(0, 0, 0, 0.6),
-                        0 0 0 1px rgba(255, 255, 255, 0.06),
-                        inset 0 1px 0 rgba(255, 255, 255, 0.04);
-                    z-index: 10000;
-                    animation: menu-fade 0.18s cubic-bezier(0.2, 0, 0, 1);
-                    transform-origin: top left;
-                }
-
-                @keyframes menu-fade {
-                    from { opacity: 0; transform: scale(0.92) translateY(-4px); }
-                    to { opacity: 1; transform: scale(1) translateY(0); }
-                }
-
-                .context-menu-header {
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                    padding: 10px 12px 8px;
-                }
-
-                .context-menu-icon {
-                    font-size: 18px;
-                }
-
-                .context-menu-title {
-                    font-size: 13px;
-                    font-weight: 600;
-                    color: #f1f1f1;
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    max-width: 160px;
-                }
-
-                .context-btn {
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                    width: 100%;
-                    padding: 10px 12px;
-                    border: none;
-                    background: transparent;
-                    color: rgba(255, 255, 255, 0.85);
-                    font-size: 13px;
-                    font-weight: 500;
-                    cursor: pointer;
-                    transition: all 0.15s ease;
-                    text-align: left;
-                    border-radius: 8px;
-                }
-
-                .context-btn:hover {
-                    background: rgba(255, 255, 255, 0.08);
-                    color: white;
-                }
-
-                .context-btn-icon {
-                    width: 24px;
-                    height: 24px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    border-radius: 6px;
-                    font-size: 13px;
-                    font-weight: 600;
-                }
-
-                .context-btn-icon.open {
-                    background: rgba(73, 136, 196, 0.2);
-                    color: #4988C4;
-                }
-
-                .context-btn-icon.add {
-                    background: rgba(74, 222, 128, 0.2);
-                    color: #4ade80;
-                    font-size: 16px;
-                }
-
-                .context-btn-icon.complete {
-                    background: rgba(74, 222, 128, 0.2);
-                    color: #4ade80;
-                }
-
-                .context-btn-icon.delete {
-                    background: rgba(239, 68, 68, 0.15);
-                    color: #ef4444;
-                }
-
-                .context-btn.danger {
-                    color: rgba(239, 68, 68, 0.9);
-                }
-
-                .context-btn.danger:hover {
-                    background: rgba(239, 68, 68, 0.12);
-                    color: #ef4444;
-                }
-
-                .context-divider {
-                    height: 1px;
-                    background: rgba(255, 255, 255, 0.06);
-                    margin: 4px 8px;
                 }
 
                 .icon-selector {
