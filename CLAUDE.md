@@ -33,7 +33,7 @@ preload.js           Exposes window.electronAPI through contextBridge
 database.cjs         SQLite (sql.js) setup and queries
 index.html           Vite entry HTML
 src/
-  main.jsx           React entry
+  main.jsx           React entry (fonts come from fonts.css: latin subset, woff2 only; App.jsx lazy-loads every page)
   App.jsx            HashRouter and route table (all pages)
   layouts/           Layout.jsx: app shell (header, background music, session-end overlay) and the small-window drawer state
                      Header.jsx (slim header: title/trail, search field, bell, avatar), CommandPalette.jsx (Ctrl+K: Go to,
@@ -136,7 +136,10 @@ docs/phase-one/      Plan and build checklist (see above)
 - ~~**Missing icon.**~~ Fixed (BRAND-1): `assets/` now holds `icon.png`, `icon.ico`, `tray.png`, `tray@2x.png`. Regenerate with `npm run icons` (`scripts/make-icons.mjs`).
 - **Remote alarm URLs removed.** `Layout.jsx` used to load a looping alarm from mixkit and Google. It is gone (FOCUS-4). The session-end chime is made with WebAudio in `src/utils/chime.js`, so nothing is fetched.
 - **Two `invoke` definitions in `preload.js`.** The second overrides the first. Check before changing either.
-- **Version mismatch.** `package.json` says `1.0.0`, `README.md` badge says `1.3.1`.
+- ~~**Version mismatch.**~~ Fixed (REL-0 step 3): `package.json` and the README badge say `0.9.0-beta.1`; Settings, Help & about shows it (read through `platform/getAppVersion`).
+- **Only `sql.js` is a runtime dependency.** Everything the renderer uses (react, three, tiptap, ...) is in `devDependencies` because Vite bundles it into `dist/`. Put a new renderer package in `devDependencies`; only something `main.js`, `preload.js` or `database.cjs` `require()`s goes in `dependencies`. `build.files` is a short allow-list (dist, main.js, preload.js, database.cjs, assets, sql-wasm), so a new runtime file must be added there.
+- **Building the installer on Windows.** `electron-builder` needs the `winCodeSign` cache; if extraction fails with "Cannot create symbolic link" (no Developer Mode), extract `winCodeSign/<n>.7z` by hand into `%LOCALAPPDATA%\electron-builder\Cache\winCodeSign\winCodeSign-2.6.0` (the two macOS symlink errors are harmless). Run `npx vite build` from PowerShell, not Git Bash (drive-letter bug).
+- **Never launch the installed app without `SHUUCHUU_USER_DATA` + `SHUUCHUU_TEST=1`** when testing: it would open the real data in `%APPDATA%/focus-bro`.
 
 ## Commands
 
@@ -144,10 +147,10 @@ docs/phase-one/      Plan and build checklist (see above)
 npm install             # install dependencies
 npm run dev             # Vite dev server only (web)
 npm run electron:dev    # Vite + Electron together (desktop, hot reload)
-npm run electron:build  # production build and Windows installer (output in dist/)
+npm run electron:build  # vite build + NSIS installer only (output in dist/: Shuuchuu-Setup-<version>.exe and INSTALL.txt from scripts/INSTALL.txt)
 npm run icons           # rebuild assets/ icons from the brand SVG (uses the project's Electron)
 npm run lint            # ESLint (no ESLint config file found in the repo yet)
-npm run test:smoke      # Playwright smoke test of every section against the real Electron app (tests/smoke/). Fresh temp data folder each run, never your real data. Needs nothing running: it starts Vite on :5173 if it is not up. Optional: `-- 3 tasks` runs only those flows, `-- --offline` blocks the network, `-- --dist` tests the built dist/ over file:// (run `npx vite build` first)
+npm run test:smoke      # Playwright smoke test of every section against the real Electron app (tests/smoke/). Fresh temp data folder each run, never your real data. Needs nothing running: it starts Vite on :5173 if it is not up. Optional: `-- 3 tasks` runs only those flows, `-- --offline` blocks the network, `-- --dist` tests the built dist/ over file:// (run `npx vite build` first), `-- --exe "<path to installed Shuuchuu.exe>"` tests the installed app (fresh temp data folder, NODE_ENV=production)
 ```
 
 ## Working style for this repo

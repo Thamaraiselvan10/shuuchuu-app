@@ -7,7 +7,7 @@ The single source for reward numbers. The code copy is `ECONOMY` and `CATALOG` i
 1. **Every coin passes the daily cap** (ANTI-2, CLAUDE.md rule 5). No source is exempt.
 2. **Badges and levels give XP, never coins.** XP has no cap; it is not a currency.
 3. **Coins come only from real activity** in the database (`task_completions`, `pomodoro_sessions`, `habit_logs`), reconciled into an idempotent ledger. UI code and the AI never grant coins directly (D-25).
-4. **One payout per thing.** One ledger row per task, session or habit-day. Undo takes it back once; redo restores it once; further toggles do nothing.
+4. **One payout per thing.** One ledger row per task, session or habit-day. Undo takes it back and redo restores it, as often as you toggle: the coins always match whether it is done now, and the net never exceeds one payout.
 5. **Coins count from the day the engine started.** Badges count all history (a welcome head start in XP).
 
 ## Earning

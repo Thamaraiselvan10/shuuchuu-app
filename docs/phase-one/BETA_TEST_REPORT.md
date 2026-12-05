@@ -63,3 +63,64 @@ Also run once against the built `dist/` over `file://` (flows 2 to 14): all pass
 - `preload.js`: `electronAPI.testFlags` (all false unless `SHUUCHUU_TEST=1`).
 - `src/platform/index.js`: `isDevBuild()` replaces `import.meta.env.DEV` for the onboarding and Arrival gates, so tests can exercise the real first-run path.
 - There is no single-instance lock in `main.js`, so the user's own `npm run electron:dev` never clashes with a test run (the tests also use their own `userData`, which separates Chromium's profile locks).
+
+---
+
+# Step 3 results (REL-0): slim down, build, test the installed app
+
+Run on 2026-12-05. Version is now `0.9.0-beta.1`.
+
+## Sizes, before and after
+
+Both measured from a clean `dist/win-unpacked` with `electron-builder` on Windows x64.
+
+| | Before (1.0.0) | After (0.9.0-beta.1) |
+|---|---|---|
+| NSIS installer | 186,617,203 B (178.0 MB) | 72,880,721 B (69.5 MB) |
+| Portable .exe | 186,403,218 B (177.8 MB) | not built (dropped) |
+| `win-unpacked` | 605.9 MB | 221.2 MB |
+| `resources/app.asar` | 353.8 MB | 5.7 MB (5,990,339 B) |
+| Locale packs | about 55 | 1 (`en-US`) |
+| Main JS chunk | 1.3 MB | 292 KB (each page is its own chunk) |
+| `avatar1.gif` | 7.5 MB | 399,556 B |
+
+Most of the remaining 221 MB is Electron itself (Chromium, `Shuuchuu.exe` is 176 MB). The app code is 5.7 MB.
+
+## What changed
+
+- **Dependencies:** only `sql.js` stays in `dependencies` (the one package `database.cjs` requires; `main.js` and `preload.js` require only Node and Electron built-ins). Everything else, including the renderer packages and `electron-progressbar` (not required anywhere), moved to `devDependencies`. The lockfile is updated.
+- **`build`:** NSIS only, `electronLanguages: ["en-US"]`, `files` is an allow-list (`dist`, `main.js`, `preload.js`, `database.cjs`, `assets`, `package.json`), minus the build output itself and the unused sql.js variants (asm, debug, worker, zips). `sql-wasm.wasm` stays and loads from inside the asar (verified by the installed-app run, no `asarUnpack` needed).
+- **Avatar:** `avatar1.gif` resized to 240 px and every second frame merged (same name, so saved profile choices keep working). `dev-icon.PNG` removed (nothing referenced it).
+- **Fonts:** `src/fonts.css` declares only the latin subset, woff2 only (no Cyrillic, Greek, Vietnamese, latin-ext, or `.woff` copies).
+- **Lazy pages:** every page in `src/App.jsx` is `React.lazy` inside a `Suspense` whose fallback waits 250 ms before showing a quiet "Loading..." (no flash). The mini timer and capture windows are unaffected (flows 4 and 8 pass).
+- **Version:** `0.9.0-beta.1` in `package.json`, README badge fixed, shown in Settings, Help & about (already read through `platform/getAppVersion`).
+- **Build script:** `npm run electron:build` also copies `scripts/INSTALL.txt` to `dist/INSTALL.txt` (the plain-English note for a friend).
+- **Windows build trap:** the first build failed extracting `winCodeSign` ("Cannot create symbolic link", no Developer Mode). Fixed by extracting the archive by hand once into `Cache\winCodeSign\winCodeSign-2.6.0` (see CLAUDE.md).
+
+## Tests
+
+| Run | Result |
+|---|---|
+| `npm run test:smoke -- --dist` (built `dist/` over `file://`) | 16 of 16 flows pass (flows 1, 3, 11, 16 re-run after the test fixes below, flow 15 replays 1 to 14 with the network blocked) |
+| `npm run test:smoke -- --exe "%LOCALAPPDATA%\Programs\Shuuchuu\Shuuchuu.exe"` (the installed app, `isPackaged` true, code in `app.asar`) | 16 of 16 flows pass, including offline |
+| Dev server, flows 1, 3, 11, 16 | pass |
+
+All runs use a fresh temp data folder (`SHUUCHUU_USER_DATA`) and `SHUUCHUU_TEST=1`; the installed app was never started on the real data.
+
+Installed-app checks: first run and Welcome, tasks, focus, goals, habits, calendar, notes, diary, Momentum with garden and room (3D, lazy chunks), settings backup and restore, profile and navigation, extensions, offline.
+
+**sql.js in the packaged asar:** works. The database file is written to the data folder, and a new flow (16, `persist`) closes the app and relaunches it on the same folder: the task and `app_meta` row are still there.
+
+## Tests added or fixed
+
+- **Flow 3 (tasks) now also checks undo and redo of rewards** (`rewardService.sync` step 2): a task backdated 10 minutes is finished (full 4 coins), marked not done (balance back to 0), done again (balance back to 4), not done again (0), done again, and Momentum shows the ledger balance. It also checks the ledger rows alternate: `reverse task:<id>`, `restore task:<id>`, `reverse task:<id>#1`. The one-in-twelve "Lucky find" row is a separate, never-reversed payment, so it is left out of the compared balance.
+- **Flow 11 (momentum)** looked for two fixed quest names, but the three daily quests are picked from a pool by date, so it failed on 2026-12-05. It now checks that three quests show.
+- **Flow 1 (first run), part C** seeded an "existing user" after the launcher had already dismissed Welcome (which only happens against `dist/` and the installed app). The first launch now keeps Welcome so the seed counts as an existing user.
+- **New flow 16 (`persist`)** and **new option `--exe "<path>"`** (`tests/smoke/lib.mjs`, `run.mjs`): runs the whole suite against an installed `Shuuchuu.exe` with `NODE_ENV=production` and the temp data folder.
+
+## Not done, and notes
+
+- **The installer is not code-signed**: Windows SmartScreen will warn ("More info", "Run anyway"). Explained in `dist/INSTALL.txt`.
+- **An older `Shuuchuu 1.0.0` (all users) was already installed in `C:\Program Files\Shuuchuu`.** It was left alone (removing it needs admin). The new build installed per user next to it, in `%LOCALAPPDATA%\Programs\Shuuchuu`. Uninstall the old one from Windows Settings, Apps when you like. Both use the same data folder (`%APPDATA%\focus-bro`), which was not touched.
+- The remaining large files are Electron's own (`LICENSES.chromium.html` 9 MB, `icudtl.dat` 11 MB, software GL files): not trimmed, to avoid breaking Chromium.
+- `uninstall` deletes app data (`deleteAppDataOnUninstall: true`, unchanged); INSTALL.txt tells friends to back up first.

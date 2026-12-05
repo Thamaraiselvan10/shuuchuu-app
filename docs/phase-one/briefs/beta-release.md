@@ -63,6 +63,8 @@ A **smoke test suite** that drives the real Electron app with Playwright (`tests
 
 ## Step 3: Make it small, then build the .exe
 
+**Status: done.** Sizes and test results are in `docs/phase-one/BETA_TEST_REPORT.md` (Step 3 results).
+
 | Change | Why | Expected saving |
 |---|---|---|
 | Move renderer-only packages (react, three, tiptap, recharts, framer-motion, fontsource, lucide, dnd-kit, date-fns, uuid, router) to **devDependencies**. Keep only what `main.js`, `database.cjs` and `preload.js` `require()` (sql.js). | Vite already bundles them; today electron-builder packs them a second time into the installer. | **Very large** (tens of MB unpacked) |

@@ -1,0 +1,43 @@
+SHUUCHUU - how to install
+=========================
+
+Shuuchuu is a calm Windows app for tasks, goals, habits, notes, a private diary and focus timing, all in one place.
+
+This is an early test version (0.9.0 beta). Thank you for trying it.
+
+
+1. Install it
+
+  a. Double-click  Shuuchuu-Setup-0.9.0-beta.1.exe
+  b. Windows will probably show a blue box that says "Windows protected your PC".
+     This is normal. It appears because the app is new and not yet signed with a paid
+     certificate. It does not mean anything is wrong with the file.
+       - Click  "More info"  (the small link in the box)
+       - Then click  "Run anyway"
+  c. Follow the installer: pick a folder (or keep the default) and click Install.
+  d. Open Shuuchuu from the Start menu or the desktop shortcut.
+
+If your antivirus asks about it, it is the same reason: new, unsigned program.
+
+
+2. Your data stays on your computer
+
+  - No account. No sign-in. Nothing to register.
+  - It works without internet. Your tasks, notes and diary are saved only on this PC.
+  - Nothing is sent anywhere. (Some future features, such as AI help, will say clearly
+    when they need a connection.)
+  - To keep a copy: Settings, then Privacy & data, then "Back up to a file".
+
+
+3. Tell us what you think
+
+  Please note anything confusing, broken or slow, and send it to whoever gave you
+  this file. Settings, then Help & about, shows the version number: include it.
+
+
+4. Uninstall
+
+  Settings app on Windows, then Apps, then Installed apps, find "Shuuchuu",
+  click the three dots and choose Uninstall.
+  This also removes the app's saved data from this PC, so export a backup first
+  if you want to keep anything.

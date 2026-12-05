@@ -272,20 +272,29 @@ const sync = () => locked(async () => {
         }
     }
 
-    // 2. Undo: a task marked not-done or a habit check-in removed takes its reward back (once),
-    //    and doing it again restores it (once). Toggling can never farm coins.
+    // 2. Undo: a task marked not-done or a habit check-in removed takes its reward back, and doing
+    //    it again restores it. Reverse and restore rows alternate, so the coins always follow whether
+    //    the thing is done now, and the net payout never exceeds the original one. Toggling can't farm.
+    //    The first reverse/restore keeps the plain key (older ledgers); later ones add "#n".
     const doneTasks = new Set(activity.completions.map(c => c.task_id || c.id));
     const doneHabits = new Set(activity.habitLogs.filter(l => l.kind !== 'skip').map(l => `${l.habit_id}@${l.day}`));
+    const toggles = {};
+    for (const x of live) {
+        if (x.source !== 'reverse' && x.source !== 'restore') continue;
+        const base = String(x.source_id).replace(/#\d+$/, '');
+        (toggles[base] ||= { reverse: 0, restore: 0 })[x.source]++;
+    }
+    const nthKey = (key, n) => (n === 0 ? key : `${key}#${n}`);
     for (const r of live.filter(x => x.source === 'task' || x.source === 'habit')) {
         const key = `${r.source}:${r.source_id}`;
         const isDone = r.source === 'task' ? doneTasks.has(r.source_id) : doneHabits.has(r.source_id);
-        const reversed = has.has(`reverse:${key}`);
-        const restored = has.has(`restore:${key}`);
+        const t = toggles[key] || { reverse: 0, restore: 0 };
+        const paidNow = t.reverse === t.restore;
         const meta = parseJSON(r.meta, {});
-        if (!isDone && !reversed) {
-            await push({ day: r.day, source: 'reverse', source_id: key, coins: -r.coins, xp: -r.xp, note: 'Undone', meta });
-        } else if (isDone && reversed && !restored) {
-            await push({ day: r.day, source: 'restore', source_id: key, coins: r.coins, xp: r.xp, note: 'Done again', meta });
+        if (!isDone && paidNow) {
+            await push({ day: r.day, source: 'reverse', source_id: nthKey(key, t.reverse), coins: -r.coins, xp: -r.xp, note: 'Undone', meta });
+        } else if (isDone && !paidNow) {
+            await push({ day: r.day, source: 'restore', source_id: nthKey(key, t.restore), coins: r.coins, xp: r.xp, note: 'Done again', meta });
         }
     }
 

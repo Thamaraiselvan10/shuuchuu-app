@@ -1,5 +1,5 @@
 /*
- * npm run test:smoke  [flow names or numbers, e.g.  tasks focus 5]   [--offline]  (BETA step 2)
+ * npm run test:smoke  [flow names or numbers, e.g.  tasks focus 5]   [--offline] [--dist] [--exe "<Shuuchuu.exe>"]  (BETA step 2/3)
  * Runs each flow on its own fresh temp data folder. Uses the Vite dev server on :5173 (starts one if needed).
  */
 import { spawn } from 'node:child_process';
@@ -9,9 +9,14 @@ import { FLOWS } from './flows.mjs';
 
 const args = process.argv.slice(2);
 const forceOffline = args.includes('--offline');
-const dist = args.includes('--dist'); // run against the built dist/ over file:// (run `npx vite build` first)
+// --exe "<path to Shuuchuu.exe>": run against the INSTALLED app (REL-0 step 3). Always on a fresh temp data folder.
+const exeAt = args.indexOf('--exe');
+const exePath = exeAt >= 0 ? args[exeAt + 1] : null;
+if (exeAt >= 0 && (!exePath || exePath.startsWith('--'))) { console.error('--exe needs a path to the installed Shuuchuu.exe'); process.exit(2); }
+if (exePath) process.env.SHUUCHUU_EXE = path.resolve(exePath);
+const dist = args.includes('--dist') || Boolean(exePath); // run against the built dist/ over file:// (run `npx vite build` first)
 if (dist) process.env.SHUUCHUU_DIST = '1';
-const picks = args.filter((a) => !a.startsWith('--'));
+const picks = args.filter((a, i) => !a.startsWith('--') && !(exeAt >= 0 && i === exeAt + 1));
 
 const up = async () => { try { return (await fetch('http://localhost:5173/')).ok; } catch { return false; } };
 

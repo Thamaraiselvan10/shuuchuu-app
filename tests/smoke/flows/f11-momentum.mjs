@@ -29,8 +29,9 @@ export async function run({ runFlow }) {
         const side = await page.getByRole('link', { name: /Level \d/ }).getAttribute('aria-label').catch(() => null)
             || await page.getByRole('link', { name: /Level \d/ }).textContent();
         expect(new RegExp(String(coinsInDb) + '\\s*coins').test(side), `sidebar shows ${coinsInDb} coins (got "${side}")`);
-        await page.getByText('Do one 25-minute focus session').waitFor();
-        await page.getByText(/Pick 3 things for today/).waitFor();
+        // The three daily quests are picked from a pool by date, so check the count and the titles, not fixed names.
+        await page.locator('.mo-quests').first().locator('.mo-quest-title').first().waitFor();
+        expect(await page.locator('.mo-quests').first().locator('.mo-quest-title').count() === 3, 'three daily quests are shown');
         await page.getByText(/Finished "Write the report"/).waitFor();
         await page.getByRole('heading', { name: /Your collection/ }).waitFor();
 

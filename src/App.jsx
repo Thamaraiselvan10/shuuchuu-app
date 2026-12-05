@@ -17,25 +17,35 @@ import { RewardsProvider } from './context/RewardsContext'
 import Layout from './layouts/Layout'
 import WellnessEngine from './components/wellness/WellnessEngine';
 
-// Static imports
-import Dashboard from './pages/Dashboard';
-import Tasks from './pages/Tasks';
-import Timer from './pages/Timer';
-import Calendar from './pages/Calendar';
-import Diary from './pages/Diary';
-import Settings from './pages/Settings';
-import Profile from './pages/Profile';
-import Goals from './pages/Goals';
-import GoalDetails from './pages/GoalDetails';
-import Habits from './pages/Habits';
-import HabitDetails from './pages/HabitDetails';
-import Notes from './pages/Notes';
-import Momentum from './pages/Momentum';
-import Extensions from './pages/Extensions';
-// three.js is large, so the cozy room loads only when opened (GAME-1).
+// Every page loads on demand (REL-0 step 3): a smaller first bundle and a faster start.
+// Pages are small local files, so the fallback waits a beat and stays quiet (no spinner flash).
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const Timer = lazy(() => import('./pages/Timer'));
+const Calendar = lazy(() => import('./pages/Calendar'));
+const Diary = lazy(() => import('./pages/Diary'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Goals = lazy(() => import('./pages/Goals'));
+const GoalDetails = lazy(() => import('./pages/GoalDetails'));
+const Habits = lazy(() => import('./pages/Habits'));
+const HabitDetails = lazy(() => import('./pages/HabitDetails'));
+const Notes = lazy(() => import('./pages/Notes'));
+const Momentum = lazy(() => import('./pages/Momentum'));
+const Extensions = lazy(() => import('./pages/Extensions'));
+const Wellness = lazy(() => import('./pages/Wellness'));
 const CozyRoom = lazy(() => import('./pages/CozyRoom'));
 const CozyGarden = lazy(() => import('./pages/CozyGarden'));
-import Wellness from './pages/Wellness';
+
+const PageFallback = () => {
+    const [show, setShow] = React.useState(false);
+    React.useEffect(() => {
+        const t = setTimeout(() => setShow(true), 250);
+        return () => clearTimeout(t);
+    }, []);
+    return show ? <div style={{ padding: 40, opacity: 0.6 }} role="status">Loading…</div> : null;
+};
+const Page = ({ children }) => <Suspense fallback={<PageFallback />}>{children}</Suspense>;
 
 import { useNavigate } from 'react-router-dom';
 
@@ -145,23 +155,23 @@ function App() {
                                                 <Routes>
                                                         {/* Removed Login and RequireAuth — App is local only now */}
                                                         <Route path="/" element={<Layout />}>
-                                                            <Route index element={<Dashboard />} />
-                                                            <Route path="tasks" element={<Tasks />} />
-                                                            <Route path="goals" element={<Goals />} />
-                                                            <Route path="goals/:id" element={<GoalDetails />} />
-                                                            <Route path="calendar" element={<Calendar />} />
-                                                            <Route path="diary" element={<Diary />} />
-                                                            <Route path="focus" element={<Timer />} />
-                                                            <Route path="habits" element={<Habits />} />
-                                                            <Route path="habits/:id" element={<HabitDetails />} />
-                                                            <Route path="notes" element={<Notes />} />
-                                                            <Route path="wellness" element={<Wellness />} />
-                                                            <Route path="settings" element={<Settings />} />
-                                                            <Route path="profile" element={<Profile />} />
-                                                            <Route path="extensions" element={<Extensions />} />
-                                                            <Route path="momentum" element={<Momentum />} />
-                                                            <Route path="momentum/room" element={<Suspense fallback={<div style={{ padding: 40, opacity: 0.7 }}>Opening your room…</div>}><CozyRoom /></Suspense>} />
-                                                            <Route path="momentum/garden" element={<Suspense fallback={<div style={{ padding: 40, opacity: 0.7 }}>Opening your garden…</div>}><CozyGarden /></Suspense>} />
+                                                            <Route index element={<Page><Dashboard /></Page>} />
+                                                            <Route path="tasks" element={<Page><Tasks /></Page>} />
+                                                            <Route path="goals" element={<Page><Goals /></Page>} />
+                                                            <Route path="goals/:id" element={<Page><GoalDetails /></Page>} />
+                                                            <Route path="calendar" element={<Page><Calendar /></Page>} />
+                                                            <Route path="diary" element={<Page><Diary /></Page>} />
+                                                            <Route path="focus" element={<Page><Timer /></Page>} />
+                                                            <Route path="habits" element={<Page><Habits /></Page>} />
+                                                            <Route path="habits/:id" element={<Page><HabitDetails /></Page>} />
+                                                            <Route path="notes" element={<Page><Notes /></Page>} />
+                                                            <Route path="wellness" element={<Page><Wellness /></Page>} />
+                                                            <Route path="settings" element={<Page><Settings /></Page>} />
+                                                            <Route path="profile" element={<Page><Profile /></Page>} />
+                                                            <Route path="extensions" element={<Page><Extensions /></Page>} />
+                                                            <Route path="momentum" element={<Page><Momentum /></Page>} />
+                                                            <Route path="momentum/room" element={<Page><CozyRoom /></Page>} />
+                                                            <Route path="momentum/garden" element={<Page><CozyGarden /></Page>} />
                                                         </Route>
                                                     </Routes>
                                             </Router>

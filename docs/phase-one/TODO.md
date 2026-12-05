@@ -187,6 +187,8 @@ Assistant name is `Deferred` (Q-1).
 
 ---
 
+- [x] **REL-0 Friends beta build.** Step 1 Welcome + Tour, step 2 smoke tests and fixes, step 3 slim down and build: done. Installer `dist/Shuuchuu-Setup-0.9.0-beta.1.exe` (69.5 MB, was 178.0 MB) plus `dist/INSTALL.txt`; the installed app passes the smoke suite (`npm run test:smoke -- --exe <path>`). Brief: `briefs/beta-release.md`. Report: `BETA_TEST_REPORT.md` (Step 3 results).
+
 ## Before Public Release (after phase two)
 
 These do not block phase one, but they must be done before the first public release (D-13).

@@ -74,4 +74,81 @@ export async function run({ runFlow }) {
         await page.locator('button.tw-check').waitFor();
         await c.assertClean('tasks');
     });
+
+    await undoRedoRewards({ runFlow });
+}
+
+/*
+ * REL-0 / MOM: rewardService sync step 2. Marking a task not done takes its coins back, done again gives them
+ * back, and the rows alternate (reverse "task:<id>", restore "task:<id>", reverse "task:<id>#1", ...).
+ * The task is backdated 10 minutes so it is not a "quick task" (ANTI-3); the starting balance is 0.
+ * The one-in-twelve Lucky find is a separate, never-reversed row, so it is left out of the balance compared here.
+ */
+async function undoRedoRewards({ runFlow }) {
+    await runFlow(async (c) => {
+        const { page } = c;
+        const balance = async () => (await c.sql("SELECT COALESCE(SUM(coins),0) AS n FROM reward_ledger WHERE source <> 'lucky'"))[0].n;
+        const waitBalance = async (want, label) => {
+            let got;
+            for (let i = 0; i < 40; i++) { got = await balance(); if (got === want) return; await sleep(250); }
+            throw new Error(`Expected: ${label} (wanted ${want}, ledger has ${got})`);
+        };
+        const waitPaid = async (label) => {
+            let got;
+            for (let i = 0; i < 40; i++) { got = await balance(); if (got > 0) return got; await sleep(250); }
+            throw new Error(`Expected: ${label} (ledger still ${got})`);
+        };
+        await c.go('/tasks');
+        await page.getByRole('button', { name: 'Create a category' }).click();
+        await page.getByPlaceholder('e.g. Shopping').fill('Work');
+        await page.getByRole('button', { name: 'Add category' }).click();
+        await page.getByRole('button', { name: /Add a task to Work/ }).click();
+        await page.getByLabel('Task title').fill('Plan the quarterly review');
+        await page.getByRole('radio', { name: '30m' }).click();
+        await page.getByRole('button', { name: 'Create task' }).click();
+        await page.getByRole('button', { name: /Work: 1 open/ }).click();
+        await page.locator('button.tw-check').waitFor();
+        const old = new Date(Date.now() - 10 * 60000).toISOString();
+        await c.sql("UPDATE tasks SET created_at = ? WHERE title = 'Plan the quarterly review'", [old]);
+        const taskId = (await c.sql("SELECT id FROM tasks WHERE title = 'Plan the quarterly review'"))[0].id;
+        expect(await balance() === 0, 'a fresh app starts at 0 coins');
+
+        const done = async () => { await page.locator('button.tw-check').click(); await dismissCelebration(page, { wait: 600 }); };
+        const notDone = async () => {
+            await page.getByRole('button', { name: 'More options', exact: true }).first().click();
+            await page.getByRole('menuitem', { name: 'Mark not done' }).click();
+        };
+
+        await done();
+        const paid = await waitPaid('finishing the task paid coins');
+        const first = (await c.sql("SELECT coins FROM reward_ledger WHERE source = 'task' AND source_id = ?", [taskId]))[0];
+        expect(first && first.coins === paid, `the task row paid the whole balance (${first?.coins} vs ${paid})`);
+        expect(paid >= 4, `a task that is not a quick one pays more than the 1-coin quick reward (got ${paid})`);
+
+        await notDone();
+        await waitBalance(0, 'undo #1 takes the coins back');
+        await done();
+        await waitBalance(paid, 'redo #1 gives the coins back');
+        await notDone();
+        await waitBalance(0, 'undo #2 takes the coins back');
+
+        const rows = await c.sql("SELECT source, source_id, coins FROM reward_ledger WHERE source IN ('reverse','restore') ORDER BY seq");
+        const keys = rows.map((r) => `${r.source}:${r.source_id}`);
+        const base = `task:${taskId}`;
+        expect(JSON.stringify(keys) === JSON.stringify([`reverse:${base}`, `restore:${base}`, `reverse:${base}#1`]),
+            `reverse / restore rows alternate with #n keys (got ${keys.join(', ')})`);
+
+        // And once more up, so the last state is "done" with the coins on the Momentum page.
+        await done();
+        await waitBalance(paid, 'redo #2 gives the coins back');
+        await c.go('/momentum');
+        await page.getByText(/coins to spend/).waitFor();
+        const shown = await page.evaluate(() => {
+            const m = document.querySelector('main').innerText.match(/(\d+)\s*\n?\s*coins to spend/);
+            return m ? Number(m[1]) : null;
+        });
+        const total = (await c.sql('SELECT COALESCE(SUM(coins),0) AS n FROM reward_ledger'))[0].n;
+        expect(shown === total, `Momentum shows the ledger balance (${shown} vs ${total})`);
+        await c.assertClean('tasks undo/redo rewards');
+    });
 }

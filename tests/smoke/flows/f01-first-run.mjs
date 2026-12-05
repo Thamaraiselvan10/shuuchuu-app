@@ -56,7 +56,8 @@ export async function run({ runFlow }) {
     // C) Existing user: no Welcome, one toast, only once across two launches.
     const tmp = makeTmp('existing');
     try {
-        let c = await launchApp({ tmp });
+        // prodOnboarding on this first launch too: against dist/ or an installed app the launcher would otherwise dismiss Welcome, which makes the user "welcomed", not "existing".
+        let c = await launchApp({ tmp, prodOnboarding: true });
         await c.sql("INSERT INTO tasks (id, title, created_at) VALUES ('t-seed', 'Seeded task', datetime('now'))");
         await c.close();
         c = await launchApp({ tmp, prodOnboarding: true });

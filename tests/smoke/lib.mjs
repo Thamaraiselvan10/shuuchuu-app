@@ -32,14 +32,19 @@ export async function launchApp({ tmp, prodOnboarding = false, offline = false, 
     if (path.resolve(tmp).toLowerCase().startsWith(path.resolve(REAL_DATA).toLowerCase())) throw new Error('refusing to use the real data folder');
     const env = {
         ...process.env,
-        NODE_ENV: 'development',
+        // --exe: the installed (packaged) app. Same temp data folder rule: it must never open the real data.
+        NODE_ENV: process.env.SHUUCHUU_EXE ? 'production' : 'development',
         SHUUCHUU_USER_DATA: tmp,
         SHUUCHUU_TEST: '1',
         ...(prodOnboarding ? { SHUUCHUU_PROD_ONBOARDING: '1' } : {}),
         ...extraEnv,
     };
     delete env.ELECTRON_RUN_AS_NODE;
-    const app = await electron.launch({ args: ['.'], cwd: ROOT, env });
+    const exe = process.env.SHUUCHUU_EXE;
+    if (exe && !fs.existsSync(exe)) throw new Error(`--exe not found: ${exe}`);
+    const app = exe
+        ? await electron.launch({ executablePath: exe, args: [], env })
+        : await electron.launch({ args: ['.'], cwd: ROOT, env });
     const problems = [];
     const blocked = [];
     const watch = (page) => {

@@ -1,7 +1,7 @@
 {
     "name": "focus-bro",
     "private": true,
-    "version": "1.0.0",
+    "version": "0.9.0-beta.1",
     "description": "A focused productivity application",
     "author": "Thamaraiselvan S",
     "repository": {
@@ -16,11 +16,14 @@
         "preview": "vite preview",
         "electron": "wait-on tcp:5173 && npx electron .",
         "electron:dev": "concurrently -k \"cross-env BROWSER=none npm run dev\" \"npm run electron\"",
-        "electron:build": "vite build && electron-builder",
+        "electron:build": "vite build && electron-builder && node scripts/copy-install-note.mjs",
         "icons": "node scripts/make-icons.mjs",
         "test:smoke": "node tests/smoke/run.mjs"
     },
     "dependencies": {
+        "sql.js": "^1.13.0"
+    },
+    "devDependencies": {
         "@dnd-kit/core": "^6.3.1",
         "@dnd-kit/sortable": "^10.0.0",
         "@dnd-kit/utilities": "^3.2.2",
@@ -35,33 +38,30 @@
         "@tiptap/pm": "^3.35.1",
         "@tiptap/react": "^3.35.1",
         "@tiptap/starter-kit": "^3.35.1",
-        "date-fns": "^2.30.0",
-        "electron-progressbar": "^2.0.1",
-        "framer-motion": "^10.16.4",
-        "lucide-react": "^0.284.0",
-        "react": "^18.3.1",
-        "react-dom": "^18.3.1",
-        "react-router-dom": "^6.16.0",
-        "recharts": "^2.8.0",
-        "sql.js": "^1.13.0",
-        "three": "^0.170.0",
-        "uuid": "^9.0.0"
-    },
-    "devDependencies": {
         "@types/react": "^18.2.15",
         "@types/react-dom": "^18.2.7",
         "@vitejs/plugin-react": "^4.0.3",
         "baseline-browser-mapping": "^2.10.17",
         "concurrently": "^8.2.1",
         "cross-env": "^7.0.3",
+        "date-fns": "^2.30.0",
         "electron": "^29.0.0",
         "electron-builder": "^24.6.4",
+        "electron-progressbar": "^2.0.1",
         "eslint": "^8.45.0",
         "eslint-plugin-react": "^7.32.2",
         "eslint-plugin-react-hooks": "^4.6.0",
         "eslint-plugin-react-refresh": "^0.4.3",
+        "framer-motion": "^10.16.4",
+        "lucide-react": "^0.284.0",
         "playwright-core": "^1.65.2",
         "png-to-ico": "^3.0.2",
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1",
+        "react-router-dom": "^6.16.0",
+        "recharts": "^2.8.0",
+        "three": "^0.170.0",
+        "uuid": "^9.0.0",
         "vite": "^4.4.5",
         "wait-on": "^7.0.1"
     },
@@ -78,12 +78,6 @@
                     "arch": [
                         "x64"
                     ]
-                },
-                {
-                    "target": "portable",
-                    "arch": [
-                        "x64"
-                    ]
                 }
             ],
             "forceCodeSigning": false,
@@ -97,10 +91,22 @@
         },
         "files": [
             "dist/**/*",
-            "*.js",
-            "*.cjs",
+            "main.js",
+            "preload.js",
+            "database.cjs",
+            "assets/**/*",
             "package.json",
-            "assets/**/*"
+            "!node_modules/sql.js/dist/sql-asm*.js",
+            "!node_modules/sql.js/dist/*-debug.*",
+            "!node_modules/sql.js/dist/worker.*",
+            "!node_modules/sql.js/dist/*.zip",
+            "!dist/win-unpacked/**",
+            "!dist/*.exe",
+            "!dist/*.blockmap",
+            "!dist/builder-*"
+        ],
+        "electronLanguages": [
+            "en-US"
         ]
     }
 }
