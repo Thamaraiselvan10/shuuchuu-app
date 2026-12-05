@@ -4,12 +4,14 @@
  *               sync:signOut({ wipe }) -> { ok, status } | { ok:false, error }
  *               sync:setDiaryPassphrase(passphrase) -> { ok, created?, status } | { ok:false, error:{code,message} }
  *               sync:clearDiaryPassphrase -> status;  sync:resetDiaryCloud -> { ok, status } | { ok:false, error }
+ *               sync:getVaultConflict -> { salt_pin, wrapped_pin, salt_rec, wrapped_rec, auto_lock_min } | null (the synced diary PIN this PC did not take)
+ *               sync:resolveVaultConflict -> status (this PC adopted it or dismissed it)
  *               sync:pushSettings({ data, at }) -> boolean;  sync:getSettings -> { data, updatedAt } | null
  *               sync:deviceId -> string | null
  * Events:       sync:status (status), sync:applied (string[] table names), sync:needsDecision ({ email }),
  *               sync:settings ({ data, updatedAt })
  * status = { state: 'off'|'synced'|'syncing'|'offline'|'error', pending, lastSyncedAt, error: {code,message}|null,
- *            diary: 'off'|'needsPassphrase'|'on', email, needsDecision } */
+ *            diary: 'off'|'needsPassphrase'|'on', vaultConflict: boolean, email, needsDecision } */
 const { createEngine } = require('./engine.cjs');
 const { createScheduler } = require('./scheduler.cjs');
 const { createDefault } = require('./cloud.cjs');
@@ -24,6 +26,10 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
     const diary = createDiary({ db, cloud, storage: diaryStorage || createKeyStorage({ dir: electron.app.getPath('userData'), safeStorage: electron.safeStorage }) });
     const engine = createEngine({ db, cloud, getUser, diary });
 
+    // Test only (SHUUCHUU_TEST=1): the smoke suite drives the sync UI with a scripted status. See fakeSync below.
+    let fake = null;
+    const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => (fake ? fake.handle(channel, args[0]) : fn(event, ...args)));
+
     let status = { state: 'off', pending: 0, lastSyncedAt: null, error: null, diary: 'off', email: null, needsDecision: false };
     let enabledCache = engine.isEnabled();
     let lastKey = '';
@@ -32,8 +38,9 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
     };
     const set = (patch) => {
+        if (fake) return fake.status; // test source in charge (SHUUCHUU_TEST=1 only)
         const u = getUser();
-        status = { ...status, ...patch, pending: engine.pending(), lastSyncedAt: engine.lastSyncedAt(), email: u?.email || null, diary: diary.status(u?.userId) };
+        status = { ...status, ...patch, pending: engine.pending(), lastSyncedAt: engine.lastSyncedAt(), email: u?.email || null, diary: diary.status(u?.userId), vaultConflict: Boolean(diary.vaultConflict()) };
         const key = JSON.stringify(status);
         if (key !== lastKey) { lastKey = key; send('sync:status', status); }
         return status;
@@ -87,15 +94,15 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
         set({ state: 'off', error: null, needsDecision: false });
     };
 
-    ipcMain.handle('sync:status', () => set({}));
-    ipcMain.handle('sync:now', () => { scheduler.now(); return set({}); });
-    ipcMain.handle('sync:decide', (event, choice) => {
+    handle('sync:status', () => set({}));
+    handle('sync:now', () => { scheduler.now(); return set({}); });
+    handle('sync:decide', (event, choice) => {
         if (!status.needsDecision) return set({});
         engine.decide(choice);
         scheduler.now();
         return set({});
     });
-    ipcMain.handle('sync:signOut', async (event, payload) => {
+    handle('sync:signOut', async (event, payload) => {
         const wipe = Boolean(payload && payload.wipe);
         if (wipe && getUser() && !(payload && payload.force) && diary.status(getUser().userId) !== 'on' && db.allRows('diary_entries').length > 0) {
             // The diary only travels with a passphrase; removing this PC's data now would lose it for good.
@@ -119,7 +126,7 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
         return { ok: true, status, auth: res && res.status };
     });
 
-    ipcMain.handle('sync:setDiaryPassphrase', async (event, passphrase) => {
+    handle('sync:setDiaryPassphrase', async (event, passphrase) => {
         const u = getUser();
         if (!u) return { ok: false, error: { code: 'auth', message: 'Sign in first.' }, status: set({}) };
         try {
@@ -131,14 +138,19 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
             return { ok: false, error: { code: err.code, message: err.message }, status: set({}) };
         }
     });
-    ipcMain.handle('sync:clearDiaryPassphrase', () => { diary.clear(); return set({}); });
-    ipcMain.handle('sync:resetDiaryCloud', async () => {
+    handle('sync:clearDiaryPassphrase', () => { diary.clear(); return set({}); });
+    handle('sync:resetDiaryCloud', async () => {
         if (!getUser()) return { ok: false, error: { code: 'auth', message: 'Sign in first.' }, status: set({}) };
         try { await diary.resetCloud(); return { ok: true, status: set({}) }; } catch (e) {
             const err = mapCloudError(e);
             return { ok: false, error: { code: err.code, message: err.message }, status: set({}) };
         }
     });
+    handle('sync:getVaultConflict', () => {
+        const v = diary.vaultConflict();
+        return v ? { salt_pin: v.salt_pin, wrapped_pin: v.wrapped_pin, salt_rec: v.salt_rec, wrapped_rec: v.wrapped_rec, auto_lock_min: v.auto_lock_min } : null;
+    });
+    handle('sync:resolveVaultConflict', () => { diary.resolveVaultConflict(); scheduler.now(); return set({}); });
     ipcMain.handle('sync:pushSettings', (event, payload) => {
         const queued = settings.queue(db, payload && payload.data, payload && payload.at);
         if (queued && getUser()) scheduler.nudge();
@@ -146,6 +158,15 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
     });
     ipcMain.handle('sync:getSettings', () => settings.remote(db));
     ipcMain.handle('sync:deviceId', () => db.getSyncState('device_id'));
+
+    if (process.env.SHUUCHUU_TEST === '1') {
+        const { createFakeSync } = require('./testFake.cjs');
+        ipcMain.handle('test-fake-sync', (event, cmd) => {
+            if (cmd && cmd.off) { fake = null; set({}); return { ok: true }; }
+            if (!fake) fake = createFakeSync({ send, auth, getStatus: () => status });
+            return fake.control(cmd || {});
+        });
+    }
 
     auth.onSessionChange(onSession);
     if (getUser()) { scheduler.start(); } else if (engine.isEnabled()) { engine.stop({ wipe: false }); enabledCache = false; }

@@ -6,7 +6,7 @@ Read this first in any session. It covers what the app is, where things live, an
 
 **Shuuchuu** is a Windows desktop productivity app built with **Electron + React (Vite)**.
 
-- **Offline-first.** Everything must work without a network. No account is needed.
+- **Offline-first.** Everything must work without a network. No account is needed. Cloud sync is optional and the diary only syncs encrypted, with its own passphrase.
 - **Data:** SQLite through `sql.js`, running in the Electron main process (`database.cjs`). Renderer code reaches it through `window.electronAPI.dbQuery(...)` (see `preload.js`).
 - **Free** to use. Phase one adds AI features.
 
@@ -37,7 +37,7 @@ auth.cjs             Accounts (AUTH-1): supabase-js client in the main process, 
                      Tokens never reach the renderer. db-query in main.js refuses sync_outbox and sync_state.
 sync/                Cloud sync engine (SYNC-1 Step 4a-1), CommonJS, main process only: cloud.cjs (transport, injectable), coerce.cjs, engine.cjs
                      (push, pull, first-sync merge/wipe), push.cjs, pull.cjs, tables.cjs (SKIP list), scheduler.cjs, errors.cjs, index.cjs
-                     (status, IPC sync:*, events). Renderer side: platform `sync`, hooks/useSyncBridge.js. Check: node scripts/check-sync-engine.mjs
+                     (status, IPC sync:*, events), diary.cjs + diaryCrypto.cjs + keystore.cjs (diary passphrase, envelope), settings.cjs (settings row). Renderer side: platform `sync`, hooks/useSyncBridge.js. Check: node scripts/check-sync-engine.mjs
 config/cloud.json    The ONE source of truth for the Supabase URL and publishable key (read by auth.cjs and src/config/cloud.js; in build.files)
 index.html           Vite entry HTML
 src/
@@ -60,6 +60,7 @@ src/
                      (items, dividers, inline segmented row, keyboard, edge-aware, portal). goals/Menu.jsx wraps it.
                      Brief: docs/phase-one/briefs/menus.md (UI-2)
   components/focus/  Focus Time redesign: FocusDial (hourglass SVG), FocusTaskPicker, SessionEnd (FOCUS-4: overlay, inline and mini end card), focus.css (fx- prefix)
+                     FocusLine.jsx (FOCUS-5: the quiet companion line, replaces the typed quotes; Settings > Focus > Show focus lines). Lines: data/focusLines.js; rules: utils/focusLines.js
   components/settings/ Settings redesign: settingsRows.jsx (the registry: every setting is a row), controls.jsx,
                      settings.css (st- prefix). Add a setting = add a row + a default in SettingsContext.DEFAULT_SETTINGS
   components/profile/ Profile redesign: ProfileParts (identity card, year ribbon, totals), ProfileSheet, profile.css (pf- prefix)
@@ -110,14 +111,16 @@ src/
                      goalInsights.js: horizon, pace forecast, stall detection, goal-gradient copy
                      habitInsights.js: never-miss-twice streaks, habit strength, schedules, heatmap
                      calendarInsights.js: repeats, overlap layout, day load, Find a time, quick-add parser
+                     rewardChain.js: reward ledger rules for several devices (per-device chains, dup and cap planning; SYNC-1 4a-2)
+                     settingsSync.js: which settings travel between devices (device-only keys)
                      navSignals.js: sidebar dots (needs-you-now rules), Today glyph, sprout stage, focus ring numbers
   services/sessionService.js  Focus session records (pomodoro_sessions)
   components/account/ Account sheet (AUTH-1): AccountSheet.jsx (sign in, create account, 6-box code, forgot password, signed in), AccountRow.jsx
-                     (Settings row control), accountRules.js (strength, code digits), account.css (acc- prefix). Opened via useAccount().openAccount('signin'|'signup'|'forgot'|'account')
+                     (Settings row control), SyncSettings.jsx (signed-in Settings rows: sync status, diary passphrase), accountRules.js (strength, code digits), account.css (acc- prefix). Header sync indicator: layouts/SyncIndicator.jsx (hd-sync-*, in header.css), copy and rules in utils/syncRules.js; sync status lives in AccountContext (syncStatus, syncNow, signOut choice flow). Opened via useAccount().openAccount('signin'|'signup'|'forgot'|'account')
   components/brand/  Wordmark.jsx (BRAND-1): the name as custom monoline lettering, the first h grows a leaf. Never redraw the
                      paths (briefs/header-brand.md). Icons: scripts/make-icons.mjs -> assets/, public/favicon.svg
   platform/          index.js: the only file that touches window.electronAPI (F-1). Accounts: auth.signUp/verifySignup/resendSignup/signIn/forgot/
-                     verifyRecovery/setNewPassword/signOut/status, onAuthChanged(cb), authAvailable()
+                     verifyRecovery/setNewPassword/signOut/status, onAuthChanged(cb), authAvailable(). Sync: sync.status/now/decide/signOut/setDiaryPassphrase/clearDiaryPassphrase/resetDiaryCloud, onSyncStatus/onSyncApplied/onSyncNeedsDecision
   config/            cloud.js: Supabase URL + publishable key (public by design; RLS protects data). Setup guide: docs/phase-one/SUPABASE_SETUP.md
   ai/                tools.js: AI tool registry skeleton (F-2)
   hooks/             Custom hooks (useTimer, useKeyboardShortcuts)
@@ -140,7 +143,7 @@ docs/phase-one/      Plan and build checklist (see above)
 6. **Goals plans, Tasks does** (D-7). Do not merge the two sections.
 7. **Do not commit unless asked.** Do not commit `.env`, `node_modules/` or `dist/`.
 8. **Deletes: small and reversible means an Undo toast (`utils/undo.js`); costly means `useConfirm` with a gentler alternative. Never `window.confirm`.**
-9. **Cloud sync runs in the main process (`sync/`).** The renderer never calls the cloud or holds tokens; it only uses `platform.sync` and listens for `sync:status` / `sync:applied`. Diary and reward tables are skipped by the engine until Step 4a-2 (`sync/tables.cjs`).
+9. **Cloud sync runs in the main process (`sync/`).** The renderer never calls the cloud or holds tokens; it only uses `platform.sync` and listens for `sync:status` / `sync:applied`. **The diary only ever leaves this PC as ciphertext:** `diary_entries` is skipped until a diary passphrase is set on the device (`sync/diary.cjs`), every column except `id` and `updated_at` goes up inside one AES-256-GCM envelope, and `diary_vault` (the PIN-wrapped key) follows the same rule: skipped until the passphrase is set and only ever uploaded sealed inside the same envelope, never as the bare PIN-wrapped key (`sync/tables.cjs`, `sync/diary.cjs`). Never add a code path that sends diary text or the vault to the cloud in the clear. Rewards sync too, but coins still come only from `rewardService` (rule 5): each device keeps its own hash chain and cross-device duplicates and cap overflow are cancelled with `dup` / `cap` rows (`src/utils/rewardChain.js`, `docs/phase-one/ECONOMY.md`).
 
 ## Known issues and traps
 

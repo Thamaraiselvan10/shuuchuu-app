@@ -159,7 +159,7 @@ Types: TEXT stays `text` (ids, dates as ISO strings, JSON stored as text). INTEG
 
 ### Watch-outs for later steps
 
-- `diary_vault` holds a PIN-wrapped key. A short PIN can be brute-forced offline if someone gets that row. Step 2 or 4 should upload only a key wrapped by a strong passphrase (as the brief says), or not upload the PIN-wrapped copy.
+- `diary_vault` holds a PIN-wrapped key. A short PIN can be brute-forced offline if someone gets that row. Resolved (Option A, brief Section 13): the row is uploaded only sealed inside the diary-passphrase envelope, so the cloud never holds the bare PIN-wrapped key.
 - `app_meta` may hold per-device values; Step 2 should list which keys are synced.
 - `reward_ledger` has no unique constraint on (source, source_id) or seq in the cloud, on purpose: two devices must be able to upload, and the reward engine dedupes and enforces the daily coin cap after a pull (rule 5).
 - Local NOT NULL columns are kept in the cloud (for example `title`). Deleted rows must stay as soft-deleted full rows, not bare tombstones.
@@ -185,3 +185,13 @@ The engine talks to Postgres only through these functions in schema `public` (al
 | `sync_push_settings(d jsonb, at text)` | One settings row per user, newer `updated_at` wins. Not wired yet. |
 
 Security advisor was re-run after this step: no findings.
+
+### Step 4a-2 update
+
+No new dashboard setting or migration. Notes:
+- The diary's key parameters (public salt, iteration count, encrypted check value) are stored in `app_meta` under the key `diary_sync_params`. They are not secret and sync like any other row. The diary passphrase and the derived key never reach the cloud; `diary_entries` rows hold only `id`, `updated_at`, `encrypted = 1` and one `enc:v1:...` envelope in `cipher`. `diary_vault` holds one row whose `wrapped_pin` is an `enc:v1:` envelope; `salt_pin`, `salt_rec` and `wrapped_rec` are `''` (they are NOT NULL) and every other column is null. The cloud table needs no new column. Check that the RLS delete policy covers `diary_vault` (Reset cloud diary deletes that row).
+- "Forgot diary passphrase" hard-deletes the user's `diary_entries` rows and the `diary_sync_params` row with the user's own session (the RLS delete policy allows it); a soft delete would remove the diary from the user's other devices.
+- `reward_ledger` has no unique constraint in the cloud on purpose; the app enforces paid-once and the cross-device cap with `dup` and `cap` rows.
+- `user_settings` is now used (`sync_push_settings`, and `sync_pull` with a `user_settings` cursor).
+- The old 2-argument `sync_delete(tbl, keys)` overload is still there (dropping it was declined; harmless, unused).
+- Real-cloud test: `scripts/check-sync-cloud.mjs` needs two throwaway confirmed users (insert into `auth.users` and `auth.identities` with SQL, email `sync-test-<id>@shuuchuu.test`, never `signUp`) and deletes nothing itself. Afterwards delete the users (`delete from auth.users where email like 'sync-test-%@shuuchuu.test'`; their rows go with them).

@@ -23,6 +23,8 @@ Module._load = function (request, ...rest) {
 let failed = 0;
 const ok = (c, m) => { if (c) console.log('  ok   ' + m); else { failed++; console.log('  FAIL ' + m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}${JSON.stringify(a) === JSON.stringify(b) ? '' : `  (got ${JSON.stringify(a)}, want ${JSON.stringify(b)})`}`);
+const { createServer } = await import('vite');
+const vite = await createServer({ root, configFile: false, cacheDir: path.join(tmpRoot, '.vite'), logLevel: 'silent', appType: 'custom', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 const { createEngine } = require(path.join(root, 'sync/engine.cjs'));
@@ -165,7 +167,190 @@ eq(A.engine.pending(), 0, 'queue empty after a good cycle');
 await B.sync();
 eq(title(B, 't2'), 'A-retry', 'the retried change arrived');
 
-@@DIARY@@
+// ---------- 5. diary: ciphertext only, passphrase gate; vault never leaves ----------
+console.log('Diary');
+const PASS = 'correct horse battery staple';
+const diaryRows = () => [...(cloud.tables.get('diary_entries') || new Map()).values()];
+A.db.db.run("INSERT INTO diary_entries (id, title, content, mood_score, entry_date, created_at) VALUES ('d1', 'secret title', 'my private words', 4, '2026-01-02', '2026-01-02T08:00:00.000Z')");
+A.db.db.run("INSERT INTO diary_vault (id, salt_pin, wrapped_pin, salt_rec, wrapped_rec, created_at) VALUES ('vault', 'SALTPINX', 'WRAPPEDPINKEY', 'SALTRECX', 'WRAPPEDRECKEY', '2026-01-01T00:00:00.000Z')");
+await A.sync();
+eq(diaryRows().length, 0, 'no passphrase: nothing from the diary is uploaded');
+ok(!cloud.tables.has('diary_vault') && !cloud.pushed.includes('diary_vault'), 'no passphrase: the vault is not uploaded either');
+eq(A.diary.status('u1'), 'needsPassphrase', 'status needsPassphrase while signed in without a passphrase');
+eq(A.diary.status(null), 'off', 'status off when signed out');
+eq(A.engine.pending(), 0, 'diary changes waiting for a passphrase are not counted as pending');
+ok(A.db.outboxCount() > 0, 'they stay queued for later');
+eq((await A.diary.setPassphrase('u1', 'short')).error.code, 'weak_passphrase', 'a short passphrase is refused');
+const made = await A.diary.setPassphrase('u1', PASS);
+ok(made.ok && made.created, 'first passphrase creates the params');
+eq(A.diary.status('u1'), 'on', 'status on after the passphrase');
+await A.sync();
+const sent = diaryRows();
+eq(sent.length, 1, 'the entry is uploaded once the passphrase is set');
+const wire = JSON.stringify([...cloud.tables.entries()].map(([t, m]) => [t, [...m.values()]]));
+ok(!/secret title|my private words|2026-01-02|WRAPPEDPINKEY|WRAPPEDRECKEY|SALTPINX|SALTRECX/.test(wire), 'no diary plaintext (or any vault column) anywhere in the cloud');
+ok(sent[0].cipher.startsWith('enc:v1:') && sent[0].title === null && sent[0].content === null && sent[0].mood_score === null, 'cloud row = id + updated_at + one envelope');
+const vrow = [...(cloud.tables.get('diary_vault') || new Map()).values()];
+ok(vrow.length === 1 && vrow[0].wrapped_pin.startsWith('enc:v1:') && vrow[0].salt_pin === '' && vrow[0].salt_rec === '' && vrow[0].wrapped_rec === '' && vrow[0].auto_lock_min === null && vrow[0].created_at === null, 'the vault is uploaded only as one envelope (other columns empty)');
+const paramsRow = [...cloud.tables.get('app_meta').values()].find(r => r.key === 'diary_sync_params');
+ok(paramsRow && JSON.parse(paramsRow.value).iter >= 310000, 'params (salt, iterations >= 310,000, check value) are in the cloud');
+ok(!JSON.stringify(paramsRow).includes(PASS), 'the passphrase is not in the cloud');
+
+// second device: wrong passphrase is rejected and changes nothing
+await B.sync();
+eq(q(B.db, 'SELECT COUNT(*) AS n FROM diary_entries')[0].n, 0, 'device without a passphrase gets no diary rows');
+const bad = await B.diary.setPassphrase('u1', 'wrong passphrase here');
+eq(bad.error && bad.error.code, 'wrong_passphrase', 'wrong passphrase is rejected');
+eq(B.diary.status('u1'), 'needsPassphrase', 'still locked after a wrong passphrase');
+eq(diaryRows().length, 1, 'the cloud diary was not overwritten');
+const good = await B.diary.setPassphrase('u1', PASS);
+ok(good.ok && !good.created, 'right passphrase unlocks (params are reused, not recreated)');
+await B.sync();
+eq(q(B.db, "SELECT title, content, mood_score, entry_date FROM diary_entries WHERE id = 'd1'")[0], { title: 'secret title', content: 'my private words', mood_score: 4, entry_date: '2026-01-02' }, 'second device reads the entry after decrypting');
+B.db.db.run("UPDATE diary_entries SET content = 'edited on B' WHERE id = 'd1'");
+await B.sync(); await A.sync();
+eq(q(A.db, "SELECT content FROM diary_entries WHERE id = 'd1'")[0].content, 'edited on B', 'edits travel (encrypted) both ways');
+ok(!JSON.stringify(diaryRows()).includes('edited on B'), 'the edit is ciphertext in the cloud too');
+
+// an entry already sealed by the local PIN vault: uploaded only inside the envelope
+A.db.db.run("INSERT INTO diary_entries (id, encrypted, cipher, entry_date, created_at) VALUES ('d2', 1, 'PINIV.PINCIPHERTEXT', '2026-01-03', '2026-01-03T08:00:00.000Z')");
+await A.sync(); await B.sync();
+ok(diaryRows().find(r => r.id === 'd2').cipher.startsWith('enc:v1:'), 'vault-sealed entry is wrapped again for the cloud');
+eq(q(B.db, "SELECT cipher, encrypted FROM diary_entries WHERE id = 'd2'")[0], { cipher: 'PINIV.PINCIPHERTEXT', encrypted: 1 }, 'and comes back byte for byte (still sealed by the PIN vault)');
+
+// a cloud row that is not ours (plaintext, or sealed under another key) is never applied
+cloud.tables.get('diary_entries').set('["evil"]', { id: 'evil', title: 'plain', cipher: null, updated_at: '2031-01-01T00:00:00.000Z', synced_at: cloud.stamp() });
+cloud.tables.get('diary_entries').set('["evil2"]', { id: 'evil2', cipher: 'enc:v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', updated_at: '2031-01-01T00:00:00.000Z', synced_at: cloud.stamp() });
+await B.sync();
+eq(q(B.db, "SELECT COUNT(*) AS n FROM diary_entries WHERE id LIKE 'evil%'")[0].n, 0, 'plaintext or undecryptable cloud rows are skipped');
+cloud.tables.get('diary_entries').delete('["evil"]'); cloud.tables.get('diary_entries').delete('["evil2"]');
+
+// deletes carry no text; forgotten passphrase: cloud copy removed, local diary untouched, new passphrase re-uploads
+A.db.db.run("DELETE FROM diary_entries WHERE id = 'd2'"); await A.sync(); await B.sync();
+eq(q(B.db, "SELECT COUNT(*) AS n FROM diary_entries WHERE id = 'd2'")[0].n, 0, 'diary delete propagates');
+await A.diary.resetCloud();
+eq([diaryRows().length, [...cloud.tables.get('app_meta').values()].some(r => r.key === 'diary_sync_params')], [0, false], 'reset removes the cloud diary and its params');
+eq(q(A.db, 'SELECT COUNT(*) AS n FROM diary_entries')[0].n, 1, 'reset leaves the local diary alone');
+eq(A.diary.status('u1'), 'needsPassphrase', 'reset forgets the key on this device');
+const NEWPASS = 'a brand new passphrase';
+ok((await A.diary.setPassphrase('u1', NEWPASS)).created, 'a new passphrase starts a new set of params');
+await A.sync();
+eq(diaryRows().length, 1, 'the whole local diary is uploaded again under the new passphrase');
+await B.sync();
+eq(B.diary.status('u1'), 'needsPassphrase', 'another device drops its old key when the params change');
+ok((await B.diary.setPassphrase('u1', NEWPASS)).ok, 'and accepts the new passphrase');
+A.diary.clear();
+eq(A.diary.status('u1'), 'needsPassphrase', 'clear (sign-out) removes the key');
+ok((await A.diary.setPassphrase('u1', NEWPASS)).ok, 'key can be derived again from the passphrase');
+await A.sync(); await B.sync();
+
+// ---------- 5b. diary vault sync (Option A): the PIN-wrapped key only travels sealed in the passphrase envelope ----------
+console.log('Diary vault sync');
+const dv = await vite.ssrLoadModule('/src/services/diaryVault.js'); // the real WebCrypto vault
+const VPASS = 'vault sync passphrase';
+const cloudV = makeCloud();
+const vcols = ['salt_pin', 'wrapped_pin', 'salt_rec', 'wrapped_rec'];
+const vaultOf = (d) => q(d.db, "SELECT salt_pin, wrapped_pin, salt_rec, wrapped_rec FROM diary_vault WHERE id = 'vault'")[0] || null;
+const putVault = (d, rec, at) => d.db.db.run(`INSERT OR REPLACE INTO diary_vault (id, salt_pin, wrapped_pin, salt_rec, wrapped_rec, auto_lock_min, created_at${at ? ', updated_at' : ''}) VALUES ('vault', ?, ?, ?, ?, 5, '2026-01-01T00:00:00.000Z'${at ? ', ?' : ''})`, [rec.salt_pin, rec.wrapped_pin, rec.salt_rec, rec.wrapped_rec, ...(at ? [at] : [])]);
+const putEntry = (d, id, cipher) => d.db.db.run("INSERT INTO diary_entries (id, encrypted, cipher, entry_date, created_at) VALUES (?, 1, ?, '2026-02-01', '2026-02-01T08:00:00.000Z')", [id, cipher]);
+const cloudVault = () => [...(cloudV.tables.get('diary_vault') || new Map()).values()].find(r => !r.deleted_at);
+const VA = await makeDevice('VA', cloudV), VB = await makeDevice('VB', cloudV), VC = await makeDevice('VC', cloudV), VE = await makeDevice('VE', cloudV);
+
+const made1 = await dv.createVault('1234'); // device A: PIN 1234, one locked entry
+putVault(VA, made1.record);
+putEntry(VA, 'va1', await dv.encryptJSON({ title: 'locked title', content: 'locked body' }));
+await VA.sync();
+ok(!cloudV.tables.has('diary_vault') && !cloudV.pushed.includes('diary_vault'), 'vault: never pushed while no passphrase is set');
+ok((await VA.diary.setPassphrase('u1', VPASS)).ok, 'vault: passphrase set on A');
+await VA.sync();
+const env1 = cloudVault();
+ok(env1 && env1.wrapped_pin.startsWith('enc:v1:') && vcols.filter(c => c !== 'wrapped_pin').every(c => env1[c] === ''), 'vault: pushed as one envelope, other text columns empty');
+const wireV = JSON.stringify([...cloudV.tables.entries()].map(([t, m]) => [t, [...m.values()]]));
+ok(vcols.every(c => !wireV.includes(made1.record[c])), 'vault: no PIN-wrapped key, wrapped recovery key or salt in any cloud payload');
+ok(!wireV.includes('locked title') && !wireV.includes('locked body'), 'vault: no entry text either');
+
+await VB.sync(); // no passphrase yet: nothing arrives
+eq(vaultOf(VB), null, 'vault: a device without the passphrase gets no vault');
+ok((await VB.diary.setPassphrase('u1', VPASS)).ok, 'vault: passphrase set on B');
+await VB.sync();
+eq(vaultOf(VB), vaultOf(VA), 'vault: device B without a vault receives A\'s vault byte for byte');
+const bRec = vaultOf(VB), bEntry = q(VB.db, "SELECT cipher FROM diary_entries WHERE id = 'va1'")[0].cipher;
+dv.lock();
+ok(!(await dv.unlockWithPin(bRec, '0000')), 'vault: a wrong PIN does not open it on B');
+ok(await dv.unlockWithPin(bRec, '1234'), 'vault: the same PIN unlocks the synced vault on B');
+eq((await dv.decryptJSON(bEntry)).title, 'locked title', 'vault: B opens the PIN-locked entry written on A');
+eq(VB.diary.vaultConflict(), null, 'vault: no conflict when B had no vault');
+
+// PIN change on A (same data key) reaches B
+await dv.unlockWithPin(vaultOf(VA), '1234');
+const re = await dv.rewrapPin('5678');
+VA.db.db.run('UPDATE diary_vault SET salt_pin = ?, wrapped_pin = ?', [re.salt_pin, re.wrapped_pin]);
+await VA.sync(); await VB.sync();
+ok(await dv.unlockWithPin(vaultOf(VB), '5678') && !(await dv.unlockWithPin(vaultOf(VB), '1234')), 'vault: a PIN change on A follows to B');
+
+// B-like device with its OWN vault and a locked entry: kept, flagged, never pushed
+const madeC = await dv.createVault('9999');
+putVault(VC, madeC.record);
+putEntry(VC, 'vc1', await dv.encryptJSON({ title: 'C own entry' }));
+const cloudBefore = JSON.stringify(cloudVault());
+ok((await VC.diary.setPassphrase('u1', VPASS)).ok, 'vault: passphrase set on C');
+await VC.sync();
+eq(vaultOf(VC), { ...madeC.record }, 'vault conflict: C keeps its own vault (not silently replaced)');
+eq(JSON.stringify(cloudVault()), cloudBefore, 'vault conflict: C does not overwrite the synced vault either');
+ok(VC.diary.vaultConflict() && VC.diary.vaultConflict().wrapped_rec === made1.record.wrapped_rec, 'vault conflict: the synced vault is remembered for adopting');
+eq(VC.engine.pending(), 0, 'vault conflict: the held vault is not counted as pending');
+ok(await VC.diary.setPassphrase('u1', VPASS) && VC.diary.status('u1') === 'on', 'vault conflict: diary sync stays on');
+ok(q(VC.db, "SELECT COUNT(*) AS n FROM diary_entries WHERE id = 'va1'")[0].n === 1, 'vault conflict: A\'s entry still arrives (locked until the PIN is adopted)');
+
+// adopt: unlock with C's PIN, enter the synced PIN, re-lock C's entries with the synced key, take the synced vault
+await dv.unlockWithPin(vaultOf(VC), '9999');
+const conflict = VC.diary.vaultConflict();
+const newKey = await dv.keyFromRecord(conflict, '5678');
+ok(newKey && !(await dv.keyFromRecord(conflict, '1111')), 'vault adopt: only the synced PIN opens the synced vault');
+for (const r of q(VC.db, 'SELECT id, cipher FROM diary_entries WHERE encrypted = 1')) {
+    let o; try { o = await dv.decryptWith(dv.currentKey(), r.cipher); } catch { continue; }
+    VC.db.db.run('UPDATE diary_entries SET cipher = ? WHERE id = ?', [await dv.encryptWith(newKey, o), r.id]);
+}
+putVault(VC, conflict); dv.useKey(newKey); VC.diary.resolveVaultConflict();
+await VC.sync(); await VA.sync();
+eq(VC.diary.vaultConflict(), null, 'vault adopt: conflict cleared');
+dv.lock(); await dv.unlockWithPin(vaultOf(VC), '5678');
+eq([(await dv.decryptJSON(q(VC.db, "SELECT cipher FROM diary_entries WHERE id = 'vc1'")[0].cipher)).title, (await dv.decryptJSON(q(VC.db, "SELECT cipher FROM diary_entries WHERE id = 'va1'")[0].cipher)).title], ['C own entry', 'locked title'], 'vault adopt: both C\'s entry and A\'s open with the synced PIN');
+ok(await dv.unlockWithPin(vaultOf(VA), '5678'), 'vault adopt: A still unlocks with the same PIN');
+
+// device with its own vault but nothing locked: takes the synced one even if its own looks newer
+const madeE = await dv.createVault('4242');
+putVault(VE, madeE.record, '2035-01-01T00:00:00.000Z');
+ok((await VE.diary.setPassphrase('u1', VPASS)).ok, 'vault: passphrase set on E');
+const cloudBeforeE = JSON.stringify(cloudVault());
+await VE.sync();
+eq(vaultOf(VE), vaultOf(VA), 'vault: a device with an empty own vault takes the synced one');
+eq(JSON.stringify(cloudVault()), cloudBeforeE, 'vault: and did not overwrite it');
+
+// a cloud vault that is not sealed (bare PIN-wrapped key) is never applied
+const VF = await makeDevice('VF', cloudV); await VF.diary.setPassphrase('u1', VPASS);
+cloudV.tables.get('diary_vault').set('["bare"]', { id: 'bare', salt_pin: 'a', wrapped_pin: 'BARE.KEY', salt_rec: 'b', wrapped_rec: 'c', updated_at: '2040-01-01T00:00:00.000Z', synced_at: cloudV.stamp() });
+await VF.sync();
+eq(q(VF.db, "SELECT COUNT(*) AS n FROM diary_vault WHERE id = 'bare'")[0].n, 0, 'vault: a plaintext cloud vault row is skipped');
+cloudV.tables.get('diary_vault').delete('["bare"]');
+
+// vault removed on A (protection turned off): entries become plain first, then the delete follows where it is safe
+VA.db.db.run("UPDATE diary_entries SET encrypted = 0, cipher = NULL, title = 'now plain' WHERE id IN ('va1', 'vc1')");
+VA.db.db.run('DELETE FROM diary_vault');
+await VA.sync(); await VB.sync(); await VC.sync();
+eq(vaultOf(VB), null, 'vault delete: B had no locked entries left, so its vault is removed too');
+eq(q(VB.db, "SELECT title FROM diary_entries WHERE id = 'va1'")[0].title, 'now plain', 'vault delete: and its entries arrived as plain text');
+ok(vaultOf(VC) !== null || q(VC.db, "SELECT COUNT(*) AS n FROM diary_entries WHERE encrypted = 1 AND cipher IS NOT NULL")[0].n === 0, 'vault delete: a device that still has locked entries never loses its vault');
+const lockedGuard = await makeDevice('VG', cloudV); await lockedGuard.diary.setPassphrase('u1', VPASS);
+putVault(lockedGuard, madeC.record); putEntry(lockedGuard, 'vg1', 'PIN.CIPHER');
+await lockedGuard.sync();
+eq(lockedGuard.diary.vaultConflict(), null, 'vault delete: nothing to compare once the cloud vault is gone');
+ok(vaultOf(lockedGuard) !== null, 'vault delete: a deleted cloud vault never removes the vault of a device with locked entries');
+
+// reset cloud diary removes the cloud vault row too
+await VB.diary.resetCloud();
+eq([...(cloudV.tables.get('diary_vault') || new Map()).values()].length, 0, 'reset: the cloud vault row is removed with the cloud diary');
+
 // ---------- 6. different account on this PC: ask, then wipeLocal / merge ----------
 console.log('Another account');
 const cloud2 = makeCloud();
@@ -201,6 +386,172 @@ eq(title(A, 't2'), 'x', 'keep-data sign out keeps rows');
 A.engine.stop({ wipe: true });
 eq([q(A.db, 'SELECT COUNT(*) AS n FROM tasks')[0].n, A.db.outboxCount()], [0, 0], 'wipe leaves an empty local DB and queue');
 
+// ---------- 8. deletes made while signed out reach the cloud at the next sign-in ----------
+console.log('Signed-out deletes');
+const cloud4 = makeCloud();
+const D1 = await makeDevice('D1', cloud4), D2 = await makeDevice('D2', cloud4);
+D1.db.db.run(T('s1', 'keep', '2026-01-01T00:00:00.000Z')); D1.db.db.run(T('s2', 'gone', '2026-01-01T00:00:00.000Z')); D1.db.db.run(T('s3', 'edit', '2026-01-01T00:00:00.000Z'));
+await D1.sync(); await D2.sync();
+D1.engine.stop({ wipe: false }); // signed out, data kept
+D1.db.db.run("DELETE FROM tasks WHERE id = 's2'");
+D1.db.db.run("UPDATE tasks SET title = 'edited offline', updated_at = '2031-01-01T00:00:00.000Z' WHERE id = 's3'");
+eq(D1.db.getOutbox().map(e => `${e.op}:${e.pk}`), ['delete:{"id":"s2"}'], 'signed out: only the delete is remembered (edits are not queued)');
+await D1.sync(); await D2.sync();
+eq(title(D2, 's2'), undefined, 'the delete reached the cloud and the other device at the next sign-in');
+eq(title(D2, 's1'), 'keep', 'other rows are untouched');
+// a different account signs in: the old account's deletes are dropped
+const cloud5 = makeCloud();
+await cloud5.push('tasks', [{ id: 'z1', title: 'u2 task', created_at: 'x', updated_at: '2026-08-01T00:00:00.000Z' }, { id: 's1', title: 'u2 own', created_at: 'x', updated_at: '2026-08-01T00:00:00.000Z' }]);
+D1.engine.stop({ wipe: false });
+D1.db.db.run("DELETE FROM tasks WHERE id = 's1'");
+ok(D1.db.outboxCount() === 1, 'delete recorded while signed out (same user so far)');
+D1.ctx.user = { userId: 'u2', email: 'b@x.test' };
+const dels = [];
+const origDel = cloud5.del; cloud5.del = async (...a) => { dels.push(a); return origDel(...a); };
+const D1b = createEngine({ db: D1.db, cloud: cloud5, getUser: () => D1.ctx.user, diary: D1.diary });
+eq((await D1b.cycle()).status, 'needsDecision', 'another account asks first');
+D1b.decide('merge'); await D1b.cycle();
+eq(dels.length, 0, 'the previous account\'s delete was not sent to the new account');
+eq(cloud5.tables.get('tasks').get('["s1"]').deleted_at, null, 'new account\'s own row with the same id survives');
+// never-synced device records nothing
+const N = await makeDevice('Nsync', makeCloud());
+N.db.db.run(T('n1', 'x', '2026-01-01T00:00:00.000Z')); N.db.db.run("DELETE FROM tasks WHERE id = 'n1'");
+eq(N.db.outboxCount(), 0, 'a PC that never synced queues nothing');
+
+// ---------- 9. settings: last write wins, device-only keys stay home ----------
+console.log('Settings');
+const cloud6 = makeCloud();
+const S1 = await makeDevice('S1', cloud6), S2 = await makeDevice('S2', cloud6);
+await S1.sync(); await S2.sync();
+ok(settingsSync.queue(S1.db, { theme: 'dark', sidebar: { mode: 'expanded' } }, '2031-01-01T00:00:00.000Z'), 'settings queued');
+eq(S1.engine.pending(), 1, 'queued settings count as pending');
+await S1.sync();
+eq(S1.engine.pending(), 0, 'and are cleared once the cloud has them');
+let out = await S2.sync();
+ok(out.settings === true, 'the other device is told new settings arrived');
+eq(settingsSync.remote(S2.db), { data: { theme: 'dark', sidebar: { mode: 'expanded' } }, updatedAt: '2031-01-01T00:00:00.000Z' }, 'and gets the payload');
+out = await S2.sync();
+ok(out.settings === false, 'nothing new on the next cycle');
+settingsSync.queue(S2.db, { theme: 'light' }, '2030-06-01T00:00:00.000Z'); // older write loses
+await S2.sync(); await S1.sync();
+eq(settingsSync.remote(S1.db).data.theme, 'dark', 'an older settings write does not replace a newer one');
+settingsSync.queue(S2.db, { theme: 'light' }, '2032-01-01T00:00:00.000Z');
+await S2.sync(); out = await S1.sync();
+eq(settingsSync.remote(S1.db).data.theme, 'light', 'a newer write wins on the other device');
+ok(!settingsSync.queue(S2.db, { theme: 'x' }, '2031-01-01T00:00:00.000Z'), 'an older payload is not even queued');
+const SS = await vite.ssrLoadModule('/src/utils/settingsSync.js');
+const full = { theme: 'dark', shortcuts: { a: 1 }, playlist: [{ id: 1 }], currentTrack: { id: 1 }, aiEndpoint: 'http://x', notes: { captureHotkey: 'K', other: 1 }, sidebar: { pinned: true, mode: 'rail' } };
+eq(SS.syncableSettings(full), { theme: 'dark', notes: { other: 1 }, sidebar: { mode: 'rail' } }, 'device-only keys are not sent');
+const merged = SS.mergeRemoteSettings({ ...full, theme: 'light', notes: { captureHotkey: 'MINE', other: 0 }, sidebar: { pinned: false, mode: 'auto' } }, { theme: 'dark', shortcuts: { b: 2 }, notes: { captureHotkey: 'THEIRS', other: 5 }, sidebar: { pinned: true, mode: 'expanded' } });
+eq([merged.theme, merged.shortcuts, merged.notes, merged.sidebar, merged.aiEndpoint], ['dark', { a: 1 }, { other: 5, captureHotkey: 'MINE' }, { mode: 'expanded', pinned: false }, 'http://x'], 'remote settings never overwrite this PC\'s device-only values');
+
+// ---------- 10. rewards across devices (real rewardService, through the same SQL path as the app) ----------
+console.log('Rewards across devices');
+const cloud7 = makeCloud();
+const R1 = await makeDevice('R1', cloud7), R2 = await makeDevice('R2', cloud7);
+let cur = R1;
+globalThis.window = { electronAPI: { testFlags: {}, dbQuery: async (sql, p) => cur.db.query(sql, p), sync: { deviceId: async () => cur.db.getSyncState('device_id') } } };
+const { rewardService: rs } = await vite.ssrLoadModule('/src/services/rewardService.js');
+const as = async (d, fn) => { cur = d; return fn(); };
+const round = async (d) => { await as(d, () => rs.sync()); await d.sync(); };
+const everyone = async () => { for (const d of [R1, R2, R1, R2, R1]) await round(d); };
+const ledgerOf = (d) => q(d.db, 'SELECT * FROM reward_ledger ORDER BY created_at, seq');
+const balance = (d) => q(d.db, 'SELECT COALESCE(SUM(coins), 0) AS c, COALESCE(SUM(xp), 0) AS x FROM reward_ledger')[0];
+const rowsOf = (d, source, id) => ledgerOf(d).filter(r => r.source === source && (id === undefined || r.source_id === id)).length;
+const at = (n) => new Date(Date.now() + n * 1000).toISOString();
+const done = (d, id, taskId, title, when) => d.db.db.run('INSERT INTO task_completions (id, task_id, title, completed_at) VALUES (?, ?, ?, ?)', [id, taskId, title, when]);
+await everyone(); // both have started_at, freezes, ...
+const idR1 = R1.db.getSyncState('device_id'), idR2 = R2.db.getSyncState('device_id');
+ok(idR1 !== idR2, 'two devices, two ids');
+
+// a task done on one device is not paid again on the other
+done(R1, 'c1', 'tX', 'Write the report', at(1));
+await as(R1, () => rs.sync());
+const paid = balance(R1).c;
+ok(paid > 0 && rowsOf(R1, 'task', 'tX') === 1, 'device 1 pays the task once');
+await everyone();
+eq([rowsOf(R2, 'task', 'tX'), balance(R1), balance(R2)], [1, balance(R1), balance(R1)], 'device 2 pulled the payout and did not pay the same task again');
+eq(q(R2.db, "SELECT COUNT(*) AS n FROM task_completions WHERE task_id = 'tX'")[0].n, 1, '(device 2 does have the completion)');
+
+// each device verifies its own chain; a rewritten row is detected
+eq([(await as(R1, () => rs.verify())).ok, (await as(R2, () => rs.verify())).ok], [true, true], 'every chain verifies on both devices');
+R2.db.db.run("UPDATE reward_ledger SET coins = coins + 100 WHERE source = 'task' AND source_id = 'tX'");
+const broken = await as(R2, () => rs.verify());
+ok(!broken.ok, 'a changed row from the other device is detected');
+R2.db.db.run("UPDATE reward_ledger SET coins = coins - 100 WHERE source = 'task' AND source_id = 'tX'");
+ok((await as(R2, () => rs.verify())).ok, 'and verifies again when restored');
+// legacy rows (no device_id) belong to this device
+R1.db.db.run('UPDATE reward_ledger SET device_id = NULL');
+ok((await as(R1, () => rs.verify())).ok, 'rows without a device_id verify as this device\'s own chain');
+R1.db.db.run('UPDATE reward_ledger SET device_id = ? WHERE device_id IS NULL', [idR1]);
+
+// undo / redo across devices keeps the net payout right
+const unit = paid;
+R1.db.db.run("DELETE FROM task_completions WHERE task_id = 'tX'");
+await everyone();
+eq([balance(R1).c, balance(R2).c], [0, 0], 'undo on device 1 takes the coins back everywhere');
+done(R2, 'c2', 'tX', 'Write the report', at(2));
+await everyone();
+eq([balance(R1).c, balance(R2).c], [unit, unit], 'doing it again on device 2 gives them back once');
+R2.db.db.run("DELETE FROM task_completions WHERE task_id = 'tX'");
+await everyone();
+eq([balance(R1).c, balance(R2).c], [0, 0], 'a second undo (on the other device) works too');
+done(R1, 'c3', 'tX', 'Write the report', at(3));
+await everyone();
+eq([balance(R1).c, balance(R2).c], [unit, unit], 'and a second redo');
+
+// the same task done on both devices while offline: paid twice, then one payout is cancelled (by the later row's device)
+done(R1, 'c4', 'tY', 'Plan the week', at(10));
+done(R2, 'c5', 'tY', 'Plan the week', at(11));
+await as(R1, () => rs.sync()); await as(R2, () => rs.sync()); // neither has seen the other's payout
+eq(rowsOf(R1, 'task', 'tY') + rowsOf(R2, 'task', 'tY'), 1 + 1, 'offline, each device paid it once (before they meet)');
+const before = balance(R1).c;
+await everyone();
+const dups = ledgerOf(R1).filter(r => r.source === 'dup');
+eq(dups.length, 1, 'after syncing, exactly one device cancelled the duplicate');
+eq(dups[0].device_id, idR2, 'the one that sorts later (device 2, later time) cancels its own');
+const unitY = balance(R1).c - 0 - (unit);
+eq([balance(R1).c, balance(R2).c], [balance(R2).c, balance(R1).c], 'both devices agree on the balance');
+ok(balance(R1).c < before + unitY * 2 + 1 && balance(R1).c === unit + unitY, 'the task counts once in the balance');
+
+// an undo of that task is applied once even though both devices had paid it
+R1.db.db.run("DELETE FROM task_completions WHERE task_id = 'tY'"); R2.db.db.run("DELETE FROM task_completions WHERE task_id = 'tY'");
+await everyone();
+eq([balance(R1).c, balance(R2).c], [unit, unit], 'undone on both devices at once: taken back exactly once');
+done(R1, 'c6', 'tY', 'Plan the week', at(20));
+await everyone();
+eq([balance(R1).c, balance(R2).c], [unit + unitY, unit + unitY], 'and restored exactly once');
+
+// daily cap across devices: 5 x 12 coins on each device on the same day
+const focus = (d, i, base) => d.db.db.run("INSERT INTO pomodoro_sessions (id, task_id, start_at, end_at, duration_minutes, interrupted, type) VALUES (?, NULL, ?, ?, 60, 0, 'focus')", [`f${i}-${d.name}`, at(base + i), at(base + i)]);
+const day = (await as(R1, async () => q(R1.db, 'SELECT day FROM reward_ledger LIMIT 1')[0].day));
+const dayCoins = (d) => q(d.db, "SELECT COALESCE(SUM(coins),0) AS c FROM reward_ledger WHERE day = ?", [day])[0].c;
+const coinsBefore = dayCoins(R1);
+for (let i = 1; i <= 5; i++) focus(R1, i, 100);
+for (let i = 1; i <= 5; i++) focus(R2, i, 200);
+await as(R1, () => rs.sync()); await as(R2, () => rs.sync()); // offline: each is under its own cap
+const solo = dayCoins(R1) - coinsBefore;
+ok(solo > 0, 'device 1 earned focus coins on its own');
+await everyone();
+eq(dayCoins(R1), dayCoins(R2), 'devices agree on the day total');
+const earned = q(R1.db, "SELECT COALESCE(SUM(coins),0) AS c FROM reward_ledger WHERE day = ? AND source IN ('task','lucky','focus','habit','quest','restart') AND coins > 0", [day])[0].c;
+ok(earned > 60, 'sanity: together the devices earned more than the cap before reversals');
+const capRows = q(R1.db, "SELECT * FROM reward_ledger WHERE source = 'cap'");
+ok(capRows.length > 0 && capRows.every(r => r.device_id === idR2), 'only the device whose rows came later reversed (never both)');
+const net = q(R1.db, "SELECT COALESCE(SUM(coins),0) AS c FROM reward_ledger WHERE day = ? AND source IN ('task','lucky','focus','habit','quest','restart','dup','cap','reverse','restore')", [day])[0].c;
+eq(net, 60, 'the day nets exactly the cap across devices (every task is done again at this point)');
+const caps1 = rowsOf(R1, 'cap');
+await everyone(); await everyone();
+eq([rowsOf(R1, 'cap'), rowsOf(R2, 'cap')], [caps1, caps1], 'more rounds change nothing (reversals are not repeated)');
+eq([(await as(R1, () => rs.verify())).ok, (await as(R2, () => rs.verify())).ok], [true, true], 'chains still verify after dup and cap rows');
+
+// garden_last_visit is this PC's own clock: never tracked, never uploaded
+R1.db.db.run("INSERT OR REPLACE INTO reward_meta (key, value) VALUES ('garden_last_visit', '\"x\"')");
+await everyone();
+ok(![...(cloud7.tables.get('reward_meta') || new Map()).values()].some(r => r.key === 'garden_last_visit'), 'reward_meta garden_last_visit stays on this PC');
+ok([...(cloud7.tables.get('reward_meta') || new Map()).values()].some(r => r.key === 'started_at'), 'other reward_meta keys do sync');
+
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll sync engine checks passed');
+await vite.close();
 fs.rmSync(tmpRoot, { recursive: true, force: true });
 process.exit(failed ? 1 : 0);

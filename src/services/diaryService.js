@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { dbQuery } from "../platform";
 import { captureRows, restoreRows } from './restoreService';
 import { htmlToText } from './noteService';
-import { encryptJSON, decryptJSON, isUnlocked } from './diaryVault';
+import { encryptJSON, decryptJSON, isUnlocked, keyFromRecord, currentKey, useKey, decryptWith, encryptWith } from './diaryVault';
 
 /*
  * Diary data (brief: docs/phase-one/briefs/diary.md).
@@ -51,6 +51,24 @@ export const diaryService = {
             'INSERT INTO diary_vault (id, salt_pin, wrapped_pin, salt_rec, wrapped_rec, auto_lock_min, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
             ['vault', record.salt_pin, record.wrapped_pin, record.salt_rec, record.wrapped_rec, record.auto_lock_min ?? 5, now()]
         );
+    },
+
+    /** Sync Option A: this PC has its own PIN, the synced diary has another. Needs the diary unlocked with this PC's PIN.
+     * Re-locks this PC's entries with the synced key (entries already under it are left alone), then takes the synced vault.
+     * Resolves false for a wrong synced PIN (nothing changed). */
+    adoptSyncedVault: async (record, syncedPin) => {
+        const newKey = await keyFromRecord(record, syncedPin);
+        const oldKey = currentKey();
+        if (!newKey || !oldKey) return false;
+        const rows = (await dbQuery('SELECT id, cipher FROM diary_entries WHERE encrypted = 1 AND cipher IS NOT NULL')) || [];
+        for (const r of rows) {
+            let obj;
+            try { obj = await decryptWith(oldKey, r.cipher); } catch { continue; } // already under the synced key
+            await dbQuery('UPDATE diary_entries SET cipher = ? WHERE id = ?', [await encryptWith(newKey, obj), r.id]);
+        }
+        await diaryService.saveVault(record);
+        useKey(newKey);
+        return true;
     },
 
     updateVault: async (patch) => {

@@ -39,6 +39,7 @@ const createEngine = ({ db, cloud, getUser, diary = null }) => {
     const ctxFor = (user) => ({
         diaryReady: Boolean(diary && user && diary.ready(user.userId)),
         codec: diary ? diary.codec : null,
+        vaultHold: Boolean(diary && diary.vaultConflict()),
     });
 
     const cycle = async () => {
@@ -51,6 +52,8 @@ const createEngine = ({ db, cloud, getUser, diary = null }) => {
         decision = null;
         if (diary) diary.checkParams(); // another device replaced the diary passphrase: ask again here
         const ctx = ctxFor(user);
+        // A different vault in the cloud must not be overwritten by this PC's (push comes first): see diary.reconcileVault.
+        if (diary && ctx.diaryReady) ctx.vaultHold = await diary.reconcileVault();
 
         // 1. Full upload of any table not yet uploaded (first sync, or a table that was left out until now).
         const done = bulkDone();

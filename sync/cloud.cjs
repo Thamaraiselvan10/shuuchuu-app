@@ -5,13 +5,13 @@
  *   push(tbl, rows)           upsert full rows; the cloud keeps the newer updated_at -> number written
  *   del(tbl, keys, at)        soft delete keys (array of natural-key objects) at time `at` -> number
  *   pushSettings(data, at)    one settings row per user -> number
- *   purge(tbl, col?, val?)    HARD delete the caller's rows (diary reset only: diary_entries, or one app_meta key)
+ *   purge(tbl, col?, val?)    HARD delete the caller's rows (diary reset only: diary_entries, diary_vault, or one app_meta key)
  *
  * Every method rejects with a SyncError (code offline | auth | unreachable | other). Cloud functions are the
  * public.sync_* ones described in docs/phase-one/SUPABASE_SETUP.md. */
 const { SyncError, mapCloudError } = require('./errors.cjs');
 
-const PURGEABLE = ['diary_entries', 'app_meta'];
+const PURGEABLE = ['diary_entries', 'diary_vault', 'app_meta'];
 
 /** getClient() -> supabase client or null (signed out). */
 const create = (getClient) => {

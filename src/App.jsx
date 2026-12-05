@@ -68,7 +68,8 @@ const NavigationHandler = ({ isMiniMode, prevMiniModeRef }) => {
 // and runs the start/pause/resume buttons pressed on it.
 const MiniTimerBridge = () => {
     const timer = useTimerContext();
-    const { timeLeft, mode, duration, sessionType, linkedTask, lastSession } = timer;
+    const { timeLeft, mode, duration, sessionType, linkedTask, lastSession, parked } = timer;
+    const parkedAt = parked?.length ? new Date(parked[parked.length - 1].at).getTime() : 0;
     const { settings } = useSettings();
 
     const latest = React.useRef(timer);
@@ -83,12 +84,16 @@ const MiniTimerBridge = () => {
             duration,
             sessionType,
             linkedTaskTitle: linkedTask?.title || null,
+            // For the mini companion line (FOCUS-5)
+            focusLines: latestSettings.current.focusLines !== false,
+            sessionStart: mode === 'running' || mode === 'paused' ? localStorage.getItem('focus_session_start') : null,
+            lastParkedAt: parkedAt,
             // For the mini session-end card (FOCUS-4)
             lastMinutes: lastSession?.minutes ?? null,
             lastType: lastSession?.type || null,
             lastInterrupted: Boolean(lastSession?.interrupted),
         });
-    }, [timeLeft, mode, duration, sessionType, linkedTask, lastSession]);
+    }, [timeLeft, mode, duration, sessionType, linkedTask, lastSession, parkedAt, settings.focusLines]);
 
     React.useEffect(() => onMiniCommand((command) => {
         const t = latest.current;

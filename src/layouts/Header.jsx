@@ -12,6 +12,7 @@ import { useHabits } from '../context/HabitsContext';
 import { setMiniTimer } from '../platform';
 import { CoinPill, NotificationMenu, ProfileMenu } from './HeaderMenus';
 import CommandPalette from './CommandPalette';
+import SyncIndicator from './SyncIndicator';
 import { FOOTER_ITEMS, GROUPS } from './navItems';
 import './headerMenus.css';
 import './header.css';
@@ -154,6 +155,7 @@ const Header = ({
                 {sidebarHidden && rewards.enabled && rewards.ready && (
                     <CoinPill balance={rewards.balance} level={rewards.level} onOpen={() => navigate('/momentum')} />
                 )}
+                <SyncIndicator />
                 <NotificationMenu {...notifications} />
                 <ProfileMenu
                     profile={profile}

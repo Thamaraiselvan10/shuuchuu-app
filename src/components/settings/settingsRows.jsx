@@ -8,6 +8,7 @@ import {
     backupData, restoreData, openDataFolder, getStorageInfo, getAppVersion, sendNativeNotification, setCaptureHotkey, isDesktop,
 } from '../../platform';
 import AccountRow from '../account/AccountRow';
+import { DiaryPassphraseRow, SyncStatusRow } from '../account/SyncSettings';
 import { previewArrival } from '../arrival/arrivalEvents';
 import { previewWelcome, startTour } from '../onboarding/onboardingEvents';
 import {
@@ -21,8 +22,8 @@ import {
 
 export const GROUPS = [
     { id: 'general', label: 'General', icon: Sliders, blurb: 'Look, sound and how the app starts.', resetKeys: ['soundEnabled', 'soundVolume', 'general', 'startup', 'sidebar'], resetTheme: true },
-    { id: 'account', label: 'Account & sync', icon: Cloud, blurb: 'An optional account, for using Shuuchuu on more than one device.', resetKeys: [] },
-    { id: 'focus', label: 'Focus & breaks', icon: Timer, blurb: 'Timer lengths, music, and reminders to rest.', resetKeys: ['timer', 'isMusicEnabled', 'wellness'] },
+    { id: 'account', label: 'Account & sync', icon: Cloud, blurb: 'An optional account, to keep your devices in step. Everything stays on this PC unless you sync.', resetKeys: [] },
+    { id: 'focus', label: 'Focus & breaks', icon: Timer, blurb: 'Timer lengths, music, and reminders to rest.', resetKeys: ['timer', 'isMusicEnabled', 'focusLines', 'wellness'] },
     { id: 'notifications', label: 'Notifications', icon: Bell, blurb: 'What may interrupt you, and when it may not.', resetKeys: ['notificationsEnabled', 'taskNotificationMinutes', 'motivationalNotificationsEnabled', 'motivationalNotificationInterval', 'notifyAboutHabits', 'notifyAboutFocusTasks', 'notifyAboutGoals', 'notifications'] },
     { id: 'sections', label: 'Sections', icon: LayoutGrid, blurb: 'Options for Tasks, Calendar, Dashboard and more.', resetKeys: ['autoDeleteDoneTasks', 'autoDeleteDoneTasksHours', 'calendar', 'dashboardWidgets', 'dashboardOrder', 'momentum', 'sidebar'] },
     { id: 'keyboard', label: 'Keyboard', icon: Keyboard, blurb: 'Shortcuts, all of them yours to change.', resetKeys: ['shortcuts', 'notes'] },
@@ -151,7 +152,7 @@ const DataBlock = ({ notify }) => {
                 <ShieldCheck size={18} />
                 <div>
                     <strong>Your data stays on this computer</strong>
-                    <span>{isDesktop() ? `${size ? `${size} used. ` : ''}No account, no cloud. Diary entries can be encrypted with a PIN.` : 'You are running in a browser; data is stored in this browser only.'}</span>
+                    <span>{isDesktop() ? `${size ? `${size} used. ` : ''}No account is needed and nothing leaves this PC unless you turn on sync. Diary entries can be encrypted with a PIN.` : 'You are running in a browser; data is stored in this browser only.'}</span>
                     {info?.folder && <code>{info.folder}</code>}
                 </div>
                 <button type="button" className="tk-btn tk-btn-ghost" onClick={() => openDataFolder()} disabled={!isDesktop()}><FolderOpen size={14} /> Open folder</button>
@@ -260,8 +261,14 @@ export const buildRows = (c) => {
             ), changed: false },
 
         /* ---- Account & sync (AUTH-1) ---- */
-        { id: 'account', group: 'account', title: account?.signedIn ? 'Your account' : 'Sync across devices', desc: account?.signedIn ? 'Signing out keeps all your data on this PC.' : 'Sign in or create an account. It is optional: Shuuchuu works fully without one, and your data stays on this PC.', keywords: 'account sync sign in sign up create account login log in email password cloud devices sign out',
+        { id: 'account', group: 'account', title: account?.signedIn ? 'Your account' : 'Sync across devices', desc: account?.signedIn ? 'When you sign out you choose whether this PC keeps its copy. Your cloud copy is never deleted.' : 'Sign in or create an account to keep your devices in step. It is optional: Shuuchuu works fully without one, and everything stays on this PC unless you sync. Your diary only syncs if you set a passphrase for it.', keywords: 'account sync sign in sign up create account login log in email password cloud devices sign out',
             control: <AccountRow />, changed: false },
+        ...(account?.signedIn ? [
+            { id: 'sync-status', group: 'account', title: 'Sync', desc: 'Tasks, goals, habits, notes, rewards and settings are copied to your account and kept in step on every device you sign in on.', keywords: 'sync now cloud status last synced pending changes offline retry',
+                control: <SyncStatusRow />, changed: false },
+            { id: 'diary-sync', group: 'account', full: true, title: 'Diary passphrase', desc: 'Your diary stays on this PC unless you set a passphrase. With one, entries are encrypted here before they reach the cloud, so only you can read them on your other devices.', keywords: 'diary passphrase encrypt encrypted sync cloud forget reset password',
+                control: <DiaryPassphraseRow />, changed: false },
+        ] : []),
 
         /* ---- Focus & breaks ---- */
         { id: 'focus-len', group: 'focus', title: 'Focus session', desc: 'The default length of a focus session.', keywords: 'timer focus length minutes pomodoro duration',
@@ -273,6 +280,8 @@ export const buildRows = (c) => {
         { id: 'long-break', group: 'focus', title: 'Long break', desc: 'The default length of a long break.', keywords: 'break long rest minutes',
             control: <NumberField value={s.timer.longBreak} min={1} max={90} suffix="minutes" label="Long break minutes" onChange={(n) => setNested('timer', { longBreak: n })} />,
             changed: s.timer.longBreak !== D.timer.longBreak },
+        { id: 'focus-lines', group: 'focus', title: 'Show focus lines', desc: 'One short, calm line under the timer that fits the moment. It changes gently, never during a hover. Off shows nothing.', keywords: 'focus lines words quotes text companion motivation phrases mini timer',
+            control: sw('focusLines', 'Show focus lines'), changed: s.focusLines !== D.focusLines },
         { id: 'music-on', group: 'focus', title: 'Music while I focus', desc: 'Play your playlist during focus sessions.', keywords: 'music focus playlist lofi audio',
             control: sw('isMusicEnabled', 'Music while I focus'), changed: s.isMusicEnabled !== D.isMusicEnabled },
         { id: 'music', group: 'focus', full: true, title: 'Your music', desc: 'Add MP3s from your computer. They stay on this computer.', keywords: 'music mp3 upload playlist tracks',

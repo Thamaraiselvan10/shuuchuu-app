@@ -25,7 +25,8 @@ export const ConfirmProvider = ({ children }) => {
     const queue = useRef([]);
 
     const next = useCallback(() => {
-        setCurrent(queue.current.shift() || null);
+        // Keep a dialog that was opened right after the last one closed (a follow-up question); otherwise show the next waiting one.
+        setCurrent(prev => prev || queue.current.shift() || null);
     }, []);
 
     const confirm = useCallback((options) => new Promise((resolve) => {

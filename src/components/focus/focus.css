@@ -46,8 +46,10 @@
     letter-spacing: -0.02em;
     line-height: 1.1;
 }
-.fx-quote { margin-top: 6px; max-width: 560px; font-size: 13px; color: var(--text-muted); }
-.fx-quote > * { margin: 0 !important; padding: 0 !important; text-align: left !important; font-size: 13px !important; }
+.fx-quote { margin-top: 6px; max-width: 560px; min-height: 20px; font-size: 13px; color: var(--text-muted); }
+.fx-line { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); text-align: left; opacity: 1; transition: opacity 200ms ease; }
+.fx-line.is-faded { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .fx-line { transition: none; } }
 
 .fx-types {
     display: inline-flex;

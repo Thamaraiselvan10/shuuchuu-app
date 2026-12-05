@@ -70,7 +70,7 @@ const Welcome = ({ preview = false, onFinish }) => {
         <div className="ob-welcome" ref={backRef} role="dialog" aria-modal="true" aria-labelledby="ob-welcome-line">
             <div className="ob-welcome-inner">
                 <div className="ob-mark" ref={markRef}><Wordmark size="lg" /></div>
-                <p className="ob-line" id="ob-welcome-line">A calm place to plan, focus and grow. Everything stays on this computer. No account needed.</p>
+                <p className="ob-line" id="ob-welcome-line">A calm place to plan, focus and grow. Everything stays on this computer unless you turn on sync. No account needed.</p>
 
                 <div className="ob-form">
                     <label className="ob-label" htmlFor="ob-name">What should we call you? <span>Optional</span></label>

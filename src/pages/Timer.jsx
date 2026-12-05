@@ -10,7 +10,7 @@ import { useTimerContext, SESSION_TYPES } from '../context/TimerContext';
 import { useTasks } from '../context/TasksContext';
 import { useToast } from '../context/ToastContext';
 import Modal from '../components/Modal';
-import Quote from '../components/Quote';
+import FocusLine from '../components/focus/FocusLine';
 import FocusDial from '../components/focus/FocusDial';
 import FocusTaskPicker from '../components/focus/FocusTaskPicker';
 import SessionEnd from '../components/focus/SessionEnd';
@@ -233,13 +233,27 @@ const FocusTime = () => {
         completed: !completedFocus ? 'Break over' : lastSession?.interrupted ? 'Session ended' : 'Session complete',
     }[mode];
     const rules = RULES[sessionType] || RULES.focus;
+    // FOCUS-5: the session's start time seeds the companion line, so it stays put between renders.
+    const lineSeed = active ? (localStorage.getItem('focus_session_start') || 'session') : `${sessionType}-${new Date().toDateString()}`;
+    const lastParkedAt = parked.length ? new Date(parked[parked.length - 1].at).getTime() : 0;
 
     return (
         <div className={`fx-page type-${sessionType} mode-${mode}`}>
             <header className="fx-header">
                 <div className="fx-header-text">
                     <h1 className="fx-title">Focus Time</h1>
-                    <div className="fx-quote"><Quote category="focus" /></div>
+                    <div className="fx-quote">
+                        <FocusLine
+                            enabled={settings.focusLines !== false}
+                            mode={mode}
+                            sessionType={sessionType}
+                            duration={duration}
+                            timeLeft={timeLeft}
+                            taskTitle={task?.title || ''}
+                            seed={lineSeed}
+                            lastParkedAt={lastParkedAt}
+                        />
+                    </div>
                 </div>
                 <div className="fx-types" role="tablist" aria-label="Session type">
                     {Object.entries(SESSION_TYPES).map(([key, t]) => (

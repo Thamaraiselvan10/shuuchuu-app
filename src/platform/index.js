@@ -252,7 +252,7 @@ export const onAuthChanged = (callback) => {
  * The engine runs in the Electron main process. Here the renderer can only read the status, ask for a sync,
  * answer the first-sync question and sign out. On the web (no desktop shell) sync is always off. */
 
-const SYNC_OFF = { state: 'off', pending: 0, lastSyncedAt: null, error: null, diary: 'off', email: null, needsDecision: false };
+const SYNC_OFF = { state: 'off', pending: 0, lastSyncedAt: null, error: null, diary: 'off', vaultConflict: false, email: null, needsDecision: false };
 
 export const sync = {
     /** { state: 'off'|'synced'|'syncing'|'offline'|'error', pending, lastSyncedAt, error: {code,message}|null, diary, email, needsDecision } */
@@ -272,11 +272,11 @@ export const sync = {
         if (typeof fn !== 'function') return SYNC_OFF;
         try { return await fn(choice); } catch { return SYNC_OFF; }
     },
-    /** Sign out of the account and stop syncing. wipe: also remove the synced data from this PC. Resolves { ok, ... }. */
-    signOut: async ({ wipe = false } = {}) => {
+    /** Sign out of the account and stop syncing. wipe: also remove the synced data from this PC. force: go on even if changes or the diary are not in the cloud. Resolves { ok, ... }. */
+    signOut: async ({ wipe = false, force = false } = {}) => {
         const fn = bridge()?.sync?.signOut;
         if (typeof fn !== 'function') return { ok: false, error: { code: 'unavailable', message: 'Sync works in the desktop app.' } };
-        try { return await fn({ wipe }); } catch { return { ok: false, error: { code: 'unknown', message: 'Something went wrong.' } }; }
+        try { return await fn(force ? { wipe, force: true } : { wipe }); } catch { return { ok: false, error: { code: 'unknown', message: 'Something went wrong.' } }; }
     },
     /** Diary sync passphrase (4a-2). Resolves { ok, created?, status } or { ok:false, error:{ code: wrong_passphrase|weak_passphrase|offline|auth|..., message } }. */
     setDiaryPassphrase: async (passphrase) => {
@@ -295,6 +295,18 @@ export const sync = {
         const fn = bridge()?.sync?.resetDiaryCloud;
         if (typeof fn !== 'function') return { ok: false, error: { code: 'unavailable', message: 'Sync works in the desktop app.' } };
         try { return await fn(); } catch { return { ok: false, error: { code: 'unknown', message: 'Something went wrong.' } }; }
+    },
+    /** The synced diary PIN record this PC did not take because it has its own PIN-locked entries (or null). */
+    getVaultConflict: async () => {
+        const fn = bridge()?.sync?.getVaultConflict;
+        if (typeof fn !== 'function') return null;
+        try { return await fn(); } catch { return null; }
+    },
+    /** This PC adopted the synced diary PIN (or dismissed it): stop holding back its own vault. Resolves the status. */
+    resolveVaultConflict: async () => {
+        const fn = bridge()?.sync?.resolveVaultConflict;
+        if (typeof fn !== 'function') return SYNC_OFF;
+        try { return await fn(); } catch { return SYNC_OFF; }
     },
     /** Hand the syncable settings to the sync engine. `data` has no device-only keys; `at` is an ISO time. */
     pushSettings: async (data, at) => {

@@ -101,6 +101,17 @@ Not in the garden: gathering seeds from blooms, level-up seeds, quest parcels. F
 
 `reward_ledger` is append-only. Each row stores `hash = SHA-256(prev_hash | seq | day | source | source_id | coins | xp | created_at)`. The Momentum page re-checks the chain and says "all intact" or "changed outside the app". This is **tamper-evident**, not tamper-proof: a determined user can rewrite the whole chain locally. Real protection needs server-side records (`REL-1`), required before coins can buy anything with real-world value.
 
+## Several devices (SYNC-1 4a-2)
+
+The ledger syncs with the account, and the 60 coins a day cap holds across ALL devices.
+
+- Each device has its own hash chain (rows carry a `device_id`; old rows with none belong to this device). The Momentum check re-verifies every chain separately. The hash text is unchanged.
+- A task, session or habit check-in already paid on any device is never paid again (same `source` + `source_id`).
+- Offline on two devices, the same thing can be paid twice. After they meet, the later row (ordered by created time, then device, then seq) is cancelled by its own device with a `dup` row.
+- Offline on two devices, together they can earn over 60 in a day. After they meet, the rows that went over the cap (same order) are cancelled by their own device with `cap` rows, so the day nets exactly 60 and two devices never cancel the same row. `restore` rows are not counted toward the cap, as before.
+- Undo and redo (the `reverse` / `restore` rows) alternate the same way across devices; rows cancelled as duplicates are not counted.
+- Not shared: the garden's last-visit clock (`garden_last_visit`). Not paid anywhere but the engine (rule 5). Code: `src/utils/rewardChain.js`, `src/services/rewardService.js`.
+
 ## Review
 
 Re-balance after the first 20 to 50 real users (launch plan): check median coins a day, how many people hit the cap, and time-to-first-purchase.

@@ -51,7 +51,10 @@ const pullAll = async (db, cloud, ctx) => {
                 // Diary rows arrive as ciphertext; one that cannot be opened is skipped, never applied.
                 const r = ctx && ctx.codec && !raw.deleted_at ? ctx.codec.open(tbl, raw) : raw;
                 if (!r) continue;
-                const act = decide(db, tbl, r, pending);
+                // The vault has its own rules (another key here, delete safety): see sync/diary.cjs judgeVault.
+                const g = ctx && ctx.codec && ctx.codec.gate ? ctx.codec.gate(tbl, r, Boolean(raw.deleted_at)) : true;
+                if (!g) continue;
+                const act = g === 'force' ? 'upsert' : decide(db, tbl, r, pending);
                 if (act === 'upsert') ups.push(rowFromCloud(tbl, r));
                 else if (act === 'delete') dels.push(keyOf(db, tbl, r));
             }

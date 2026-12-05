@@ -98,6 +98,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
         setDiaryPassphrase: (passphrase) => ipcRenderer.invoke('sync:setDiaryPassphrase', passphrase),
         clearDiaryPassphrase: () => ipcRenderer.invoke('sync:clearDiaryPassphrase'),
         resetDiaryCloud: () => ipcRenderer.invoke('sync:resetDiaryCloud'),
+        getVaultConflict: () => ipcRenderer.invoke('sync:getVaultConflict'),
+        resolveVaultConflict: () => ipcRenderer.invoke('sync:resolveVaultConflict'),
         pushSettings: (data, at) => ipcRenderer.invoke('sync:pushSettings', { data, at }),
         getSettings: () => ipcRenderer.invoke('sync:getSettings'),
         deviceId: () => ipcRenderer.invoke('sync:deviceId'),

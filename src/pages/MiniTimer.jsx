@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import FocusDial from '../components/focus/FocusDial';
 import SessionEnd from '../components/focus/SessionEnd';
+import FocusLine from '../components/focus/FocusLine';
 import { formatClock, remainingFraction } from '../utils/focusMath';
 import { getTimerState, onTimerState, sendMiniCommand, setMiniTimer } from '../platform';
 import '../components/tasks/tasks.css';
@@ -14,17 +15,6 @@ import '../components/focus/focus.css';
  * its own: it shows the snapshot the main window publishes and sends
  * start/pause/resume back to it. "Expand" closes it and restores the full app.
  */
-
-const QUOTES = [
-    'Stay focused, stay sharp',
-    'Deep work builds dreams',
-    'One task at a time',
-    'Focus is your superpower',
-    'Great things take time',
-    'Stay in the zone',
-    'Progress, not perfection',
-    "You've got this!",
-];
 
 const SESSION_LABEL = { focus: 'Focus', shortBreak: 'Short break', longBreak: 'Long break' };
 
@@ -48,7 +38,6 @@ const iconBtn = {
 
 const MiniTimer = () => {
     const [state, setState] = useState(null);
-    const [quote] = useState(() => QUOTES[Math.floor(Math.random() * QUOTES.length)]);
 
     useEffect(() => {
         let alive = true;
@@ -99,16 +88,25 @@ const MiniTimer = () => {
                 </button>
             </div>
 
-            {/* The task being worked on; a motivational line when there is none */}
-            {state?.linkedTaskTitle && sessionType === 'focus' ? (
+            {/* The task being worked on, and one quiet companion line (FOCUS-5) */}
+            {state?.linkedTaskTitle && sessionType === 'focus' && (
                 <div className="fx-mini-task" title={state.linkedTaskTitle}>
                     <span className="fx-mini-title" style={{ fontSize: 13 }}>{state.linkedTaskTitle}</span>
                 </div>
-            ) : (
-                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.8)', textAlign: 'center' }}>
-                    {sessionType === 'focus' ? quote : 'Break time'}
-                </div>
             )}
+            <div style={{ textAlign: 'center', minHeight: 16, marginTop: -2 }}>
+                <FocusLine
+                    short
+                    enabled={state?.focusLines !== false}
+                    mode={mode}
+                    sessionType={sessionType}
+                    duration={duration}
+                    timeLeft={timeLeft}
+                    seed={state?.sessionStart || `${sessionType}-mini`}
+                    lastParkedAt={state?.lastParkedAt || 0}
+                    style={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center', fontSize: 11.5, fontWeight: 500 }}
+                />
+            </div>
 
             {mode === 'completed' ? (
                 <SessionEnd

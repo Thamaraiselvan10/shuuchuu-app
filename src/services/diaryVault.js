@@ -105,6 +105,15 @@ export const rewrapPin = async (newPin) => {
     return { salt_pin: b64(saltPin), wrapped_pin: await sealBytes(await deriveKey(newPin, saltPin), raw) };
 };
 
+/* Adopting a synced vault (sync Option A): the key of another vault record, without changing the unlocked state. */
+export const keyFromRecord = async (record, pin) => {
+    try { return await importDataKey(await openBytes(await deriveKey(pin, unb64(record.salt_pin)), record.wrapped_pin)); } catch { return null; }
+};
+export const currentKey = () => dataKey;
+export const useKey = (key) => { dataKey = key; };
+export const decryptWith = async (key, sealed) => JSON.parse(dec.decode(await openBytes(key, sealed)));
+export const encryptWith = (key, obj) => sealBytes(key, enc.encode(JSON.stringify(obj)));
+
 export const encryptJSON = async (obj) => {
     if (!dataKey) throw new Error('Diary is locked');
     return sealBytes(dataKey, enc.encode(JSON.stringify(obj)));

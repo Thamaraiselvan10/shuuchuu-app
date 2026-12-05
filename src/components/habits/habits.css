@@ -498,3 +498,7 @@
 @media (prefers-reduced-motion: reduce) {
     .hb-row.is-pop .hb-check { animation: none; }
 }
+
+/* HABIT-7: "More ideas" toggle after the matching identity chips */
+.hb-more-chip { border-style: dashed; background: transparent; color: var(--gl-muted, var(--text-muted)); }
+.hb-more-chip:hover { color: var(--text-color); }

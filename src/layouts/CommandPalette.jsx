@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, BookOpen, CornerDownLeft, FileText, LogIn, LogOut, Play, Plus, Settings as SettingsIcon, Sliders, UserPlus } from 'lucide-react';
+import { ArrowRight, BookOpen, Cloud, CornerDownLeft, FileText, LogIn, LogOut, Play, Plus, RefreshCw, Settings as SettingsIcon, Sliders, UserPlus } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import { useAccount } from '../context/AccountContext';
 import { useTheme } from '../context/ThemeContext';
@@ -46,7 +46,7 @@ const CommandPalette = ({ open, onClose }) => {
     const { settings, updateSettings } = useSettings();
     const { theme, setTheme, accent, setAccent, customAccent } = useTheme();
     const rewards = useRewards();
-    const { status: account, available: accountAvailable, openAccount, signOut } = useAccount();
+    const { status: account, available: accountAvailable, openAccount, signOut, syncNow, syncStatus, goToSyncSettings } = useAccount();
     const [query, setQuery] = useState('');
     const [active, setActive] = useState(0);
     const inputRef = useRef(null);
@@ -72,7 +72,11 @@ const CommandPalette = ({ open, onClose }) => {
             { id: 'do-diary', label: 'New diary entry', icon: BookOpen, to: '/diary?new=free', hay: 'new diary entry journal write' },
             { id: 'do-tour', label: 'Take the tour', icon: Play, run: startTour, hay: 'take the tour onboarding welcome help intro guide walkthrough' },
             ...(accountAvailable ? (account.signedIn
-                ? [{ id: 'do-signout', label: 'Sign out', icon: LogOut, run: signOut, hay: 'sign out log out logout account' }]
+                ? [
+                    ...(syncStatus.state !== 'off' ? [{ id: 'do-syncnow', label: 'Sync now', icon: RefreshCw, run: syncNow, hay: 'sync now cloud refresh save' }] : []),
+                    { id: 'do-syncsettings', label: 'Account & sync settings', icon: Cloud, run: () => goToSyncSettings('account'), hay: 'account & sync settings cloud diary passphrase email' },
+                    { id: 'do-signout', label: 'Sign out', icon: LogOut, run: signOut, hay: 'sign out log out logout account' },
+                ]
                 : [
                     { id: 'do-signin', label: 'Sign in', icon: LogIn, run: () => openAccount('signin'), hay: 'sign in log in login account sync' },
                     { id: 'do-signup', label: 'Create account', icon: UserPlus, run: () => openAccount('signup'), hay: 'create account sign up register new account sync' },
@@ -89,7 +93,7 @@ const CommandPalette = ({ open, onClose }) => {
             id: `set-${r.id}`, label: r.title, hint: groupName[r.group] || '', icon: Sliders, to: `/settings?row=${r.id}`, hay: `${r.title} ${r.keywords || ''}`.toLowerCase(),
         }));
         return { go: goItems, actions: doItems, settingRows: settingItems };
-    }, [open, rewards.enabled, settings, shortcuts, updateSettings, theme, setTheme, accent, setAccent, customAccent, navigate, account.signedIn, accountAvailable, openAccount, signOut]);
+    }, [open, rewards.enabled, settings, shortcuts, updateSettings, theme, setTheme, accent, setAccent, customAccent, navigate, account.signedIn, accountAvailable, openAccount, signOut, syncNow, syncStatus.state, goToSyncSettings]);
 
     const q = query.trim().toLowerCase();
     const sections = useMemo(() => {

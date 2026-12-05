@@ -20,7 +20,7 @@ import { diaryService } from '../services/diaryService';
 import { calendarService } from '../services/calendarService';
 import { htmlToText } from '../services/noteService';
 import * as vaultApi from '../services/diaryVault';
-import { onAppHidden, saveTextFile } from '../platform';
+import { onAppHidden, saveTextFile, sync } from '../platform';
 import { FORMATS, MOODS, TEMPLATES, moodOf, promptFor } from '../data/diaryData';
 import { daysWrittenThisMonth, needsSupport, yearStart, dayKey } from '../utils/diaryInsights';
 import { expandEvents } from '../utils/calendarInsights';
@@ -76,6 +76,7 @@ const Diary = () => {
     const [trayOpen, setTrayOpen] = useState(false);
     const [makerOpen, setMakerOpen] = useState(false);
     const [setupOpen, setSetupOpen] = useState(false);
+    const [syncedVault, setSyncedVault] = useState(false);   // sync found another diary PIN on the account (this PC kept its own)
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [exportOpen, setExportOpen] = useState(false);
     const [supportHidden, setSupportHidden] = useState({});
@@ -94,6 +95,7 @@ const Diary = () => {
     const load = useCallback(async () => {
         const v = await diaryService.getVault();
         setVault(v);
+        sync.status().then(st => setSyncedVault(Boolean(st?.vaultConflict)));
         if (v && !vaultApi.isUnlocked()) { setEntries([]); return; }
         const [list, st] = await Promise.all([diaryService.getAll(), diaryService.getStickers()]);
         setEntries(list);
@@ -195,6 +197,16 @@ const Diary = () => {
         const rec = await vaultApi.rewrapPin(pin);
         await diaryService.updateVault(rec);
         await load();
+    };
+    const adoptSynced = async (syncedPin) => {
+        await flush();
+        const rec = await sync.getVaultConflict();
+        if (!rec || !(await diaryService.adoptSyncedVault(rec, syncedPin))) return false;
+        await sync.resolveVaultConflict();
+        setSyncedVault(false);
+        await load();
+        showToast('This PC now uses the PIN from your other devices.', 'success');
+        return true;
     };
     const setAutoLock = async (min) => { await diaryService.updateVault({ auto_lock_min: min }); await load(); };
     const turnOff = async () => {
@@ -575,7 +587,7 @@ const Diary = () => {
             </main>
 
             <VaultSetup isOpen={setupOpen} onClose={() => setSetupOpen(false)} onCreate={createVault} onDone={() => setSetupOpen(false)} />
-            <VaultSettings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} autoLock={vault?.auto_lock_min || 5} onAutoLock={setAutoLock} onChangePin={changePin} onTurnOff={turnOff} />
+            <VaultSettings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} autoLock={vault?.auto_lock_min || 5} onAutoLock={setAutoLock} onChangePin={changePin} onTurnOff={turnOff} syncedVault={syncedVault && unlocked} onAdoptSynced={adoptSynced} />
             <ExportModal isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={exportDiary}
                 counts={{
                     all: entries.length,

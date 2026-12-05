@@ -80,6 +80,8 @@ Do these first. Several later items depend on them.
 - [~] **HABIT-3 Bad-habit guard.** Users cannot create or track a bad habit (D-10). If one is described, the AI guides to a replacement. Offline "Break a bad habit" path done 2026-12-01: the urge becomes the cue, only the replacement is saved. AI conversation later.
 - [x] **HABIT-4 Suggestions.** Habit stacking, a two-minute starter version, cue setup, identity framing. Done 2026-12-01 in the builder, plus a 12-habit offline library.
 - [x] **HABIT-5 Habits redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/habits.md`. Today by time of day, never-miss-twice streaks, habit strength (~66 days), rest days, pause/archive, year heatmap, insights, weekly review, fresh starts, goal links, partner slot (Soon). Reminders wait for NOTIF-1.
+- [x] **FOCUS-5 Focus companion lines.** Done 2026-12-05. Brief: `briefs/focus-words.md`. `FocusLine` replaces `Quote.jsx` (removed); mini timer uses the short variant; nudges rewritten (one per interval, no emoji); setting Show focus lines (syncs).
+- [x] **HABIT-7 Habit suggestions refresh.** Done 2026-12-05. Brief: `briefs/focus-words.md`. Identity chips grouped and context-first with More ideas; starter library and replacements refreshed.
 - [x] **HABIT-6 Habit idea cards.** Done 2026-12-04. Brief: `briefs/celebrations.md`. Four idea cards on Habits (collapsible, auto-collapsed at 3+ habits) and a reader; replaces the HABIT-1 slides (`HabitIntro.jsx` removed). Smoke flow 6 updated.
 
 ---
@@ -188,7 +190,7 @@ Assistant name is `Deferred` (Q-1).
 ---
 
 - [x] **REL-0 Friends beta build.** Step 1 Welcome + Tour, step 2 smoke tests and fixes, step 3 slim down and build: done. Installer `dist/Shuuchuu-Setup-0.9.0-beta.1.exe` (69.5 MB, was 178.0 MB) plus `dist/INSTALL.txt`; the installed app passes the smoke suite (`npm run test:smoke -- --exe <path>`). Brief: `briefs/beta-release.md`. Report: `BETA_TEST_REPORT.md` (Step 3 results).
-- [~] **SYNC-1 Cloud sync (optional).** Brief: `briefs/cloud-sync.md`. Step 1 cloud setup done 2026-12-05 (Supabase project `jmplqgwojpnszvpslshd`, 31 tables with RLS, `src/config/cloud.js`, `SUPABASE_SETUP.md`). Step 2 local change tracking done 2026-12-05 (`database.cjs` triggers, `sync_outbox`, `sync_state`, `scripts/check-sync-tracking.mjs`). Step 3 accounts (AUTH-1) done 2026-12-05. Left: Step 4 sync engine + header indicator + two-device tests, Step 5 installer.
+- [x] **SYNC-1 Cloud sync (optional).** Brief: `briefs/cloud-sync.md`. Step 1 cloud setup done 2026-12-05 (Supabase project `jmplqgwojpnszvpslshd`, 31 tables with RLS, `src/config/cloud.js`, `SUPABASE_SETUP.md`). Step 2 local change tracking done 2026-12-05 (`database.cjs` triggers, `sync_outbox`, `sync_state`, `scripts/check-sync-tracking.mjs`). Step 3 accounts (AUTH-1) done 2026-12-05. Step 4 done 2026-12-05: sync engine (4a-1, 4a-2), header sync indicator, Settings Account & sync, diary passphrase, sign-out choices (4b), smoke flow f18. Left: the user tries a real sign-up and reset email; Step 5 installer only after the user confirms (web app first).
 - [x] **AUTH-1 Optional account.** Done 2026-12-05: `auth.cjs` (supabase-js, session encrypted with `safeStorage`), Account sheet (sign in, create account, 6-digit code, forgot password), Settings > Account & sync, avatar menu, command palette, Welcome link, smoke flow `f17-account`. Brief Section 9. Still to do by hand: try a real sign-up and a real reset email.
 
 ## Before Public Release (after phase two)

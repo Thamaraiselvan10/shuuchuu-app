@@ -90,12 +90,20 @@ export const VaultSetup = ({ isOpen, onClose, onCreate, onDone }) => {
     );
 };
 
-export const VaultSettings = ({ isOpen, onClose, autoLock, onAutoLock, onChangePin, onTurnOff }) => {
+export const VaultSettings = ({ isOpen, onClose, autoLock, onAutoLock, onChangePin, onTurnOff, syncedVault = false, onAdoptSynced }) => {
     const [pin, setPin] = useState('');
     const [pin2, setPin2] = useState('');
     const [msg, setMsg] = useState('');
     const [confirmOff, setConfirmOff] = useState(false);
-    useEffect(() => { if (isOpen) { setPin(''); setPin2(''); setMsg(''); setConfirmOff(false); } }, [isOpen]);
+    const [syncPin, setSyncPin] = useState('');
+    const [syncMsg, setSyncMsg] = useState('');
+    useEffect(() => { if (isOpen) { setPin(''); setPin2(''); setMsg(''); setConfirmOff(false); setSyncPin(''); setSyncMsg(''); } }, [isOpen]);
+
+    const adopt = async (e) => {
+        e.preventDefault();
+        const done = await onAdoptSynced(syncPin);
+        if (!done) setSyncMsg('That is not the PIN from your other devices.');
+    };
 
     const change = async (e) => {
         e.preventDefault();
@@ -109,6 +117,15 @@ export const VaultSettings = ({ isOpen, onClose, autoLock, onAutoLock, onChangeP
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Diary privacy" maxWidth="480px">
             <div className="gl-form">
+                {syncedVault && (
+                    <form className="gl-field" onSubmit={adopt} data-testid="diary-synced-vault">
+                        <span className="gl-label">This PC has its own diary PIN</span>
+                        <p className="gl-hint">Your other devices use a different PIN, so entries from them stay locked here. Enter that PIN to use it on this PC too. Your entries here are kept and locked again with it.</p>
+                        <input className="gl-input" type="password" inputMode="numeric" value={syncPin} onChange={(e) => setSyncPin(e.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="PIN from your other devices" />
+                        <button type="submit" className="tk-btn tk-btn-ghost" disabled={syncPin.length < 4}>Use that PIN here</button>
+                        {syncMsg && <p className="gl-hint">{syncMsg}</p>}
+                    </form>
+                )}
                 <div className="gl-field">
                     <label className="gl-label" htmlFor="dy-autolock">Lock automatically after</label>
                     <select id="dy-autolock" className="gl-input" value={autoLock} onChange={(e) => onAutoLock(Number(e.target.value))}>

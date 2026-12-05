@@ -51,6 +51,8 @@ export const DEFAULT_SETTINGS = {
     sidebar: { showExtensions: true, mode: 'rail', showCounts: false, pinned: false },
     // Momentum (MOM-1): rewards can be turned off entirely; toasts are the small "+5 coins" notes
     momentum: { enabled: true, toasts: true },
+    // Focus companion lines under the Focus title and in the mini timer (FOCUS-5)
+    focusLines: true,
     // Motivational Notifications
     motivationalNotificationsEnabled: true,
     motivationalNotificationInterval: 60, // minutes

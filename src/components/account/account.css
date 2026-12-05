@@ -3,7 +3,7 @@
    Brief: docs/phase-one/briefs/cloud-sync.md (Step 3). Calm, like Welcome (ob-).
    ========================================================================== */
 
-.acc-sheet, .acc-settings {
+.acc-sheet, .acc-settings, .acc-sync, .acc-diary {
     --acc-line: color-mix(in srgb, var(--text-color) 14%, transparent);
     --acc-soft: color-mix(in srgb, var(--text-color) 7%, transparent);
 }
@@ -120,3 +120,18 @@
 @media (prefers-reduced-motion: reduce) {
     .acc-btn, .acc-bars i { transition: none; }
 }
+
+/* Settings > Account & sync, signed in (step 4b) */
+.acc-sync, .acc-diary { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; max-width: 420px; text-align: left; }
+.acc-sync-line { margin: 0; display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; line-height: 1.45; font-weight: 600; color: var(--text-color); }
+.acc-sync-line svg { color: var(--primary-color); flex-shrink: 0; }
+.acc-diary.acc-form { width: min(420px, 100%); align-items: stretch; text-align: left; }
+.acc-diary .acc-hint { text-align: left; }
+.acc-row-actions.is-start { justify-content: flex-start; flex-wrap: wrap; }
+.acc-btn-sm svg { margin-right: 6px; }
+.acc-btn.is-danger { color: var(--danger); border-color: rgba(var(--danger-rgb), 0.4); }
+.acc-btn.is-danger:hover:not(:disabled) { background: rgba(var(--danger-rgb), 0.1); }
+.acc-warn { padding: 9px 11px; border-radius: 10px; background: var(--acc-soft); }
+.acc-spin { animation: acc-spin 1s linear infinite; }
+@keyframes acc-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .acc-spin { animation: none; } }

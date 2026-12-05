@@ -4,7 +4,7 @@ import Modal from '../Modal';
 import { useGoals } from '../../context/GoalsContext';
 import { goalStatus } from '../../utils/goalInsights';
 import { HABIT_COLORS, TIME_OF_DAY, WEEKDAYS, cueSentence, scheduleLabel } from '../../utils/habitInsights';
-import { ANCHORS, IDENTITIES, LIBRARY, replacementIdeas } from '../../data/habitLibrary';
+import { ANCHORS, LIBRARY, identitySuggestions, replacementIdeas } from '../../data/habitLibrary';
 
 /*
  * Habit builder (HABIT-2 manual version, HABIT-3 offline path, HABIT-4).
@@ -63,11 +63,13 @@ const HabitBuilder = ({ isOpen, onClose, onSave, initialData = null, otherHabits
     const [f, setF] = useState(empty);
     const [urgeOther, setUrgeOther] = useState('');
     const [saving, setSaving] = useState(false);
+    const [moreIdeas, setMoreIdeas] = useState(false);
 
     useEffect(() => {
         if (!isOpen) return;
         setSaving(false);
         setUrgeOther('');
+        setMoreIdeas(false);
         if (initialData) {
             setF(fromHabit(initialData));
             setPath(initialData.cue_type === 'urge' ? 'bad' : 'good');
@@ -92,6 +94,16 @@ const HabitBuilder = ({ isOpen, onClose, onSave, initialData = null, otherHabits
             .map(t => t[0].toLowerCase() + t.slice(1));
         return [...new Set([...mine, ...ANCHORS])];
     }, [otherHabits, initialData]);
+
+    // HABIT-7: the identity chips that fit the habit being built come first; the rest sit behind "More ideas".
+    const idChips = useMemo(
+        () => identitySuggestions(`${f.title} ${f.tiny} ${f.full}`),
+        [f.title, f.tiny, f.full],
+    );
+    // A chosen idea that sits behind "More ideas" (a starter habit's identity) is shown, not hidden.
+    useEffect(() => {
+        if (current === 'Identity' && idChips.more.includes(f.identity)) setMoreIdeas(true);
+    }, [current, idChips, f.identity]);
 
     const draftHabit = {
         title: f.title, tiny_version: f.tiny, cue_type: f.cueType,
@@ -227,10 +239,18 @@ const HabitBuilder = ({ isOpen, onClose, onSave, initialData = null, otherHabits
                                     maxLength={80}
                                     autoFocus
                                 />
-                                <div className="gl-area">
-                                    {IDENTITIES.map(i => (
+                                <div className="gl-area" role="group" aria-label="Identity ideas">
+                                    {idChips.top.map(i => (
                                         <button key={i} type="button" className={`gl-chip ${f.identity === i ? 'is-on' : ''}`} onClick={() => set({ identity: i })}>{i}</button>
                                     ))}
+                                    {moreIdeas && idChips.more.map(i => (
+                                        <button key={i} type="button" className={`gl-chip ${f.identity === i ? 'is-on' : ''}`} onClick={() => set({ identity: i })}>{i}</button>
+                                    ))}
+                                    {idChips.more.length > 0 && (
+                                        <button type="button" className="gl-chip hb-more-chip" aria-expanded={moreIdeas} onClick={() => setMoreIdeas(v => !v)}>
+                                            {moreIdeas ? 'Fewer ideas' : 'More ideas'}
+                                        </button>
+                                    )}
                                 </div>
                                 <p className="gl-hint">Every check-in is a vote for the person you want to be. Optional, but it helps habits stick.</p>
                             </div>

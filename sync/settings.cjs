@@ -6,11 +6,12 @@
 
 const read = (db, key) => { try { return JSON.parse(db.getSyncState(key) || 'null'); } catch { return null; } };
 
-/** Renderer hands over its settings. Older than what is already queued is ignored. */
+/** Renderer hands over its settings. Not newer than the last payload handed over is ignored. */
 const queue = (db, data, at) => {
     if (!data || typeof data !== 'object' || typeof at !== 'string') return false;
-    const cur = read(db, 'settings_pending');
-    if (cur && cur.at >= at) return false;
+    const last = db.getSyncState('settings_last_at');
+    if (last && last >= at) return false; // not newer than what was already handed over
+    db.setSyncState('settings_last_at', at);
     db.setSyncState('settings_pending', JSON.stringify({ data, at }));
     return true;
 };
@@ -41,6 +42,6 @@ const pullStep = async (db, cloud) => {
 
 const remote = (db) => read(db, 'settings_remote');
 /** New account on this PC: the old queue and cached remote payload are not this user's. */
-const forget = (db) => { for (const k of ['settings_pending', 'settings_remote', 'settings_cursor']) db.setSyncState(k, null); };
+const forget = (db) => { for (const k of ['settings_pending', 'settings_remote', 'settings_cursor', 'settings_last_at']) db.setSyncState(k, null); };
 
 module.exports = { queue, pushStep, pullStep, remote, forget };

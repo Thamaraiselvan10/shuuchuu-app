@@ -229,3 +229,68 @@
 }
 .hd-endchip:hover { background: rgba(var(--primary-rgb), 0.18); }
 .hd-endchip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+
+/* ---------- Sync indicator (SYNC-1, step 4b) ---------- */
+
+.hd-sync { display: inline-flex; }
+.hd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hd-syncbtn-trigger { color: var(--text-muted); }
+.hd-syncbtn-trigger.is-synced { color: var(--text-muted); }
+.hd-syncbtn-trigger.is-syncing { color: var(--primary-color); }
+.hd-syncbtn-trigger.is-error { color: var(--text-color); }
+.hd-syncbtn-trigger.is-decision { color: var(--text-color); }
+.hd-sync-glyph { position: relative; display: inline-flex; width: 18px; height: 18px; }
+.hd-sync-badge {
+    position: absolute; right: -3px; bottom: -3px;
+    border-radius: 50%; background: var(--bg-gradient, var(--card-bg)); padding: 1px; color: var(--primary-color);
+}
+.hd-sync-badge.is-warn { color: #e0a93a; }
+.hd-sync-dot {
+    position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--primary-color); box-shadow: 0 0 0 2px var(--bg-gradient, var(--card-bg));
+}
+.is-syncing .hd-sync-glyph { animation: hd-sync-pulse 2.6s ease-in-out infinite; }
+@keyframes hd-sync-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+/* Tooltip: hover and keyboard focus (the label is also the aria-label, so it is hidden from the tree) */
+.hd-syncbtn-trigger .hd-tip {
+    position: absolute; top: calc(100% + 8px); right: 0; z-index: 9998;
+    width: max-content; max-width: 280px; padding: 7px 10px; border-radius: 10px;
+    background: var(--card-elevated); border: 1px solid var(--border-color); box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.5);
+    color: var(--text-color); font-size: 12.5px; line-height: 1.4; text-align: left; font-weight: 500;
+    opacity: 0; transform: translateY(-3px); pointer-events: none; transition: opacity 0.14s ease 0.25s, transform 0.14s ease 0.25s;
+}
+.hd-syncbtn-trigger:hover .hd-tip, .hd-syncbtn-trigger:focus-visible .hd-tip { opacity: 1; transform: none; }
+.hd-syncbtn-trigger.is-open .hd-tip { opacity: 0; }
+
+/* Popover (portal, fixed to the window) */
+.hd-syncpop { position: fixed; right: auto; width: 320px; max-width: calc(100vw - 16px); padding: 14px 16px 14px; gap: 10px; transform-origin: top right; }
+.hd-syncpop-head { display: flex; align-items: flex-start; gap: 10px; }
+.hd-syncpop-head > .hd-sync-glyph, .hd-syncpop-head > svg { flex-shrink: 0; margin-top: 1px; color: var(--text-muted); }
+.hd-syncpop-head.is-ok > .hd-sync-glyph, .hd-syncpop-head.is-busy > .hd-sync-glyph { color: var(--primary-color); }
+.hd-syncpop-head.is-warn > .hd-sync-glyph { color: #e0a93a; }
+.hd-syncpop-line { margin: 0; font-size: 13.5px; line-height: 1.45; font-weight: 650; color: var(--text-color); }
+.hd-syncpop-facts { margin: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 0 2px; border-top: 1px solid var(--border-color); }
+.hd-syncpop-facts > div { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.hd-syncpop-facts dt { color: var(--text-muted); }
+.hd-syncpop-facts dd { margin: 0; color: var(--text-color); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-syncpop-diary { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); }
+.hd-syncpop-actions { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.hd-syncbtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 12px;
+    border-radius: 10px; border: 1px solid var(--border-color); background: transparent; color: var(--text-color);
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: background 0.15s ease, filter 0.15s ease;
+}
+.hd-syncbtn:hover:not(:disabled) { background: color-mix(in srgb, var(--text-color) 7%, transparent); }
+.hd-syncbtn:disabled { opacity: 0.55; cursor: default; }
+.hd-syncbtn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.hd-syncbtn.is-primary { background: var(--primary-color); border-color: transparent; color: #fff; }
+.hd-syncbtn.is-primary:hover:not(:disabled) { background: var(--primary-color); filter: brightness(1.08); }
+.hd-syncbtn .is-spin { animation: hd-sync-spin 1s linear infinite; }
+@keyframes hd-sync-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .is-syncing .hd-sync-glyph, .hd-syncbtn .is-spin { animation: none; }
+    .hd-syncbtn-trigger .hd-tip { transition: none; }
+}

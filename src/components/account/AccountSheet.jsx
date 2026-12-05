@@ -251,7 +251,7 @@ const AccountSheet = ({ initialView, status, onClose, onSignOut }) => {
         setBusy(true);
         const res = await onSignOut();
         setBusy(false);
-        if (res.ok) onClose(); else fail(res);
+        if (res.ok) onClose(); else if (!res.cancelled) fail(res);
     };
 
     /* ----- shared blocks ----- */
@@ -302,7 +302,7 @@ const AccountSheet = ({ initialView, status, onClose, onSignOut }) => {
     } else if (view === 'signup') {
         content = (
             <form className="acc-form" onSubmit={submitSignup} noValidate>
-                <p className="acc-intro">An account is optional. Shuuchuu works fully without one, and your data stays on this PC.</p>
+                <p className="acc-intro">An account is optional, and everything stays on this PC unless you sync. Create one to keep your devices in step. Your diary only syncs if you set a passphrase for it.</p>
                 {emailField(true)}
                 <Field label="Password" id={id('pw')}>
                     <PasswordInput id={id('pw')} value={password} onChange={setPassword} autoComplete="new-password" describedBy={id('strength')} disabled={busy} />
@@ -372,7 +372,7 @@ const AccountSheet = ({ initialView, status, onClose, onSignOut }) => {
                     <button type="button" className="acc-btn acc-btn-ghost" onClick={doSignOut} disabled={busy}>Sign out</button>
                     <button type="button" className="acc-btn acc-btn-primary" onClick={onClose}>Done</button>
                 </div>
-                <p className="acc-hint">Signing out keeps all your data on this PC.</p>
+                <p className="acc-hint">When you sign out you choose whether this PC keeps its copy. Your cloud copy is never deleted.</p>
             </div>
         );
     }
