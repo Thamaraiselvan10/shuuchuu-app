@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Sliders, Timer, Bell, LayoutGrid, Keyboard, Sparkles, ShieldCheck, LifeBuoy, FolderOpen, Download, Upload, Play, Wifi, RotateCcw } from 'lucide-react';
+import { Cloud, Sliders, Timer, Bell, LayoutGrid, Keyboard, Sparkles, ShieldCheck, LifeBuoy, FolderOpen, Download, Upload, Play, Wifi, RotateCcw } from 'lucide-react';
 import { useConfirm } from '../../context/ConfirmContext';
 import { deleteWithUndo } from '../../utils/undo';
 import { DEFAULT_SETTINGS } from '../../context/SettingsContext';
@@ -7,6 +7,7 @@ import { DEFAULT_ACCENT } from '../../data/themes';
 import {
     backupData, restoreData, openDataFolder, getStorageInfo, getAppVersion, sendNativeNotification, setCaptureHotkey, isDesktop,
 } from '../../platform';
+import AccountRow from '../account/AccountRow';
 import { previewArrival } from '../arrival/arrivalEvents';
 import { previewWelcome, startTour } from '../onboarding/onboardingEvents';
 import {
@@ -20,6 +21,7 @@ import {
 
 export const GROUPS = [
     { id: 'general', label: 'General', icon: Sliders, blurb: 'Look, sound and how the app starts.', resetKeys: ['soundEnabled', 'soundVolume', 'general', 'startup', 'sidebar'], resetTheme: true },
+    { id: 'account', label: 'Account & sync', icon: Cloud, blurb: 'An optional account, for using Shuuchuu on more than one device.', resetKeys: [] },
     { id: 'focus', label: 'Focus & breaks', icon: Timer, blurb: 'Timer lengths, music, and reminders to rest.', resetKeys: ['timer', 'isMusicEnabled', 'wellness'] },
     { id: 'notifications', label: 'Notifications', icon: Bell, blurb: 'What may interrupt you, and when it may not.', resetKeys: ['notificationsEnabled', 'taskNotificationMinutes', 'motivationalNotificationsEnabled', 'motivationalNotificationInterval', 'notifyAboutHabits', 'notifyAboutFocusTasks', 'notifyAboutGoals', 'notifications'] },
     { id: 'sections', label: 'Sections', icon: LayoutGrid, blurb: 'Options for Tasks, Calendar, Dashboard and more.', resetKeys: ['autoDeleteDoneTasks', 'autoDeleteDoneTasksHours', 'calendar', 'dashboardWidgets', 'dashboardOrder', 'momentum', 'sidebar'] },
@@ -201,7 +203,7 @@ const HelpBlock = ({ navigate, onReplayHabits }) => (
 /* ---------- Row registry ---------- */
 
 export const buildRows = (c) => {
-    const { settings: s, updateSettings: up, theme, setTheme, accent, setAccent, customAccent, notify, navigate, setDuration, launch, onLaunch, addTrack, removeTrack } = c;
+    const { settings: s, updateSettings: up, theme, setTheme, accent, setAccent, customAccent, notify, navigate, setDuration, launch, onLaunch, addTrack, removeTrack, account } = c;
     const sw = (key, label) => <Switch checked={s[key]} onChange={(v) => up({ [key]: v })} label={label} />;
     const setNested = (key, patch) => up({ [key]: { ...s[key], ...patch } });
     const quiet = s.notifications?.quiet || D.notifications.quiet;
@@ -256,6 +258,10 @@ export const buildRows = (c) => {
                     <button type="button" className="tk-btn tk-btn-ghost" onClick={previewWelcome}><Play size={13} /> Preview welcome</button>
                 </span>
             ), changed: false },
+
+        /* ---- Account & sync (AUTH-1) ---- */
+        { id: 'account', group: 'account', title: account?.signedIn ? 'Your account' : 'Sync across devices', desc: account?.signedIn ? 'Signing out keeps all your data on this PC.' : 'Sign in or create an account. It is optional: Shuuchuu works fully without one, and your data stays on this PC.', keywords: 'account sync sign in sign up create account login log in email password cloud devices sign out',
+            control: <AccountRow />, changed: false },
 
         /* ---- Focus & breaks ---- */
         { id: 'focus-len', group: 'focus', title: 'Focus session', desc: 'The default length of a focus session.', keywords: 'timer focus length minutes pomodoro duration',

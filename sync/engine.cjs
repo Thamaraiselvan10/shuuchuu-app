@@ -1,0 +1,92 @@
+/* One sync cycle (SYNC-1 Step 4a-1): push local changes, then pull the cloud's. No Electron in here, so
+ * scripts/check-sync-engine.mjs can run two "devices" against a fake cloud.
+ *
+ *   createEngine({ db, cloud, getUser, diary })   getUser() -> { userId, email } | null; diary = sync/diary.cjs (optional)
+ *   engine.cycle()    -> { status: 'ok', pushed, applied: [tables], settings: boolean } | { status: 'needsDecision', email }
+ *                        throws SyncError (offline | auth | unreachable | other)
+ *   engine.decide(choice)   'merge' | 'wipeLocal' (answer to needsDecision; the next cycle uses it)
+ *   engine.stop({ wipe })   sync off for this PC: enabled = 0 (and with wipe, synced rows + outbox are removed)
+ *   engine.pending()        changes waiting to be uploaded
+ */
+const { SyncError } = require('./errors.cjs');
+const { syncedTables } = require('./tables.cjs');
+const settings = require('./settings.cjs');
+const { pushOutbox, pushAll, pendingEntries } = require('./push.cjs');
+const { pullAll, writeCursors } = require('./pull.cjs');
+
+const createEngine = ({ db, cloud, getUser, diary = null }) => {
+    let decision = null; // 'merge' | 'wipeLocal' once the person answered
+
+    const bulkDone = () => { try { return new Set(JSON.parse(db.getSyncState('bulk_pushed') || '[]')); } catch { return new Set(); } };
+    const setBulk = (set) => db.setSyncState('bulk_pushed', JSON.stringify([...set]));
+
+    /** First sync of this account on this PC. Resets what "already uploaded/pulled" means. */
+    const begin = (user, userChanged) => {
+        if (userChanged && decision === 'wipeLocal') db.wipeSynced();
+        // Deletes recorded while signed out belong to the previous account: drop them. (Same user: they are pushed.)
+        if (userChanged) {
+            db.clearOutbox([...db.pendingMap().values()].filter(e => e.op === 'delete').flatMap(e => e.ids));
+            settings.forget(db);
+            db.setSyncState('user_id', user.userId);
+        }
+        writeCursors(db, {});
+        setBulk(new Set());
+        db.setSyncState('user_id', user.userId); // from now on deletes made while signed out are remembered
+        db.setSyncState('enabled', '1'); // from here on edits are queued, so nothing made during the upload is lost
+    };
+
+    /** What the diary may do this cycle: only once this device holds the key for this account. */
+    const ctxFor = (user) => ({
+        diaryReady: Boolean(diary && user && diary.ready(user.userId)),
+        codec: diary ? diary.codec : null,
+    });
+
+    const cycle = async () => {
+        const user = getUser();
+        if (!user) throw new SyncError('auth', 'Not signed in.');
+        const stored = db.getSyncState('user_id');
+        const userChanged = Boolean(stored) && stored !== user.userId;
+        if (userChanged && !decision) return { status: 'needsDecision', email: user.email || null };
+        if (db.getSyncState('enabled') !== '1' || userChanged) begin(user, userChanged);
+        decision = null;
+        if (diary) diary.checkParams(); // another device replaced the diary passphrase: ask again here
+        const ctx = ctxFor(user);
+
+        // 1. Full upload of any table not yet uploaded (first sync, or a table that was left out until now).
+        const done = bulkDone();
+        for (const { table } of syncedTables(db, ctx)) {
+            if (done.has(table)) continue;
+            await pushAll(db, cloud, table, ctx);
+            done.add(table);
+            setBulk(done);
+        }
+        // 2. Then what changed since.
+        const pushed = await pushOutbox(db, cloud, ctx) + await settings.pushStep(db, cloud);
+        // 3. Then the cloud's changes.
+        const applied = await pullAll(db, cloud, ctx);
+        const settingsChanged = await settings.pullStep(db, cloud);
+        if (diary && diary.checkParams()) { /* key dropped; the diary pauses until the passphrase is entered again */ }
+        db.setSyncState('user_id', user.userId);
+        db.setSyncState('last_synced_at', new Date().toISOString());
+        return { status: 'ok', pushed, applied, settings: settingsChanged };
+    };
+
+    return {
+        cycle,
+        decide(choice) { decision = choice === 'wipeLocal' ? 'wipeLocal' : 'merge'; },
+        hasDecision: () => decision !== null,
+        pending: () => { const u = getUser(); return pendingEntries(db, ctxFor(u)).length + (db.getSyncState('settings_pending') ? 1 : 0); },
+        isEnabled: () => db.getSyncState('enabled') === '1',
+        lastSyncedAt: () => db.getSyncState('last_synced_at'),
+        /** Turn sync off on this PC. wipe: remove synced rows and the queue (nothing is queued by the wipe). */
+        stop({ wipe = false } = {}) {
+            decision = null;
+            if (wipe) { db.wipeSynced(); db.setSyncState('user_id', null); }
+            db.setSyncState('enabled', '0');
+            setBulk(new Set());
+            writeCursors(db, {});
+        },
+    };
+};
+
+module.exports = { createEngine };

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 import Wordmark from '../brand/Wordmark';
 import { useTheme } from '../../context/ThemeContext';
+import { useAccount } from '../../context/AccountContext';
 import './onboarding.css';
 
 /*
@@ -17,6 +18,7 @@ import './onboarding.css';
 
 const Welcome = ({ preview = false, onFinish }) => {
     const { theme, resolvedTheme, setTheme } = useTheme();
+    const { available: accountAvailable, openAccount } = useAccount();
     const [name, setName] = useState('');
     const start = useRef({ theme });
     const markRef = useRef(null);
@@ -50,6 +52,7 @@ const Welcome = ({ preview = false, onFinish }) => {
     useEffect(() => {
         const onKey = (e) => {
             if (e.metaKey || e.ctrlKey || e.altKey) return;
+            if (document.querySelector('.acc-sheet')) return; // the Account sheet is on top: it owns Esc and Tab
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onFinish('explore', name.trim(), start.current.theme); }
             else if (e.key === 'Tab') {
                 const items = [...(backRef.current?.querySelectorAll('input, button:not(:disabled)') || [])];
@@ -94,6 +97,9 @@ const Welcome = ({ preview = false, onFinish }) => {
                     <button type="button" className="ob-btn ob-btn-primary ob-btn-lg" onClick={() => finish('tour')}>Take the 2-minute tour</button>
                     <button type="button" className="ob-btn ob-btn-ghost ob-btn-lg" onClick={() => finish('explore')}>Explore on my own</button>
                 </div>
+                {accountAvailable && !preview && (
+                    <button type="button" className="ob-link ob-signin" onClick={() => openAccount('signin')}>Already use Shuuchuu? Sign in</button>
+                )}
                 {preview && <p className="ob-preview">Preview: nothing here is saved.</p>}
             </div>
         </div>,

@@ -205,3 +205,136 @@ export const invokeNative = async (channel, ...args) => {
     if (!api || typeof api.invoke !== 'function') return undefined;
     return await api.invoke(channel, ...args);
 };
+
+/* ---------- Accounts (AUTH-1) ---------- */
+
+const AUTH_UNAVAILABLE = {
+    ok: false,
+    error: { code: 'unavailable', message: 'Accounts work in the desktop app. Your data stays on this device.' },
+};
+const authCall = async (name, payload) => {
+    const fn = bridge()?.auth?.[name];
+    if (typeof fn !== 'function') return AUTH_UNAVAILABLE;
+    try { return await fn(payload); } catch { return AUTH_UNAVAILABLE; }
+};
+
+/** True when accounts can work here (desktop shell). */
+export const authAvailable = () => typeof bridge()?.auth?.signIn === 'function';
+
+/**
+ * Account calls. Each resolves { ok: true, ... } or { ok: false, error: { code, message } } and never throws.
+ * Tokens stay in the main process; the app only learns { signedIn, email, userId }.
+ */
+export const auth = {
+    signUp: (email, password) => authCall('signUp', { email, password }),
+    verifySignup: (email, token) => authCall('verifySignup', { email, token }),
+    resendSignup: (email) => authCall('resendSignup', { email }),
+    signIn: (email, password) => authCall('signIn', { email, password }),
+    forgot: (email) => authCall('forgot', { email }),
+    verifyRecovery: (email, token) => authCall('verifyRecovery', { email, token }),
+    setNewPassword: (password) => authCall('setNewPassword', { password }),
+    signOut: (keepLocalData = true) => authCall('signOut', { keepLocalData }),
+    status: async () => {
+        const fn = bridge()?.auth?.status;
+        if (typeof fn !== 'function') return { signedIn: false, email: null, userId: null, resendSeconds: 60 };
+        try { return await fn(); } catch { return { signedIn: false, email: null, userId: null, resendSeconds: 60 }; }
+    },
+};
+
+/** Account signed in, signed out or changed. Returns an unsubscribe. */
+export const onAuthChanged = (callback) => {
+    const api = bridge();
+    if (!api?.auth?.onChanged) return noop;
+    return api.auth.onChanged(callback);
+};
+
+/* ---------- Cloud sync (SYNC-1) ----------
+ * The engine runs in the Electron main process. Here the renderer can only read the status, ask for a sync,
+ * answer the first-sync question and sign out. On the web (no desktop shell) sync is always off. */
+
+const SYNC_OFF = { state: 'off', pending: 0, lastSyncedAt: null, error: null, diary: 'off', email: null, needsDecision: false };
+
+export const sync = {
+    /** { state: 'off'|'synced'|'syncing'|'offline'|'error', pending, lastSyncedAt, error: {code,message}|null, diary, email, needsDecision } */
+    status: async () => {
+        const fn = bridge()?.sync?.status;
+        if (typeof fn !== 'function') return SYNC_OFF;
+        try { return await fn(); } catch { return SYNC_OFF; }
+    },
+    now: async () => {
+        const fn = bridge()?.sync?.now;
+        if (typeof fn !== 'function') return SYNC_OFF;
+        try { return await fn(); } catch { return SYNC_OFF; }
+    },
+    /** Answer to "needsDecision": 'merge' (keep both) or 'wipeLocal' (remove this PC's data first). */
+    decide: async (choice) => {
+        const fn = bridge()?.sync?.decide;
+        if (typeof fn !== 'function') return SYNC_OFF;
+        try { return await fn(choice); } catch { return SYNC_OFF; }
+    },
+    /** Sign out of the account and stop syncing. wipe: also remove the synced data from this PC. Resolves { ok, ... }. */
+    signOut: async ({ wipe = false } = {}) => {
+        const fn = bridge()?.sync?.signOut;
+        if (typeof fn !== 'function') return { ok: false, error: { code: 'unavailable', message: 'Sync works in the desktop app.' } };
+        try { return await fn({ wipe }); } catch { return { ok: false, error: { code: 'unknown', message: 'Something went wrong.' } }; }
+    },
+    /** Diary sync passphrase (4a-2). Resolves { ok, created?, status } or { ok:false, error:{ code: wrong_passphrase|weak_passphrase|offline|auth|..., message } }. */
+    setDiaryPassphrase: async (passphrase) => {
+        const fn = bridge()?.sync?.setDiaryPassphrase;
+        if (typeof fn !== 'function') return { ok: false, error: { code: 'unavailable', message: 'Sync works in the desktop app.' } };
+        try { return await fn(passphrase); } catch { return { ok: false, error: { code: 'unknown', message: 'Something went wrong.' } }; }
+    },
+    /** Forget the diary passphrase on this PC (the diary stops syncing here; nothing is deleted). Resolves the status. */
+    clearDiaryPassphrase: async () => {
+        const fn = bridge()?.sync?.clearDiaryPassphrase;
+        if (typeof fn !== 'function') return SYNC_OFF;
+        try { return await fn(); } catch { return SYNC_OFF; }
+    },
+    /** Forgot the passphrase: delete the cloud copy of the diary (ask the person to confirm first). The local diary stays. */
+    resetDiaryCloud: async () => {
+        const fn = bridge()?.sync?.resetDiaryCloud;
+        if (typeof fn !== 'function') return { ok: false, error: { code: 'unavailable', message: 'Sync works in the desktop app.' } };
+        try { return await fn(); } catch { return { ok: false, error: { code: 'unknown', message: 'Something went wrong.' } }; }
+    },
+    /** Hand the syncable settings to the sync engine. `data` has no device-only keys; `at` is an ISO time. */
+    pushSettings: async (data, at) => {
+        const fn = bridge()?.sync?.pushSettings;
+        if (typeof fn !== 'function') return false;
+        try { return Boolean(await fn(data, at)); } catch { return false; }
+    },
+    /** Newest settings payload from the cloud: { data, updatedAt } or null. */
+    getSettings: async () => {
+        const fn = bridge()?.sync?.getSettings;
+        if (typeof fn !== 'function') return null;
+        try { return (await fn()) || null; } catch { return null; }
+    },
+};
+
+/** This PC's sync device id (reward ledger chains are per device), or null on the web. */
+export const deviceId = async () => {
+    const fn = bridge()?.sync?.deviceId;
+    if (typeof fn !== 'function') return null;
+    try { return (await fn()) || null; } catch { return null; }
+};
+
+/** Settings from another device arrived: callback({ data, updatedAt }). Returns an unsubscribe. */
+export const onSyncSettings = (callback) => {
+    const api = bridge();
+    return api?.sync?.onSettings ? api.sync.onSettings(callback) : noop;
+};
+
+/** Status changed. Returns an unsubscribe. */
+export const onSyncStatus = (callback) => {
+    const api = bridge();
+    return api?.sync?.onStatus ? api.sync.onStatus(callback) : noop;
+};
+/** Data from the cloud was applied: callback(tableNames). Reload what you show. Returns an unsubscribe. */
+export const onSyncApplied = (callback) => {
+    const api = bridge();
+    return api?.sync?.onApplied ? api.sync.onApplied(callback) : noop;
+};
+/** First sync on a PC that holds another account's data: callback({ email }). Returns an unsubscribe. */
+export const onSyncNeedsDecision = (callback) => {
+    const api = bridge();
+    return api?.sync?.onNeedsDecision ? api.sync.onNeedsDecision(callback) : noop;
+};

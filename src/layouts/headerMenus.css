@@ -222,3 +222,6 @@ button.hd-row:hover .hd-go, button.hd-row:focus-visible .hd-go { opacity: 1; tra
 @media (prefers-reduced-motion: reduce) {
     .hd-bell.is-ringing svg, .hd-panel { animation: none; }
 }
+
+/* Account line in the avatar menu (AUTH-1): a long email gets an ellipsis */
+.hd-item .hd-item-account { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

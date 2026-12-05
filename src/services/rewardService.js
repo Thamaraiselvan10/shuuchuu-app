@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
-import { dbQuery } from '../platform';
+import { dbQuery, deviceId } from '../platform';
 import { habitStats } from '../utils/habitInsights';
 import { roomService } from './roomService';
 import { gardenService } from './gardenService';
@@ -8,6 +8,7 @@ import {
     BADGES, ECONOMY, findItem, applyCap, badgeProgress, bestStreak, dayKey, rewardForFocus, rewardForHabit,
     rewardForTask, showUpStreak, weekKey,
 } from '../utils/rewardRules';
+import { cappedByRow, dupedIds, planDuplicates, planCapReversals, verifyChains } from '../utils/rewardChain';
 
 /*
  * Momentum reward engine (MOM-1..3, ANTI-1..5, STREAK-1/2).
@@ -17,6 +18,12 @@ import {
  * habit_logs) and writes any missing rewards to reward_ledger. It is idempotent: one ledger
  * row per (source, source_id), so re-running, toggling a task or re-checking a habit can
  * never pay twice. Every coin goes through the daily cap.
+ *
+ * Several devices (SYNC-1 4a-2): every device keeps its own hash chain (rows with its device_id; old rows with no
+ * device_id are this device's). (source, source_id) already present from ANY device means already paid. After a
+ * pull, sync() cancels this device's own duplicate payouts ('dup' rows) and its own rows that pushed a day over the
+ * cap across all devices ('cap' rows), using one shared order so two devices never reverse the same row.
+ * Rules: utils/rewardChain.js. Numbers: docs/phase-one/ECONOMY.md.
  *
  * ANTI-5: the ledger is append-only and hash-chained. This makes edits made outside the app
  * detectable (tamper-evident), not impossible. True protection arrives with the backend (REL-1).
@@ -44,7 +51,12 @@ const rowText = (r, prev) => [prev || '', r.seq, r.day, r.source, r.source_id, r
 
 /* ---------- Ledger ---------- */
 
-const readLedger = async () => (await dbQuery('SELECT * FROM reward_ledger ORDER BY seq ASC')) || [];
+const readLedger = async () => (await dbQuery('SELECT * FROM reward_ledger ORDER BY seq ASC, created_at ASC')) || [];
+
+/** This PC's sync device id (null on the web: one device, rows have no device_id). */
+const myDevice = async () => (await deviceId()) || '';
+/** SQL that selects this device's own rows: its device_id, or legacy rows without one. */
+const OWN_ROWS = '(device_id = ? OR device_id IS NULL)';
 
 let chain = Promise.resolve();
 /** Serialize all writes (sync, claims, purchases) so the hash chain stays linear. */
@@ -55,21 +67,26 @@ const locked = (fn) => {
 };
 
 const makeAppender = async () => {
-    const last = (await dbQuery('SELECT seq, hash FROM reward_ledger ORDER BY seq DESC LIMIT 1'))?.[0];
+    const dev = await myDevice();
+    const tipOf = async () => (dev
+        ? (await dbQuery(`SELECT seq, hash FROM reward_ledger WHERE ${OWN_ROWS} ORDER BY seq DESC LIMIT 1`, [dev]))?.[0]
+        : (await dbQuery('SELECT seq, hash FROM reward_ledger ORDER BY seq DESC LIMIT 1'))?.[0]);
+    const last = await tipOf();
     let seq = last ? Number(last.seq) : 0;
     let prev = last?.hash || '';
     const added = [];
     /*
-     * Insert-or-skip. (source, source_id) and seq are both UNIQUE, so even if a second writer
+     * Insert-or-skip. (device, source, source_id) and (device, seq) are UNIQUE, so even if a second writer
      * (another window) appends at the same moment, nothing is paid twice and the chain can't fork:
-     * a lost race on seq re-reads the chain tip and tries again.
+     * a lost race on seq re-reads this device's chain tip and tries again. A (source, source_id) that any
+     * device already has counts as paid.
      */
     const append = async ({ day, source, source_id, coins = 0, xp = 0, note = '', meta = null, at = nowIso() }) => {
         for (let attempt = 0; attempt < 4; attempt++) {
             const exists = await dbQuery('SELECT id FROM reward_ledger WHERE source = ? AND source_id = ?', [source, String(source_id)]);
             if (exists?.length) return null;
             if (attempt > 0) {
-                const tip = (await dbQuery('SELECT seq, hash FROM reward_ledger ORDER BY seq DESC LIMIT 1'))?.[0];
+                const tip = await tipOf();
                 seq = tip ? Number(tip.seq) : 0;
                 prev = tip?.hash || '';
             }
@@ -77,9 +94,9 @@ const makeAppender = async () => {
             row.prev_hash = prev;
             row.hash = await sha256(rowText(row, prev));
             await dbQuery(
-                `INSERT OR IGNORE INTO reward_ledger (id, seq, day, source, source_id, coins, xp, note, meta, created_at, prev_hash, hash)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                [row.id, row.seq, row.day, row.source, row.source_id, row.coins, row.xp, row.note, row.meta, row.created_at, row.prev_hash, row.hash]
+                `INSERT OR IGNORE INTO reward_ledger (id, seq, day, source, source_id, coins, xp, note, meta, created_at, prev_hash, hash, device_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [row.id, row.seq, row.day, row.source, row.source_id, row.coins, row.xp, row.note, row.meta, row.created_at, row.prev_hash, row.hash, dev || null]
             );
             const ok = await dbQuery('SELECT id FROM reward_ledger WHERE id = ?', [row.id]);
             if (ok?.length) {
@@ -96,9 +113,13 @@ const makeAppender = async () => {
 
 /** Positive coins earned on a day (what the cap counts). */
 // "restore" is left out: it gives back coins that were already counted once.
-const earnedOn = (ledger, day) => ledger
-    .filter(r => r.day === day && EARN_SOURCES.has(r.source) && r.source !== 'restore' && r.coins > 0)
-    .reduce((s, r) => s + r.coins, 0);
+// A row cancelled by a 'dup' row (same thing paid on two devices) is not counted.
+const earnedOn = (ledger, day) => {
+    const dup = dupedIds(ledger);
+    return ledger
+        .filter(r => r.day === day && EARN_SOURCES.has(r.source) && r.source !== 'restore' && r.coins > 0 && !dup.has(String(r.id)))
+        .reduce((s, r) => s + r.coins, 0);
+};
 
 /* ---------- Activity data ---------- */
 
@@ -222,6 +243,13 @@ const sync = () => locked(async () => {
     const live = [...ledger];
     const push = async (entry) => { const row = await append(entry); if (row) { live.push(row); has.add(`${row.source}:${row.source_id}`); } return row; };
     const countOn = (day, source) => live.filter(r => r.day === day && r.source === source).length;
+    const dev = await myDevice();
+
+    // 0. Several devices: this device cancels its own payouts that another device paid first (same source + id).
+    for (const d of planDuplicates(live, dev)) {
+        await push({ day: d.row.day, source: 'dup', source_id: String(d.row.id), coins: d.coins, xp: d.xp,
+            note: 'Same reward on two devices', meta: { of: `${d.row.source}:${d.row.source_id}` } });
+    }
 
     // 1. New earnings, in time order, so the cap and diminishing returns apply in sequence.
     const taskById = Object.fromEntries(activity.tasks.map(t => [t.id, t]));
@@ -279,22 +307,26 @@ const sync = () => locked(async () => {
     const doneTasks = new Set(activity.completions.map(c => c.task_id || c.id));
     const doneHabits = new Set(activity.habitLogs.filter(l => l.kind !== 'skip').map(l => `${l.habit_id}@${l.day}`));
     const toggles = {};
+    const cancelled = dupedIds(live); // rows cancelled as duplicates do not count
+    const capped = cappedByRow(live);
     for (const x of live) {
         if (x.source !== 'reverse' && x.source !== 'restore') continue;
+        if (cancelled.has(String(x.id))) continue;
         const base = String(x.source_id).replace(/#\d+$/, '');
         (toggles[base] ||= { reverse: 0, restore: 0 })[x.source]++;
     }
     const nthKey = (key, n) => (n === 0 ? key : `${key}#${n}`);
-    for (const r of live.filter(x => x.source === 'task' || x.source === 'habit')) {
+    for (const r of live.filter(x => (x.source === 'task' || x.source === 'habit') && !cancelled.has(String(x.id)))) {
         const key = `${r.source}:${r.source_id}`;
+        const net = (Number(r.coins) || 0) - (capped.get(String(r.id)) || 0); // what the row really holds after cap rows
         const isDone = r.source === 'task' ? doneTasks.has(r.source_id) : doneHabits.has(r.source_id);
         const t = toggles[key] || { reverse: 0, restore: 0 };
         const paidNow = t.reverse === t.restore;
         const meta = parseJSON(r.meta, {});
         if (!isDone && paidNow) {
-            await push({ day: r.day, source: 'reverse', source_id: nthKey(key, t.reverse), coins: -r.coins, xp: -r.xp, note: 'Undone', meta });
+            await push({ day: r.day, source: 'reverse', source_id: nthKey(key, t.reverse), coins: -net, xp: -r.xp, note: 'Undone', meta });
         } else if (isDone && !paidNow) {
-            await push({ day: r.day, source: 'restore', source_id: nthKey(key, t.restore), coins: r.coins, xp: r.xp, note: 'Done again', meta });
+            await push({ day: r.day, source: 'restore', source_id: nthKey(key, t.restore), coins: net, xp: r.xp, note: 'Done again', meta });
         }
     }
 
@@ -316,6 +348,13 @@ const sync = () => locked(async () => {
                 if (row) events2.welcomeBack = { away, coins: cap.paid };
             }
         }
+    }
+
+    // 3b. Several devices: this device reverses its own rows that pushed a day over the cap across all devices.
+    for (const c of planCapReversals(live, dev, ECONOMY.dailyCoinCap, EARN_SOURCES)) {
+        const n = live.filter(x => x.source === 'cap' && String(x.source_id).replace(/#\d+$/, '') === String(c.row.id)).length;
+        await push({ day: c.row.day, source: 'cap', source_id: n ? `${c.row.id}#${n}` : String(c.row.id), coins: -c.amount, xp: 0,
+            note: 'Daily limit reached on another device', meta: { of: c.row.id } });
     }
 
     // 4. Badges (XP only).
@@ -467,15 +506,9 @@ export const rewardService = {
 
     markBadgesSeen: () => dbQuery('UPDATE reward_badges SET seen = 1 WHERE seen = 0'),
 
-    /** ANTI-5: recompute the chain. Returns { ok, rows, brokenAt }. */
+    /** ANTI-5: recompute every device's chain. Returns { ok, rows, brokenAt }. */
     verify: async () => {
-        const ledger = await readLedger();
-        let prev = '';
-        for (const r of ledger) {
-            const expect = await sha256(rowText(r, prev));
-            if (r.prev_hash !== prev || r.hash !== expect) return { ok: false, rows: ledger.length, brokenAt: r.seq };
-            prev = r.hash;
-        }
-        return { ok: true, rows: ledger.length, brokenAt: null };
+        const res = await verifyChains(await readLedger(), await myDevice(), sha256, rowText); // one chain per device
+        return { ok: res.ok, rows: res.rows, brokenAt: res.brokenAt };
     },
 };

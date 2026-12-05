@@ -2,6 +2,8 @@ const { app, BrowserWindow, ipcMain, protocol, shell, Tray, Menu, nativeImage, N
 const path = require('path');
 const fs = require('fs');
 const dbManager = require('./database.cjs');
+const accounts = require('./auth.cjs');
+let cloudSync = null; // SYNC-1: sync engine, main process only (sync/index.cjs)
 
 // TEST-ONLY (tests/smoke): run against a throwaway data folder so tests never touch real data.
 // Must run before anything reads userData (database, localStorage, caches).
@@ -272,6 +274,13 @@ app.whenReady().then(async () => {
         console.error('Failed to initialize database:', err);
     }
 
+    // Accounts (AUTH-1): handlers must exist before the first window asks for the status.
+    try { accounts.register(); } catch (err) { console.error('Accounts could not start (the app works without them):', err); }
+    // Cloud sync (SYNC-1): runs here, never in the renderer. Does nothing until someone signs in.
+    try {
+        cloudSync = require('./sync/index.cjs').register({ db: dbManager, auth: accounts, electron: require('electron') });
+    } catch (err) { console.error('Sync could not start (the app works without it):', err); }
+
     createWindow();
     createTray();
     // The renderer re-sends the user's chosen hotkey on start (Notes settings).
@@ -321,7 +330,11 @@ ipcMain.handle('toggle-always-on-top', (event, shouldBeOnTop) => {
 
 // SQLite Query Handler
 ipcMain.handle('db-query', async (event, sql, params) => {
-    return await dbManager.query(sql, params);
+    // The sync queue and sync state belong to the main process (SYNC-1). The renderer must not read or write them.
+    if (/\bsync_(outbox|state)\b/i.test(String(sql))) throw new Error('That table is not available to the app screens.');
+    const result = await dbManager.query(sql, params);
+    if (cloudSync && /^\s*(insert|update|delete|replace|commit)\b/i.test(String(sql))) cloudSync.nudge(); // SYNC-1: sync soon after a write
+    return result;
 });
 
 // Mini Mode Handlers: pin = minimize the app and float a small timer window.

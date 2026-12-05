@@ -30,7 +30,15 @@ Items use stable IDs such as `TASK-1`, `AI-2`, `MOM-3`. Use them in commit messa
 ```
 main.js              Electron main process (window, tray, mini mode, IPC handlers)
 preload.js           Exposes window.electronAPI through contextBridge
-database.cjs         SQLite (sql.js) setup and queries
+database.cjs         SQLite (sql.js) setup and queries. Sync tracking (SYNC-1 Step 2): updated_at on every synced table, triggers write sync_outbox
+                     (only when sync_state.enabled = 1, never while applying = 1), SYNC_TABLES, helpers for the future sync engine. Local deletes stay hard deletes
+auth.cjs             Accounts (AUTH-1): supabase-js client in the main process, session in userData/auth-session.bin encrypted with safeStorage,
+                     IPC auth:* and event auth:changed, error mapping, fake backend for tests (SHUUCHUU_TEST=1 + SHUUCHUU_FAKE_AUTH=1).
+                     Tokens never reach the renderer. db-query in main.js refuses sync_outbox and sync_state.
+sync/                Cloud sync engine (SYNC-1 Step 4a-1), CommonJS, main process only: cloud.cjs (transport, injectable), coerce.cjs, engine.cjs
+                     (push, pull, first-sync merge/wipe), push.cjs, pull.cjs, tables.cjs (SKIP list), scheduler.cjs, errors.cjs, index.cjs
+                     (status, IPC sync:*, events). Renderer side: platform `sync`, hooks/useSyncBridge.js. Check: node scripts/check-sync-engine.mjs
+config/cloud.json    The ONE source of truth for the Supabase URL and publishable key (read by auth.cjs and src/config/cloud.js; in build.files)
 index.html           Vite entry HTML
 src/
   main.jsx           React entry (fonts come from fonts.css: latin subset, woff2 only; App.jsx lazy-loads every page)
@@ -42,7 +50,8 @@ src/
                      icons, routes, Ctrl+1..9 order), useNavSignals.js (feeds the dots; rules in utils/navSignals.js).
                      Modes: settings.sidebar.mode rail | expanded | auto. Brief: docs/phase-one/briefs/sidebar.md
   pages/             One file per section (Tasks, Goals, Habits, Notes, Diary, ...)
-  context/           Global state (Tasks, Goals, Habits, Timer, Settings, Theme, Auth, ...)
+  context/           Global state (Tasks, Goals, Habits, Timer, Settings, Theme, Auth, ...). AccountContext.jsx (AUTH-1): signed-in status + openAccount(view)
+                     for the one Account sheet (not AuthContext, which is the old local-user stub)
   services/          Data access. Currently calls window.electronAPI directly (see below)
   components/        Reusable UI (Modal, Button, Card, ...)
   components/tasks/  Tasks page redesign: TodayFocusPanel, FocusPicker, ProgressPanel,
@@ -103,9 +112,13 @@ src/
                      calendarInsights.js: repeats, overlap layout, day load, Find a time, quick-add parser
                      navSignals.js: sidebar dots (needs-you-now rules), Today glyph, sprout stage, focus ring numbers
   services/sessionService.js  Focus session records (pomodoro_sessions)
+  components/account/ Account sheet (AUTH-1): AccountSheet.jsx (sign in, create account, 6-box code, forgot password, signed in), AccountRow.jsx
+                     (Settings row control), accountRules.js (strength, code digits), account.css (acc- prefix). Opened via useAccount().openAccount('signin'|'signup'|'forgot'|'account')
   components/brand/  Wordmark.jsx (BRAND-1): the name as custom monoline lettering, the first h grows a leaf. Never redraw the
                      paths (briefs/header-brand.md). Icons: scripts/make-icons.mjs -> assets/, public/favicon.svg
-  platform/          index.js: the only file that touches window.electronAPI (F-1)
+  platform/          index.js: the only file that touches window.electronAPI (F-1). Accounts: auth.signUp/verifySignup/resendSignup/signIn/forgot/
+                     verifyRecovery/setNewPassword/signOut/status, onAuthChanged(cb), authAvailable()
+  config/            cloud.js: Supabase URL + publishable key (public by design; RLS protects data). Setup guide: docs/phase-one/SUPABASE_SETUP.md
   ai/                tools.js: AI tool registry skeleton (F-2)
   hooks/             Custom hooks (useTimer, useKeyboardShortcuts)
   data/              Static content (articles.js, indianHolidays.js, themes.js = accent themes)
@@ -127,11 +140,12 @@ docs/phase-one/      Plan and build checklist (see above)
 6. **Goals plans, Tasks does** (D-7). Do not merge the two sections.
 7. **Do not commit unless asked.** Do not commit `.env`, `node_modules/` or `dist/`.
 8. **Deletes: small and reversible means an Undo toast (`utils/undo.js`); costly means `useConfirm` with a gentler alternative. Never `window.confirm`.**
+9. **Cloud sync runs in the main process (`sync/`).** The renderer never calls the cloud or holds tokens; it only uses `platform.sync` and listens for `sync:status` / `sync:applied`. Diary and reward tables are skipped by the engine until Step 4a-2 (`sync/tables.cjs`).
 
 ## Known issues and traps
 
 - **Old copy in the repo: `--win32-x64/`.** This is a stale Electron build with an older copy of `src/` and `electron/`. It is tracked by git and pollutes searches. Do not edit it or search it. Ask the user before deleting it.
-- **Firebase is leftover.** `.env.example`, `firebase.json` and parts of `README.md` mention Firebase cloud sync, but `src/` does not use Firebase. The app is local-only. Do not add Firebase calls without asking.
+- **Firebase is leftover; Supabase is the cloud layer.** `.env.example`, `firebase.json` and parts of `README.md` mention Firebase, but `src/` does not use it. Supabase (project ref `jmplqgwojpnszvpslshd`) is the cloud layer for optional sync (SYNC-1, AUTH-1; brief `docs/phase-one/briefs/cloud-sync.md`). Never touch the old project `atoudatskiysjenvmtvg`. Only the publishable key lives in the app (`config/cloud.json`, re-exported by `src/config/cloud.js`); never a service-role key. Do not add Firebase calls.
 - **Fake local user.** `src/context/AuthContext.jsx` creates a local user and has no real sign-in. This matches the no-account rule (D-2).
 - ~~**Missing icon.**~~ Fixed (BRAND-1): `assets/` now holds `icon.png`, `icon.ico`, `tray.png`, `tray@2x.png`. Regenerate with `npm run icons` (`scripts/make-icons.mjs`).
 - **Remote alarm URLs removed.** `Layout.jsx` used to load a looping alarm from mixkit and Google. It is gone (FOCUS-4). The session-end chime is made with WebAudio in `src/utils/chime.js`, so nothing is fetched.

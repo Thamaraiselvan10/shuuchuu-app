@@ -8,6 +8,7 @@ import Header from './Header';
 import SessionEnd from '../components/focus/SessionEnd';
 import { useArrivalOpen } from '../hooks/useArrivalOpen';
 import { useOnboardingOpen } from '../hooks/useOnboardingOpen';
+import { useSyncBridge } from '../hooks/useSyncBridge';
 import { playChime } from '../utils/chime';
 
 import { differenceInMinutes } from 'date-fns';
@@ -152,6 +153,7 @@ const Layout = () => {
     const onFocusPage = location.pathname === '/focus';
     const arrivalOpen = useArrivalOpen();
     const onboardingOpen = useOnboardingOpen();
+    const syncVersion = useSyncBridge(); // SYNC-1: reload after the cloud changed data, ask the first-sync question
     const [endView, setEndView] = useState(() => {
         const at = lastSession?.endedAt ? new Date(lastSession.endedAt).getTime() : 0;
         return mode === 'completed' && !(at && Date.now() - at < 30 * 60 * 1000) ? 'hidden' : 'open';
@@ -328,7 +330,7 @@ const Layout = () => {
                     }}
                 />
                 <div className="page-content" ref={pageRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}>
-                    <Outlet />
+                    <React.Fragment key={syncVersion}><Outlet /></React.Fragment>
                 </div>
             </main>
 

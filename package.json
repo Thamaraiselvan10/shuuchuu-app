@@ -21,6 +21,7 @@
         "test:smoke": "node tests/smoke/run.mjs"
     },
     "dependencies": {
+        "@supabase/supabase-js": "^2.120.0",
         "sql.js": "^1.13.0"
     },
     "devDependencies": {
@@ -94,6 +95,9 @@
             "main.js",
             "preload.js",
             "database.cjs",
+            "auth.cjs",
+            "sync/**/*.cjs",
+            "config/cloud.json",
             "assets/**/*",
             "package.json",
             "!node_modules/sql.js/dist/sql-asm*.js",

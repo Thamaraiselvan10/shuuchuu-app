@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, Check, ChevronRight, Clock, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun, User, X } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Clock, LogIn, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun, User, X } from 'lucide-react';
+import { useAccount } from '../context/AccountContext';
 import { differenceInMinutes, formatDistanceToNow } from 'date-fns';
 import './headerMenus.css';
 
@@ -169,6 +170,7 @@ const MenuAvatar = ({ profile, size }) => {
 export const ProfileMenu = ({ profile, shortcuts, theme, setTheme, onOpenProfile, onOpenSettings }) => {
     const { open, setOpen, ref, triggerRef } = usePopover();
     const unset = !profile.name && !profile.photo;
+    const { status: account, available: accountAvailable, openAccount } = useAccount();
     const go = (fn) => () => { setOpen(false); fn(); };
 
     return (
@@ -204,6 +206,11 @@ export const ProfileMenu = ({ profile, shortcuts, theme, setTheme, onOpenProfile
                         <button type="button" role="menuitem" className="hd-item" onClick={go(onOpenSettings)}>
                             <SettingsIcon size={16} /><span>Settings</span><kbd>{fmtShortcut(shortcuts?.goToSettings)}</kbd>
                         </button>
+                        {accountAvailable && (
+                            <button type="button" role="menuitem" className="hd-item" onClick={go(() => openAccount(account.signedIn ? 'account' : 'signin'))}>
+                                <LogIn size={16} /><span className="hd-item-account">{account.signedIn ? (account.email || 'Account') : 'Sign in to sync'}</span>
+                            </button>
+                        )}
                     </div>
 
                     <div className="hd-appearance">

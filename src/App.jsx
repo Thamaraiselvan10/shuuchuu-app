@@ -122,6 +122,7 @@ const CaptureHotkeyBridge = () => {
 };
 
 import { AuthProvider } from './context/AuthContext'
+import { AccountProvider } from './context/AccountContext'
 
 function App() {
     const [isMiniMode, setIsMiniMode] = React.useState(false);
@@ -143,6 +144,7 @@ function App() {
                             <ToastProvider>
                               <ConfirmProvider>
                                 <CelebrationProvider>
+                                  <AccountProvider>
                                     <AuthProvider>
                                     <TasksProvider>
                                         <HabitsProvider>
@@ -179,6 +181,7 @@ function App() {
                                         </HabitsProvider>
                                     </TasksProvider>
                                 </AuthProvider>
+                                  </AccountProvider>
                                 </CelebrationProvider>
                               </ConfirmProvider>
                             </ToastProvider>

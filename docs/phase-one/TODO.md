@@ -188,6 +188,8 @@ Assistant name is `Deferred` (Q-1).
 ---
 
 - [x] **REL-0 Friends beta build.** Step 1 Welcome + Tour, step 2 smoke tests and fixes, step 3 slim down and build: done. Installer `dist/Shuuchuu-Setup-0.9.0-beta.1.exe` (69.5 MB, was 178.0 MB) plus `dist/INSTALL.txt`; the installed app passes the smoke suite (`npm run test:smoke -- --exe <path>`). Brief: `briefs/beta-release.md`. Report: `BETA_TEST_REPORT.md` (Step 3 results).
+- [~] **SYNC-1 Cloud sync (optional).** Brief: `briefs/cloud-sync.md`. Step 1 cloud setup done 2026-12-05 (Supabase project `jmplqgwojpnszvpslshd`, 31 tables with RLS, `src/config/cloud.js`, `SUPABASE_SETUP.md`). Step 2 local change tracking done 2026-12-05 (`database.cjs` triggers, `sync_outbox`, `sync_state`, `scripts/check-sync-tracking.mjs`). Step 3 accounts (AUTH-1) done 2026-12-05. Left: Step 4 sync engine + header indicator + two-device tests, Step 5 installer.
+- [x] **AUTH-1 Optional account.** Done 2026-12-05: `auth.cjs` (supabase-js, session encrypted with `safeStorage`), Account sheet (sign in, create account, 6-digit code, forgot password), Settings > Account & sync, avatar menu, command palette, Welcome link, smoke flow `f17-account`. Brief Section 9. Still to do by hand: try a real sign-up and a real reset email.
 
 ## Before Public Release (after phase two)
 

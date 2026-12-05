@@ -483,7 +483,6 @@ this.runOnce('calendar-events-from-tasks', () => {
                 prev_hash TEXT,
                 hash TEXT
             );
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_ledger_source ON reward_ledger(source, source_id);
             CREATE INDEX IF NOT EXISTS idx_reward_ledger_day ON reward_ledger(day);
 
             CREATE TABLE IF NOT EXISTS reward_badges (
@@ -558,12 +557,306 @@ this.runOnce('calendar-events-from-tasks', () => {
                 created_at TEXT
             );
         `);
-        // One ledger row per seq, so two writers can never fork the hash chain (ANTI-5).
-        // Separate and guarded: an old database with a forked chain must not block startup.
+        // reward_ledger uniqueness is per device (SYNC-1 step 4a); the indexes are created in setupSyncTracking,
+        // after device_id exists and legacy rows are filled.
+        // SYNC-1 Step 2: local change tracking (updated_at, outbox, triggers). Never blocks startup.
         try {
-            this.db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_ledger_seq ON reward_ledger(seq)');
+            this.setupSyncTracking();
         } catch (e) {
-            console.error('reward_ledger seq index not created (duplicate seq rows exist):', e.message);
+            console.error('Sync tracking setup failed (the app still works, sync will not):', e);
+        }
+    }
+
+    /* ---------- Sync tracking (SYNC-1 Step 2) ----------
+     * Brief: docs/phase-one/briefs/cloud-sync.md. Local deletes stay hard deletes; every change to a
+     * synced table is recorded in sync_outbox by triggers, so no page or service changes.
+     * Triggers only record when sync_state.enabled = '1' and never while sync_state.applying = '1'. */
+
+    /** Synced tables and their natural key (cloud primary key minus user_id). Same list as BACKUP_TABLES. */
+    static SYNC_TABLES = [
+        { table: 'tasks', key: ['id'] }, { table: 'task_completions', key: ['id'] },
+        { table: 'pomodoro_sessions', key: ['id'] },
+        { table: 'goals', key: ['id'] }, { table: 'goal_phases', key: ['id'] },
+        { table: 'goal_steps', key: ['id'] }, { table: 'goal_activity', key: ['id'] },
+        { table: 'events', key: ['id'] }, { table: 'rest_blocks', key: ['id'] },
+        { table: 'habits', key: ['id'] }, { table: 'habit_logs', key: ['id'] },
+        { table: 'notes', key: ['id'] }, { table: 'labels', key: ['id'] },
+        { table: 'note_labels', key: ['note_id', 'label_id'] }, { table: 'note_links', key: ['id'] },
+        { table: 'stickers', key: ['id'] },
+        { table: 'diary_entries', key: ['id'] }, { table: 'diary_vault', key: ['id'] },
+        { table: 'wellness_log', key: ['id'] }, { table: 'article_state', key: ['article_id'] },
+        { table: 'reward_ledger', key: ['id'] }, { table: 'reward_badges', key: ['badge_id'] },
+        { table: 'reward_meta', key: ['key'] }, { table: 'app_meta', key: ['key'] },
+        { table: 'room_items', key: ['id'] },
+        { table: 'garden_plants', key: ['id'] }, { table: 'garden_items', key: ['id'] },
+        { table: 'garden_seeds', key: ['species'] }, { table: 'garden_land', key: ['patch_id'] },
+        { table: 'garden_gifts', key: ['key'] },
+    ];
+
+    /** app_meta keys that belong to this PC only (onboarding/tour state). Never tracked, never uploaded. */
+    static LOCAL_APP_META_KEYS = ['onboarding'];
+    /** Any app_meta key starting with this prefix is also device-only. */
+    static LOCAL_APP_META_PREFIX = 'local_';
+    /** reward_meta keys that belong to this PC only (the garden's "last visit" clock). Never tracked, never uploaded. */
+    static LOCAL_REWARD_META_KEYS = ['garden_last_visit'];
+
+    setupSyncTracking() {
+        const SQLQ = (v) => `'${String(v).replace(/'/g, "''")}'`;
+        const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+        const ST = (k) => `(SELECT value FROM sync_state WHERE key = ${SQLQ(k)})`;
+        const NOT_APPLYING = `COALESCE(${ST('applying')}, '0') <> '1'`;
+        const ENABLED = `COALESCE(${ST('enabled')}, '0') = '1'`;
+        // 4a-2: while signed out, a delete is still recorded if this PC has synced for a user (user_id set), so the
+        // cloud copy gets removed at the next sign-in by that same user. Only deletes; edits are not queued.
+        const HAS_USER = `COALESCE(${ST('user_id')}, '') <> ''`;
+        const colsOf = (t) => (this.db.exec(`PRAGMA table_info(${t})`)[0]?.values || []).map(r => r[1]);
+
+        // Triggers must not re-fire themselves (SQLite default; set explicitly, it is per connection).
+        this.db.run('PRAGMA recursive_triggers = OFF');
+        this.db.run('BEGIN');
+        try {
+            this.db.run(`
+                CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE IF NOT EXISTS sync_outbox (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tbl TEXT NOT NULL,
+                    pk TEXT NOT NULL,
+                    op TEXT NOT NULL,
+                    at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_sync_outbox_key ON sync_outbox(tbl, pk);
+                INSERT OR IGNORE INTO sync_state (key, value) VALUES ('enabled', '0');
+                UPDATE sync_state SET value = '0' WHERE key = 'applying';
+                INSERT OR IGNORE INTO sync_state (key, value) VALUES ('applying', '0');
+            `);
+            if (!this.getSyncState('device_id')) {
+                this.db.run('INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?)', ['device_id', require('crypto').randomUUID()]);
+            }
+
+            // Drop old triggers first so the backfill below is never recorded.
+            for (const { table } of DatabaseManager.SYNC_TABLES) {
+                for (const sfx of ['ai', 'au', 'ad']) this.db.run(`DROP TRIGGER IF EXISTS sync_${table}_${sfx}`);
+            }
+
+            // Columns and backfill.
+            const stamps = ['created_at', 'completed_at', 'unlocked_at', 'bought_at', 'start_at'];
+            for (const { table } of DatabaseManager.SYNC_TABLES) {
+                let cols = colsOf(table);
+                if (!cols.includes('updated_at')) {
+                    this.db.run(`ALTER TABLE ${table} ADD COLUMN updated_at TEXT`);
+                    cols = colsOf(table);
+                }
+                if (table === 'reward_ledger' && !cols.includes('device_id')) {
+                    this.db.run('ALTER TABLE reward_ledger ADD COLUMN device_id TEXT');
+                }
+                const stamp = stamps.find(c => cols.includes(c));
+                this.db.run(`UPDATE ${table} SET updated_at = COALESCE(${stamp || 'NULL'}, ${NOW}) WHERE updated_at IS NULL`);
+            }
+            this.db.run(`UPDATE reward_ledger SET device_id = ${ST('device_id')} WHERE device_id IS NULL`);
+            // Ledger uniqueness is per device: two devices may reuse a seq, and each pays its own (source, source_id).
+            // The cross-device "already paid" check lives in rewardService (any device). rowText/hash exclude device_id.
+            this.db.run('DROP INDEX IF EXISTS idx_reward_ledger_source');
+            this.db.run('DROP INDEX IF EXISTS idx_reward_ledger_seq');
+            try {
+                this.db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_ledger_dev_seq ON reward_ledger(device_id, seq)');
+                this.db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_ledger_dev_source ON reward_ledger(device_id, source, source_id)');
+            } catch (e) {
+                console.error('reward_ledger per-device indexes not created (duplicate rows exist):', e.message);
+            }
+
+            // Triggers.
+            const localFilter = (row, table) => {
+                if (table === 'reward_meta') return ` AND ${row}.key NOT IN (${DatabaseManager.LOCAL_REWARD_META_KEYS.map(SQLQ).join(', ')})`;
+                if (table !== 'app_meta') return '';
+                return ` AND ${row}.key NOT IN (${DatabaseManager.LOCAL_APP_META_KEYS.map(SQLQ).join(', ')})` +
+                    ` AND ${row}.key NOT LIKE '${DatabaseManager.LOCAL_APP_META_PREFIX}%'`;
+            };
+            for (const { table, key } of DatabaseManager.SYNC_TABLES) {
+                const pk = (row) => `json_object(${key.map(k => `${SQLQ(k)}, ${row}.${k}`).join(', ')})`;
+                const ledger = table === 'reward_ledger';
+                const fill = ledger ? `, device_id = COALESCE(device_id, ${ST('device_id')})` : '';
+                const needFill = ledger ? ' OR NEW.device_id IS NULL' : '';
+                const filled = ledger ? ' AND NEW.device_id IS NOT NULL' : '';
+                const enqueue = (op, row, extra = '') =>
+                    `INSERT INTO sync_outbox (tbl, pk, op, at) SELECT ${SQLQ(table)}, ${pk(row)}, ${SQLQ(op)}, ${NOW} WHERE ${op === 'delete' ? `(${ENABLED} OR ${HAS_USER})` : ENABLED}${extra};`;
+
+                // Insert: fill updated_at (and device_id) when missing. That fill is an UPDATE, whose own
+                // trigger records the change, so only record here when nothing had to be filled.
+                this.db.run(`
+                    CREATE TRIGGER sync_${table}_ai AFTER INSERT ON ${table}
+                    WHEN ${NOT_APPLYING}${localFilter('NEW', table)}
+                    BEGIN
+                        UPDATE ${table} SET updated_at = COALESCE(updated_at, ${NOW})${fill}
+                            WHERE rowid = NEW.rowid AND (NEW.updated_at IS NULL${needFill});
+                        ${enqueue('upsert', 'NEW', ` AND NEW.updated_at IS NOT NULL${filled}`)}
+                    END;`);
+                // Update: bump updated_at unless the statement changed it. Key change also deletes the old key.
+                this.db.run(`
+                    CREATE TRIGGER sync_${table}_au AFTER UPDATE ON ${table}
+                    WHEN ${NOT_APPLYING}${localFilter('NEW', table)}
+                    BEGIN
+                        UPDATE ${table} SET updated_at = ${NOW} WHERE rowid = NEW.rowid AND NEW.updated_at IS OLD.updated_at;
+                        ${enqueue('upsert', 'NEW')}
+                        ${enqueue('delete', 'OLD', ` AND ${pk('OLD')} <> ${pk('NEW')}`)}
+                    END;`);
+                this.db.run(`
+                    CREATE TRIGGER sync_${table}_ad AFTER DELETE ON ${table}
+                    WHEN ${NOT_APPLYING}${localFilter('OLD', table)}
+                    BEGIN
+                        ${enqueue('delete', 'OLD')}
+                    END;`);
+            }
+            this.db.run('COMMIT');
+        } catch (e) {
+            try { this.db.run('ROLLBACK'); } catch (e2) { /* nothing to roll back */ }
+            throw e;
+        }
+    }
+
+    _all(sql, params = []) {
+        const stmt = this.db.prepare(sql);
+        stmt.bind(params);
+        const rows = [];
+        while (stmt.step()) rows.push(stmt.getAsObject());
+        stmt.free();
+        return rows;
+    }
+
+    _syncTable(tbl) {
+        const t = DatabaseManager.SYNC_TABLES.find(x => x.table === tbl);
+        if (!t) throw new Error(`Not a synced table: ${tbl}`);
+        return t;
+    }
+
+    isLocalAppMetaKey(k) {
+        return DatabaseManager.LOCAL_APP_META_KEYS.includes(k) || String(k).startsWith(DatabaseManager.LOCAL_APP_META_PREFIX);
+    }
+
+    /** True for a row of a synced table that never leaves this PC (device-only app_meta / reward_meta keys). */
+    isLocalRow(tbl, row) {
+        if (tbl === 'app_meta') return this.isLocalAppMetaKey(row.key);
+        if (tbl === 'reward_meta') return DatabaseManager.LOCAL_REWARD_META_KEYS.includes(row.key);
+        return false;
+    }
+
+    getSyncState(key) {
+        const rows = this._all('SELECT value FROM sync_state WHERE key = ?', [key]);
+        return rows.length ? rows[0].value : null;
+    }
+
+    setSyncState(key, value) {
+        this.db.run('INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?)', [key, value == null ? null : String(value)]);
+        this.save();
+    }
+
+    /** Oldest pending changes first: [{ id, tbl, pk (JSON text), op, at }]. */
+    getOutbox(limit = 500) {
+        return this._all('SELECT id, tbl, pk, op, at FROM sync_outbox ORDER BY id LIMIT ?', [limit]);
+    }
+
+    outboxCount() {
+        return this._all('SELECT COUNT(*) AS n FROM sync_outbox')[0].n;
+    }
+
+    clearOutbox(ids) {
+        const list = (ids || []).map(Number).filter(Number.isInteger);
+        for (let i = 0; i < list.length; i += 500) {
+            const chunk = list.slice(i, i + 500);
+            this.db.run(`DELETE FROM sync_outbox WHERE id IN (${chunk.map(() => '?').join(',')})`, chunk);
+        }
+        this.save();
+        return list.length;
+    }
+
+    /** Every row of a synced table, for the first full upload (device-only app_meta keys left out). */
+    allRows(tbl) {
+        this._syncTable(tbl);
+        if (tbl === 'app_meta' || tbl === 'reward_meta') return this._all(`SELECT * FROM ${tbl}`).filter(r => !this.isLocalRow(tbl, r));
+        return this._all(`SELECT * FROM ${tbl}`);
+    }
+
+    /** The current row for a natural key (object { col: value }) or null. */
+    getRow(tbl, keyObj) {
+        const { key } = this._syncTable(tbl);
+        const rows = this._all(`SELECT * FROM ${tbl} WHERE ${key.map(k => `${k} = ?`).join(' AND ')}`, key.map(k => keyObj[k]));
+        return rows[0] || null;
+    }
+
+    /**
+     * Apply rows pulled from the cloud. `rows` are full rows (extra cloud columns such as user_id, synced_at,
+     * deleted_at are ignored; updated_at is kept as given). `deletes` are natural-key objects.
+     * Triggers are silenced (sync_state.applying) so nothing is queued and updated_at is not touched.
+     * All or nothing. Returns { upserted, deleted }.
+     */
+    applyRemote(tbl, rows = [], deletes = []) {
+        const { key } = this._syncTable(tbl);
+        const allowed = new Set((this.db.exec(`PRAGMA table_info(${tbl})`)[0]?.values || []).map(r => r[1]));
+        let upserted = 0, deleted = 0;
+        this.db.run("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('applying', '1')");
+        try {
+            this.db.run('BEGIN');
+            try {
+                for (const row of rows) {
+                    if (this.isLocalRow(tbl, row)) continue;
+                    const cols = Object.keys(row).filter(c => allowed.has(c) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(c));
+                    if (key.some(k => !cols.includes(k))) continue;
+                    const rest = cols.filter(c => !key.includes(c));
+                    const conflict = rest.length
+                        ? `DO UPDATE SET ${rest.map(c => `${c} = excluded.${c}`).join(', ')}`
+                        : 'DO NOTHING';
+                    this.db.run(
+                        `INSERT INTO ${tbl} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) ON CONFLICT(${key.join(',')}) ${conflict}`,
+                        cols.map(c => (row[c] === undefined ? null : row[c]))
+                    );
+                    upserted += 1;
+                }
+                for (const k of deletes) {
+                    if (key.some(c => k[c] === undefined)) continue;
+                    this.db.run(`DELETE FROM ${tbl} WHERE ${key.map(c => `${c} = ?`).join(' AND ')}`, key.map(c => k[c]));
+                    deleted += 1;
+                }
+                this.db.run('COMMIT');
+            } catch (err) {
+                try { this.db.run('ROLLBACK'); } catch (e) { /* nothing to roll back */ }
+                throw err;
+            }
+        } finally {
+            this.db.run("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('applying', '0')");
+            this.save();
+        }
+        return { upserted, deleted };
+    }
+
+    /** Pending outbox as { 'tbl|{pk}': { ids: [], op, at } } using the latest op per key (pk normalised). */
+    pendingMap() {
+        const map = new Map();
+        for (const r of this._all('SELECT id, tbl, pk, op, at FROM sync_outbox ORDER BY id')) {
+            let pk; try { pk = JSON.stringify(JSON.parse(r.pk)); } catch { pk = r.pk; }
+            const k = `${r.tbl}|${pk}`;
+            const e = map.get(k) || { tbl: r.tbl, pk: JSON.parse(r.pk), ids: [], op: r.op, at: r.at };
+            e.ids.push(r.id); e.op = r.op; e.at = r.at;
+            map.set(k, e);
+        }
+        return map;
+    }
+
+    /** Remove every synced row and the outbox (sign out > "remove from this PC"). Triggers silenced. */
+    wipeSynced() {
+        this.db.run("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('applying', '1')");
+        try {
+            this.db.run('BEGIN');
+            try {
+                for (const { table } of DatabaseManager.SYNC_TABLES) {
+                    if (table === 'app_meta') this.db.run("DELETE FROM app_meta WHERE key NOT IN ('onboarding') AND key NOT LIKE 'local_%'");
+                    else if (table === 'reward_meta') this.db.run("DELETE FROM reward_meta WHERE key NOT IN ('garden_last_visit')");
+                    else this.db.run(`DELETE FROM ${table}`);
+                }
+                this.db.run('DELETE FROM sync_outbox');
+                this.db.run('COMMIT');
+            } catch (e) { try { this.db.run('ROLLBACK'); } catch (e2) { /* none */ } throw e; }
+        } finally {
+            this.db.run("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('applying', '0')");
+            this.save();
         }
     }
 

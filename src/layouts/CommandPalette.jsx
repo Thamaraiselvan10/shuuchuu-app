@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, BookOpen, CornerDownLeft, FileText, Play, Plus, Settings as SettingsIcon, Sliders } from 'lucide-react';
+import { ArrowRight, BookOpen, CornerDownLeft, FileText, LogIn, LogOut, Play, Plus, Settings as SettingsIcon, Sliders, UserPlus } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
+import { useAccount } from '../context/AccountContext';
 import { useTheme } from '../context/ThemeContext';
 import { useRewards } from '../context/RewardsContext';
 import { FOOTER_ITEMS, flatItems } from './navItems';
@@ -45,6 +46,7 @@ const CommandPalette = ({ open, onClose }) => {
     const { settings, updateSettings } = useSettings();
     const { theme, setTheme, accent, setAccent, customAccent } = useTheme();
     const rewards = useRewards();
+    const { status: account, available: accountAvailable, openAccount, signOut } = useAccount();
     const [query, setQuery] = useState('');
     const [active, setActive] = useState(0);
     const inputRef = useRef(null);
@@ -69,6 +71,12 @@ const CommandPalette = ({ open, onClose }) => {
             { id: 'do-capture', label: 'Quick capture', icon: FileText, to: '/notes?capture=1', hay: 'quick capture note inbox jot write idea' },
             { id: 'do-diary', label: 'New diary entry', icon: BookOpen, to: '/diary?new=free', hay: 'new diary entry journal write' },
             { id: 'do-tour', label: 'Take the tour', icon: Play, run: startTour, hay: 'take the tour onboarding welcome help intro guide walkthrough' },
+            ...(accountAvailable ? (account.signedIn
+                ? [{ id: 'do-signout', label: 'Sign out', icon: LogOut, run: signOut, hay: 'sign out log out logout account' }]
+                : [
+                    { id: 'do-signin', label: 'Sign in', icon: LogIn, run: () => openAccount('signin'), hay: 'sign in log in login account sync' },
+                    { id: 'do-signup', label: 'Create account', icon: UserPlus, run: () => openAccount('signup'), hay: 'create account sign up register new account sync' },
+                ]) : []),
             { id: 'do-settings', label: 'Open settings', icon: SettingsIcon, to: '/settings', shortcut: fmtShortcut(sc.goToSettings), hay: 'open settings preferences' },
         ];
         // Reuse the Settings registry for titles and keywords; the controls it builds are never rendered here.
@@ -81,7 +89,7 @@ const CommandPalette = ({ open, onClose }) => {
             id: `set-${r.id}`, label: r.title, hint: groupName[r.group] || '', icon: Sliders, to: `/settings?row=${r.id}`, hay: `${r.title} ${r.keywords || ''}`.toLowerCase(),
         }));
         return { go: goItems, actions: doItems, settingRows: settingItems };
-    }, [open, rewards.enabled, settings, shortcuts, updateSettings, theme, setTheme, accent, setAccent, customAccent, navigate]);
+    }, [open, rewards.enabled, settings, shortcuts, updateSettings, theme, setTheme, accent, setAccent, customAccent, navigate, account.signedIn, accountAvailable, openAccount, signOut]);
 
     const q = query.trim().toLowerCase();
     const sections = useMemo(() => {

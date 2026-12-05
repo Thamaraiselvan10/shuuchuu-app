@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { migrateStartup } from '../utils/arrivalRules';
+import { sync, onSyncSettings, onSyncStatus } from '../platform';
+import { syncableSettings, mergeRemoteSettings } from '../utils/settingsSync';
 
 const SettingsContext = createContext();
 
@@ -136,17 +138,50 @@ const load = () => {
 export const SettingsProvider = ({ children }) => {
     const [settings, setSettings] = useState(load);
 
+    // Cloud sync (SYNC-1 4a-2): last write wins. `app-settings-at` is the time of the last change made on this PC.
+    const fromCloud = useRef(false); // the change in flight came from another device: do not send it back
+    const changedHere = useRef(false); // set by a change made on this PC (not by loading, not by the cloud)
+    const latest = useRef(settings);
+    latest.current = settings;
+
     useEffect(() => {
         localStorage.setItem('app-settings', JSON.stringify(settings));
+        if (fromCloud.current) { fromCloud.current = false; return; }
+        if (!changedHere.current) return; // first render: nothing was changed yet
+        const at = new Date().toISOString();
+        localStorage.setItem('app-settings-at', at);
+        sync.pushSettings(syncableSettings(settings), at);
     }, [settings]);
 
+    const setSettingsHere = useCallback((fn) => { changedHere.current = true; setSettings(fn); }, []);
+
+    // Settings from another device (event, or already waiting when the window opened) and a re-send after sign-in.
+    useEffect(() => {
+        const apply = (p) => {
+            if (!p || !p.data || !p.updatedAt) return;
+            const mine = localStorage.getItem('app-settings-at') || '';
+            if (p.updatedAt <= mine) return;
+            localStorage.setItem('app-settings-at', p.updatedAt);
+            fromCloud.current = true;
+            setSettings(prev => mergeRemoteSettings(prev, p.data));
+        };
+        sync.getSettings().then(apply);
+        const offSettings = onSyncSettings(apply);
+        let sent = false;
+        const offStatus = onSyncStatus((st) => {
+            const at = localStorage.getItem('app-settings-at');
+            if (st && st.state !== 'off' && !sent && at) { sent = true; sync.pushSettings(syncableSettings(latest.current), at); }
+        });
+        return () => { offSettings(); offStatus(); };
+    }, []);
+
     const updateSettings = useCallback((newSettings) => {
-        setSettings(prev => ({ ...prev, ...newSettings }));
+        setSettingsHere(prev => ({ ...prev, ...newSettings }));
     }, []);
 
     /** Put the given top-level keys back to their defaults. Your playlist and tracks are never touched. */
     const resetSettings = useCallback((keys) => {
-        setSettings(prev => {
+        setSettingsHere(prev => {
             const next = { ...prev };
             keys.forEach(k => { next[k] = clone(DEFAULT_SETTINGS[k]); });
             return next;
@@ -154,14 +189,14 @@ export const SettingsProvider = ({ children }) => {
     }, []);
 
     const addTrack = (track) => {
-        setSettings(prev => ({
+        setSettingsHere(prev => ({
             ...prev,
             playlist: [...(prev.playlist || []), track]
         }));
     };
 
     const removeTrack = (trackId) => {
-        setSettings(prev => ({
+        setSettingsHere(prev => ({
             ...prev,
             playlist: prev.playlist.filter(t => t.id !== trackId),
             // Reset current track if it was the one deleted
