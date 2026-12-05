@@ -20,6 +20,9 @@ import FocusPicker from '../components/tasks/FocusPicker';
 import RescheduleModal from '../components/tasks/RescheduleModal';
 import CategoryCard from '../components/tasks/CategoryCard';
 import NewTaskModal from '../components/tasks/NewTaskModal';
+import TaskDock from '../components/tasks/TaskDock';
+
+const FOCUS_WINDOW_NAME = "Today's Focus";
 import {
     dayKey, isInTodayFocus, getCarryOverCandidates, getFocusProgress, buildNudges,
     computeProgress, categoryStats, completionsOnDay, truncate, MAX_VISIBLE_NUDGES,
@@ -90,6 +93,7 @@ const Tasks = () => {
         const saved = sessionStorage.getItem('desktop_open_windows');
         return saved ? JSON.parse(saved) : [];
     });
+    const [restoreFrom, setRestoreFrom] = useState(null); // TASK-7: chip centre the restored window grows from
     const [minimizedWindows, setMinimizedWindows] = useState(() => {
         const saved = sessionStorage.getItem('desktop_minimized_windows');
         return saved ? JSON.parse(saved) : [];
@@ -294,10 +298,12 @@ const Tasks = () => {
     };
 
     const closeWindow = (name) => {
+        setRestoreFrom(null); // kept while open so the grow animation is not re-run; cleared on close
         setOpenWindows(prev => prev.filter(w => w.name !== name));
     };
 
     const minimizeWindow = (name) => {
+        setRestoreFrom(null);
         setOpenWindows(prev => prev.filter(w => w.name !== name));
         if (!minimizedWindows.includes(name)) {
             setMinimizedWindows(prev => [...prev, name]);
@@ -733,6 +739,7 @@ const Tasks = () => {
                         allowAddTask={!isFocusWindow}
                         showCategory={isFocusWindow}
                         isMinimized={false}
+                        originFrom={restoreFrom?.name === window.name ? restoreFrom : null}
                         isMaximized={window.isMaximized || false}
                         position={windowPositions[window.name] || { x: 150, y: 80 }}
                         size={windowSizes[window.name] || { width: 700, height: 500 }}
@@ -756,24 +763,23 @@ const Tasks = () => {
             })}
 
             {/* Minimized Windows Dock */}
-            {minimizedWindows.length > 0 && (
-                <div className={`minimized-dock ${isContentBlurred ? 'blurred' : ''}`}>
-                    {minimizedWindows.map(name => {
-                        const category = categories.find(c => c.name === name);
-                        return (
-                            <button
-                                key={name}
-                                className="dock-item"
-                                onClick={() => openCategoryWindow(category || { name, icon: '📁' })}
-                                title={name}
-                            >
-                                <span className="dock-icon">{category?.icon || '📁'}</span>
-                                <span className="dock-label">{name}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
+            <TaskDock
+                blurred={isContentBlurred}
+                items={minimizedWindows.map((name) => {
+                    const category = categories.find(c => c.name === name);
+                    const list = name === FOCUS_WINDOW_NAME ? tasks.filter(t => isInTodayFocus(t, now)) : getTasksForCategory(name);
+                    const open = list
+                        .filter(t => t.status !== 'completed')
+                        .sort((a, b) => (Number(b.priority) || 0) - (Number(a.priority) || 0));
+                    return { name, icon: category?.icon || (name === FOCUS_WINDOW_NAME ? '🎯' : '📁'), open };
+                })}
+                onRestore={(item, from) => {
+                    setRestoreFrom({ name: item.name, ...from });
+                    if (item.name === FOCUS_WINDOW_NAME) openFocusWindow();
+                    else openCategoryWindow(categories.find(c => c.name === item.name) || { name: item.name, icon: item.icon });
+                }}
+                onClose={(name) => setMinimizedWindows(prev => prev.filter(n => n !== name))}
+            />
 
             {/* Action menu (UI-2) */}
             {contextMenu && (
@@ -882,15 +888,13 @@ const Tasks = () => {
                     flex-direction: column;
                 }
 
-                .tk-scroll.blurred,
-                .minimized-dock.blurred {
+                .tk-scroll.blurred {
                     filter: blur(8px);
                     pointer-events: none;
                     transition: filter 0.3s ease;
                 }
 
-                .tk-scroll,
-                .minimized-dock {
+                .tk-scroll {
                     transition: filter 0.3s ease;
                 }
 
@@ -904,50 +908,6 @@ const Tasks = () => {
                         radial-gradient(circle at 20% 30%, rgba(73, 136, 196, 0.04) 0%, transparent 50%),
                         radial-gradient(circle at 80% 70%, rgba(73, 136, 196, 0.04) 0%, transparent 50%);
                     pointer-events: none;
-                }
-
-                .minimized-dock {
-                    position: absolute;
-                    bottom: 20px;
-                    left: 50%;
-                    transform: translateX(-50%);
-                    display: flex;
-                    gap: 8px;
-                    padding: 8px 16px;
-                    background: var(--card-bg);
-                    backdrop-filter: blur(20px);
-                    -webkit-backdrop-filter: blur(20px);
-                    border-radius: 16px;
-                    border: 1px solid var(--border-color);
-                    box-shadow: var(--glass-shadow);
-                    z-index: 5;
-                }
-
-                .dock-item {
-                    display: flex;
-                    align-items: center;
-                    gap: 6px;
-                    padding: 8px 12px;
-                    background: var(--card-elevated);
-                    border: none;
-                    border-radius: 10px;
-                    color: var(--text-color);
-                    cursor: pointer;
-                    transition: all 0.2s;
-                    font-size: 13px;
-                }
-
-                .dock-item:hover {
-                    background: rgba(255, 255, 255, 0.15);
-                    transform: translateY(-2px);
-                }
-
-                .dock-icon {
-                    font-size: 18px;
-                }
-
-                .dock-label {
-                    font-weight: 500;
                 }
 
                 .icon-selector {

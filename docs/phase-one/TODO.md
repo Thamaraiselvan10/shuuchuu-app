@@ -70,6 +70,9 @@ Do these first. Several later items depend on them.
 - [x] **FOCUS-2 Task beside the timer.** Task picker, estimate-based duration, "Did you finish it?". Done 2026-11-30.
 - [x] **FOCUS-3 Hourglass redesign + session records** (D-20, D-21). Done 2026-11-30. Brief: `briefs/focus.md`.
 - [x] **FOCUS-4 Session end redesign.** Calm end card (overlay, inline, mini), WebAudio chime, honest ledger reward line, folds into a header chip after 10 idle minutes. Done 2026-12-04. Brief: `briefs/session-end.md`.
+- [x] **TASK-5 Kanban drag.** Done 2026-12-05. Brief: `briefs/desktop-polish.md`. Overlay portaled to `document.body`, `pointerWithin` then `rectIntersection`, whole column droppable, target column highlighted.
+- [x] **TASK-6 Attention cue.** Done 2026-12-05. Amber breathing glow and a bobbing calendar badge on the "N tasks need a new date" button only; "Not now" in `app_meta` `attention_snooze`.
+- [x] **TASK-7 Minimized windows dock.** Done 2026-12-05. Floating pill dock (`TaskDock.jsx`, `tk-dock-`): hover preview, restore animation, toolbar keys.
 
 ---
 
@@ -131,6 +134,7 @@ Order matters here: economy rules first, then games.
 - [x] **ANTI-4 Diminishing returns** on repeated trivial actions.
 - [~] **ANTI-5 Tamper-resistant reward records.** Local hash-chained ledger done (tamper-evident). Local for phase one. Server-side comes with `REL-1`.
 - [x] **MOM-4 Economy balance.** Done 2026-12-01: `ECONOMY.md`. Small items affordable every day or two. Bigger items take a week or more. Write the numbers in `docs/phase-one/ECONOMY.md`.
+- [x] **MOM-5 Activity log by date.** Done 2026-12-05. Grouped by day (map), newest first, day totals, sticky headers, "Show older" by 7 days.
 - [x] **STREAK-1 Streak freeze.**
 - [x] **STREAK-2 Welcome-back message and restart bonus.**
 - [~] **GAME-1 Cozy room builder.** First version done 2026-12-01 (`src/pages/CozyRoom.jsx`, `components/room/`). Next: swap in a CC0 model pack, more items, grow beyond two rooms. Format decided: 3D low-poly, fixed angled camera (D-24).
@@ -178,6 +182,7 @@ Assistant name is `Deferred` (Q-1).
 - [x] **NAV-1 Sidebar redesign.** Done 2026-12-04. Brief: `briefs/sidebar.md`. Slim rail with hover-intent overlay, pin, Always expanded and Auto-hide modes (Settings > General), grouped items, soft signal dots (opt-in counts), live Focus ring, identity footer, Ctrl+B / Ctrl+1 to 9 / arrow keys, drawer under 720 px. `src/layouts/Sidebar.jsx`, `sidebar.css`, `navItems.js`, `useNavSignals.js`, `src/utils/navSignals.js`. Not click-tested.
 - [x] **BRAND-1 Wordmark and app icons.** Done 2026-12-04. Brief: `briefs/header-brand.md`. `Wordmark.jsx` (growing h on the rail, wordmark expanded), Monoton removed, fonts bundled with `@fontsource` (offline), `npm run icons` builds `assets/icon.png`, `icon.ico`, `tray.png`, `tray@2x.png`; `public/favicon.svg`; electron-builder `win.icon`. Still to check by hand: the icon in a real installer build.
 - [x] **NAV-2 Slim header and command palette.** Done 2026-12-04. Brief: `briefs/header-brand.md`. 56 px transparent header with page title or trail, "Search or jump to…" (Ctrl+K, not inside editors) opening a palette (Go to, Do, Settings rows by keyword; deep links `/tasks?new=1`, `/notes?capture=1`, `/diary?new=free`, `/settings?row=<id>`), coin and timer pills only when the sidebar is hidden, bell with a soft dot, 28 px avatar menu. `src/layouts/Header.jsx`, `CommandPalette.jsx`, `header.css`.
+- [x] **SET-9 Settings saved signal.** Done 2026-12-05. Per-row "Saved" tick, no changed dot, per-row "Reset to default" in a hover "...".
 - [x] **UI-1 Dialogs, confirmations and undo.** Done 2026-12-04. Brief: `briefs/dialogs.md`. Modal v2 (same API), `ConfirmDialog` + `useConfirm()` (`context/ConfirmContext.jsx`, mounted in `App.jsx`), `deleteWithUndo` (`utils/undo.js`) with row capture and restore (`services/restoreService.js`), restyled toasts (bottom-centre, 6 s line, hover pauses), `--danger` token. Undo for task, empty category, event, rest block, note label, note link, note to Trash, sticker, sketch clear, milestone, step, playlist track, idea, remove from today. Confirm for goal, habit, diary entry, category with tasks (Move tasks to), delete note forever, empty Trash, restore from a backup, repeating events (3 choices). Category limit is an inline note. Left for later: undo for the parked thought in Focus Time.
 - [x] **UI-2 Action menus.** Done 2026-12-04. Brief: `briefs/menus.md`. `components/ActionMenu.jsx` + `actionMenu.css` (am- prefix) replace the Tasks context menu and the `.gl-menu` popover; `goals/Menu.jsx` is now a thin wrapper (Goals, Habits, milestones). Tasks: same menu from the "..." button and right-click on category cards and on task cards in board, cards and list views. Left for later: Edit… (needs a task edit mode), Rename… and Change icon… for categories.
 - [x] **UI-3 Quiet celebrations.** Done 2026-12-04. Brief: `briefs/celebrations.md`. Toasts for small wins, one moment card for goal achieved and habit milestone; coin GIF and full-screen popup removed. Smoke flows 3 and 5 check the toast and the card.

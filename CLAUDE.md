@@ -18,6 +18,7 @@ Read this first in any session. It covers what the app is, where things live, an
 | What to build next, in order | [docs/phase-one/TODO.md](docs/phase-one/TODO.md) |
 | Dependencies and install steps | [requirements.md](requirements.md) |
 | Landing page spec | [landing_page_spec.md](landing_page_spec.md) |
+| Desktop changes still to port to the web app | [docs/WEB_PORT_LOG.md](docs/WEB_PORT_LOG.md): add one entry (newest first) for every desktop change |
 
 Items use stable IDs such as `TASK-1`, `AI-2`, `MOM-3`. Use them in commit messages, PR titles and code comments. Locked decisions (D-1 onward) are in PLAN.md Section 4. Do not change them without updating that table.
 

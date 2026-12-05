@@ -179,6 +179,9 @@ Tasks stays a **simple to-do list with a kanban view**. AI-generated subtasks fr
 | TASK-2 | **Gentle limit nudge** when the list passes five or six tasks. | `Done` | Soft limit 5 in the picker. Smart nudges by priority, due time and estimate: `buildNudges()` in `src/utils/taskInsights.js`. |
 | TASK-3 | **Done list** alongside the to-do list (progress visibility). | `Done` | "Done today" reads the `task_completions` log, which survives auto-delete. Also closes `RIT-4`. |
 | TASK-4 | Receive AI-generated subtasks from Goals (`GOAL-2`). | `Partial` (manual sends arrive) | Kanban exists (`TasksContext.jsx`, `TaskWindow.jsx`). |
+| TASK-5 | **Kanban drag.** The dragged card follows the cursor and drops in the column under it. | `Done` | `desktop-polish.md`. `TaskWindow.jsx`. |
+| TASK-6 | **Attention cue** on the "N tasks need a new date" button (glow, badge, "Not now"). | `Done` | `attention_snooze` in `app_meta`. |
+| TASK-7 | **Minimized task windows dock** (floating pill, hover preview). | `Done` | `TaskDock.jsx`, `tk-dock-`. |
 
 ### GOAL: Goals
 
@@ -294,6 +297,7 @@ A progress dashboard that shows logs and a reward timeline.
 | MOM-2 | **Achievement badges**, styled like collectible cards. Unlocked automatically by completing tasks, focus sessions and habits. | `Done` | 23 badges in 4 rarities (`utils/rewardRules.js`). XP only (D-25). |
 | MOM-3 | **Coins.** Earned from the actions in `MOM-2`. Spent in the in-app games (`GAME-1`, `GAME-2`) and the sticker shop (`DIARY-4`). | `Done` | Engine: `services/rewardService.js`. Spendable now on streak freezes; games and sticker shop show prices as Soon. |
 | MOM-4 | Balance the economy around the daily coin cap (`ANTI-2`). Small items affordable every day or two. Bigger items (for example a fence or farmhouse) take a week or more. | `Done` | Numbers in `ECONOMY.md`. Re-check once real usage data exists. |
+| MOM-5 | **Activity log by date.** Entries grouped per day with totals. | `Done` | `ActivityLog` in `MomentumParts.jsx`. |
 
 **Also built** (2026-12-01): daily and weekly quests, surprise bonus coins ("lucky find"), XP levels with titles. All coins pass the daily cap.
 
@@ -393,6 +397,7 @@ The virtual friend (`ASST`) writes the friendly, personal messages.
 | SET-6 | **Profile redesign.** Identity card, year ribbon, lifetime totals, what works for you, your why, phase-two slots (Soon). | `Done` | `src/components/profile/`, `src/pages/Profile.jsx`, `profileService.js`. |
 | SET-7 | **Theme packs** (full looks inspired by moods from film, series and anime: backgrounds, fonts, sounds). | `Not started` | Accent themes done; see D-23. |
 | SET-8 | **Header menus redesign.** Bell with calm badge (no glow), notification panel grouped into Coming up / Messages with per-item dismiss; profile pill with "Set up profile" state, shortcuts and an appearance switch. | `Done` | `src/layouts/HeaderMenus.jsx`, `headerMenus.css`. |
+| SET-9 | **Settings saved signal.** Per-row "Saved" tick; changed dot removed; per-row reset. | `Done` | `Settings.jsx`, `controls.jsx`. |
 | NAV-1 | **Sidebar redesign.** Replaces the auto-hide sidebar: an always-visible 64 px rail that widens on hover intent (overlay) or stays open when pinned; grouped Today / Do / Grow / Reflect / Recharge / Your tools; one soft "needs you now" dot per item (counts are opt-in; hidden in quiet hours and during focus); a live time-of-day Today icon; the live Focus progress ring (the one bold element) with other items dimmed during a session; identity footer (garden sprout, level, coins) plus Profile and Settings; Settings > General > Sidebar style (Rail / Always expanded / Auto-hide) and Show counts; Ctrl+B pin, Ctrl+1 to 9 jump, arrow keys; drawer under 720 px. | `Done` (not click-tested; see report) | Brief: `briefs/sidebar.md`. `src/layouts/Sidebar.jsx`, `sidebar.css`, `navItems.js`, `useNavSignals.js`, `src/utils/navSignals.js`. |
 | BRAND-1 | **Wordmark and app icons.** The logo is the name only: custom monoline lettering, the first "h" grows a leaf in the accent colour (D-29). Sidebar rail shows the growing h, expanded shows the wordmark. App icon is the h on a Shuuchuu Blue tile (taskbar, tray, installer, favicon). Fonts bundled with `@fontsource` (offline). Monoton removed. | `Done` | Brief: `briefs/header-brand.md`. `src/components/brand/Wordmark.jsx`, `scripts/make-icons.mjs` (`npm run icons`), `assets/`, `public/favicon.svg`. |
 | NAV-2 | **Slim header and command palette.** 56 px transparent context bar (hairline after scrolling): page title or trail (Goals / name), a "Search or jump to…" field (Ctrl+K) opening a palette with Go to, Do (new task, start focus, quick capture, new diary entry, open settings) and Settings rows by keyword. Coin and timer pills only when the sidebar is hidden. Bell with a soft dot, 28 px avatar menu. Navigation and actions only; SET-3 extends the search later. | `Done` | Brief: `briefs/header-brand.md`. `src/layouts/Header.jsx`, `CommandPalette.jsx`, `header.css`. |

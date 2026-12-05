@@ -25,6 +25,13 @@
 .tw.is-max { border-radius: 16px; }
 .tw.is-dragging { cursor: grabbing; box-shadow: 0 40px 100px -18px rgba(0, 0, 0, 0.6); }
 
+.tw.is-restoring { animation: tw-restore 0.2s var(--tk-ease, ease) both; }
+@keyframes tw-restore {
+    from { opacity: 0; transform: scale(0.2); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .tw, .tw.is-restoring { animation: none; } }
+
 @keyframes tw-open {
     from { opacity: 0; transform: translateY(8px) scale(0.985); }
     to { opacity: 1; transform: none; }
@@ -460,7 +467,7 @@
     grid-template-columns: repeat(3, minmax(200px, 1fr));
     gap: 12px;
     min-height: 100%;
-    align-items: start;
+    align-items: stretch; /* TASK-5: the whole column, including the empty space below the cards, is the drop area */
 }
 
 .tw-col {

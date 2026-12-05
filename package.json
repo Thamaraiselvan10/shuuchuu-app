@@ -87,7 +87,7 @@
         "nsis": {
             "oneClick": false,
             "allowToChangeInstallationDirectory": true,
-            "deleteAppDataOnUninstall": true,
+            "deleteAppDataOnUninstall": false,
             "artifactName": "${productName}-Setup-${version}.${ext}"
         },
         "files": [

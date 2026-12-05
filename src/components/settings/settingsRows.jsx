@@ -210,7 +210,7 @@ export const buildRows = (c) => {
     const quiet = s.notifications?.quiet || D.notifications.quiet;
     const notifOff = s.notificationsEnabled === false;
 
-    return [
+    const rows = [
         /* ---- General ---- */
         { id: 'theme', group: 'general', title: 'Appearance', desc: 'Dark, light, or match Windows automatically.', keywords: 'theme dark light mode night system windows',
             control: <Segmented value={theme} onChange={setTheme} label="Appearance" options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'Match Windows' }]} />,
@@ -389,4 +389,48 @@ export const buildRows = (c) => {
         { id: 'about', group: 'help', full: true, title: 'About', desc: '', keywords: 'about version credits app',
             control: <AboutBlock navigate={navigate} />, changed: false },
     ];
+
+    /* SET-9: "Reset to default" for one row, offered in the row's "..." menu only while `changed`. */
+    const top = (...keys) => () => up(Object.fromEntries(keys.map(k => [k, D[k]])));
+    const nest = (key, ...subs) => () => setNested(key, Object.fromEntries(subs.map(k => [k, D[key][k]])));
+    const wellness = (sub, ...keys) => () => setNested('wellness', { [sub]: { ...s.wellness[sub], ...Object.fromEntries(keys.map(k => [k, D.wellness[sub][k]])) } });
+    const RESETS = {
+        theme: () => setTheme('dark'),
+        accent: () => setAccent(DEFAULT_ACCENT),
+        sound: top('soundEnabled'),
+        volume: top('soundVolume'),
+        timefmt: nest('general', 'timeFormat'),
+        weekstart: nest('general', 'weekStartsOn'),
+        'sidebar-mode': nest('sidebar', 'mode'),
+        'sidebar-counts': nest('sidebar', 'showCounts'),
+        login: () => onLaunch(false),
+        arrival: nest('startup', 'arrival'),
+        'arrival-beats': nest('startup', 'breath', 'identity', 'eveningClose'),
+        'focus-len': () => { setNested('timer', { focus: D.timer.focus }); setDuration(D.timer.focus); },
+        'short-break': nest('timer', 'shortBreak'),
+        'long-break': nest('timer', 'longBreak'),
+        'focus-lines': top('focusLines'),
+        'music-on': top('isMusicEnabled'),
+        breaks: wellness('breaks', 'enabled'),
+        'breaks-every': wellness('breaks', 'everyMin'),
+        wind: wellness('windDown', 'enabled'),
+        bedtime: wellness('windDown', 'bedtime'),
+        'wind-lead': wellness('windDown', 'leadMin'),
+        notif: top('notificationsEnabled'),
+        'task-lead': top('taskNotificationMinutes'),
+        motivate: top('motivationalNotificationsEnabled'),
+        'motivate-every': top('motivationalNotificationInterval'),
+        'motivate-topics': top('notifyAboutHabits', 'notifyAboutFocusTasks', 'notifyAboutGoals'),
+        quiet: () => setNested('notifications', { quiet: D.notifications.quiet }),
+        autodel: top('autoDeleteDoneTasks'),
+        'autodel-after': top('autoDeleteDoneTasksHours'),
+        'work-hours': nest('calendar', 'workStart', 'workEnd'),
+        widgets: top('dashboardWidgets'),
+        momentum: nest('momentum', 'enabled'),
+        'momentum-toasts': nest('momentum', 'toasts'),
+        'ext-sidebar': nest('sidebar', 'showExtensions'),
+        'capture-key': nest('notes', 'captureHotkey'),
+        'ai-endpoint': top('aiEndpoint'),
+    };
+    return rows.map(r => (r.changed && RESETS[r.id] ? { ...r, reset: RESETS[r.id] } : r));
 };
