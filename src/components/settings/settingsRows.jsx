@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Cloud, Sliders, Timer, Bell, LayoutGrid, Keyboard, Sparkles, ShieldCheck, LifeBuoy, FolderOpen, Download, Upload, Play, Wifi, RotateCcw } from 'lucide-react';
+import { Cloud, Sliders, Volume2, Timer, Bell, LayoutGrid, Keyboard, Sparkles, ShieldCheck, LifeBuoy, FolderOpen, Download, Upload, Play, Wifi, RotateCcw } from 'lucide-react';
 import { useConfirm } from '../../context/ConfirmContext';
 import { deleteWithUndo } from '../../utils/undo';
 import { DEFAULT_SETTINGS } from '../../context/SettingsContext';
@@ -13,8 +13,10 @@ import { previewArrival } from '../arrival/arrivalEvents';
 import { previewWelcome, startTour } from '../onboarding/onboardingEvents';
 import { writePref } from '../../services/syncedStore';
 import {
-    AccentPicker, ChipToggles, KeyRecorder, MusicBlock, NumberField, Segmented, Select, Switch, TimeField, comboLabel, playChime, sameCombo,
+    AccentPicker, ChipToggles, KeyRecorder, MusicBlock, NumberField, Segmented, Select, Switch, TimeField, comboLabel, sameCombo,
 } from './controls';
+import { play as playSound } from '../../services/sound';
+import { SOUND_CATEGORIES, DEFAULT_SOUND_CATEGORIES } from '../../data/soundKit';
 
 /*
  * Settings registry. Every row: group, title, one plain sentence, search keywords,
@@ -22,7 +24,8 @@ import {
  */
 
 export const GROUPS = [
-    { id: 'general', label: 'General', icon: Sliders, blurb: 'Look, sound and how the app starts.', resetKeys: ['soundEnabled', 'soundVolume', 'general', 'startup', 'sidebar'], resetTheme: true },
+    { id: 'general', label: 'General', icon: Sliders, blurb: 'Look, clock and how the app starts.', resetKeys: ['general', 'startup', 'sidebar'], resetTheme: true },
+    { id: 'sound', label: 'Sound', icon: Volume2, blurb: 'Soft, playful sounds made in the app. Quiet in quiet hours, and during a focus session only the timer sounds play.', resetKeys: ['soundEnabled', 'soundVolume', 'soundCategories'] },
     { id: 'account', label: 'Account & sync', icon: Cloud, blurb: 'An optional account, to keep your devices in step. Everything stays on this PC unless you sync.', resetKeys: [] },
     { id: 'focus', label: 'Focus & breaks', icon: Timer, blurb: 'Timer lengths, music, and reminders to rest.', resetKeys: ['timer', 'isMusicEnabled', 'focusLines', 'wellness'] },
     { id: 'notifications', label: 'Notifications', icon: Bell, blurb: 'What may interrupt you, and when it may not.', resetKeys: ['notificationsEnabled', 'taskNotificationMinutes', 'motivationalNotificationsEnabled', 'motivationalNotificationInterval', 'notifyAboutHabits', 'notifyAboutFocusTasks', 'notifyAboutGoals', 'notifications'] },
@@ -210,6 +213,7 @@ export const buildRows = (c) => {
     const setNested = (key, patch) => up({ [key]: { ...s[key], ...patch } });
     const quiet = s.notifications?.quiet || D.notifications.quiet;
     const notifOff = s.notificationsEnabled === false;
+    const soundCats = { ...DEFAULT_SOUND_CATEGORIES, ...s.soundCategories };
 
     const rows = [
         /* ---- General ---- */
@@ -219,16 +223,26 @@ export const buildRows = (c) => {
         { id: 'accent', group: 'general', full: true, title: 'Accent theme', desc: 'The color buttons, links and highlights take across the app. Every option stays readable.', keywords: 'accent color colour theme palette anime movie series custom',
             control: <AccentPicker accent={accent} customAccent={customAccent} onPick={setAccent} />,
             changed: accent !== DEFAULT_ACCENT },
-        { id: 'sound', group: 'general', title: 'Sounds', desc: 'Check-in pops, timer chimes and breathing tones.', keywords: 'sound audio mute volume chime',
+        { id: 'sound', group: 'sound', title: 'Sounds', desc: 'Check-in plucks, the timer ta-da and soft chimes. Turn this off for a silent app.', keywords: 'sound audio mute volume chime',
             control: sw('soundEnabled', 'Sounds'), changed: s.soundEnabled !== D.soundEnabled },
-        { id: 'volume', group: 'general', title: 'Volume', desc: 'How loud app sounds are.', keywords: 'volume loud quiet sound test',
+        { id: 'volume', group: 'sound', title: 'Volume', desc: 'How loud app sounds are.', keywords: 'volume loud quiet sound test',
             control: (
                 <span className="st-volume">
                     <input type="range" min="0.05" max="1" step="0.05" value={s.soundVolume} disabled={!s.soundEnabled} aria-label="Volume" onChange={(e) => up({ soundVolume: Number(e.target.value) })} />
-                    <button type="button" className="tk-btn tk-btn-ghost" disabled={!s.soundEnabled} onClick={() => playChime(s.soundVolume)}><Play size={13} /> Test</button>
+                    <button type="button" className="tk-btn tk-btn-ghost" disabled={!s.soundEnabled} onClick={() => playSound('habitCheck', { sample: true })}><Play size={13} /> Test</button>
                 </span>
             ),
             changed: s.soundVolume !== D.soundVolume },
+        ...SOUND_CATEGORIES.map(c => ({
+            id: `sound-${c.key}`, group: 'sound', title: c.label, desc: c.desc, keywords: `sound ${c.label} ${c.key} sample play`,
+            control: (
+                <span className="st-volume">
+                    <button type="button" className="tk-btn tk-btn-ghost" disabled={!s.soundEnabled} onClick={() => playSound(c.sample, { sample: true })}><Play size={13} /> Play a sample</button>
+                    <Switch checked={soundCats[c.key] === true} disabled={!s.soundEnabled} label={c.label}
+                        onChange={(v) => up({ soundCategories: { ...soundCats, [c.key]: v } })} />
+                </span>
+            ),
+            changed: soundCats[c.key] !== DEFAULT_SOUND_CATEGORIES[c.key] })),
         { id: 'timefmt', group: 'general', title: 'Clock', desc: 'How times look in the Calendar.', keywords: 'time format 12 24 hour clock am pm',
             control: <Segmented value={s.general.timeFormat} onChange={(v) => setNested('general', { timeFormat: v })} label="Clock" options={[{ value: '12', label: '12-hour' }, { value: '24', label: '24-hour' }]} />,
             changed: s.general.timeFormat !== D.general.timeFormat },
@@ -400,6 +414,7 @@ export const buildRows = (c) => {
         accent: () => setAccent(DEFAULT_ACCENT),
         sound: top('soundEnabled'),
         volume: top('soundVolume'),
+        ...Object.fromEntries(SOUND_CATEGORIES.map(c => [`sound-${c.key}`, () => up({ soundCategories: { ...soundCats, [c.key]: DEFAULT_SOUND_CATEGORIES[c.key] } })])),
         timefmt: nest('general', 'timeFormat'),
         weekstart: nest('general', 'weekStartsOn'),
         'sidebar-mode': nest('sidebar', 'mode'),

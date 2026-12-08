@@ -10,6 +10,14 @@ export async function run({ runFlow }) {
         await page.getByRole('button', { name: 'New', exact: true }).click();
         const d = page.getByRole('dialog');
         await d.getByLabel('Title').fill('Standup');
+        // The picker (not the native inputs): a start past the end pushes the end forward by the same length.
+        await d.getByRole('button', { name: 'Start time' }).click();
+        const pop = page.getByRole('dialog', { name: 'Start time' });
+        await pop.getByLabel('Type a time').fill('2:00 pm');
+        await pop.getByRole('button', { name: 'Done' }).click();
+        await pop.waitFor({ state: 'detached' });
+        const endTxt = await d.getByRole('button', { name: 'End time' }).innerText();
+        expect(/2:30|14:30/.test(endTxt), `end time moved to keep the length (got ${endTxt})`);
         await d.locator('select').selectOption({ label: 'Every day' });
         await d.getByRole('button', { name: 'Add', exact: true }).click();
         await d.waitFor({ state: 'detached' });

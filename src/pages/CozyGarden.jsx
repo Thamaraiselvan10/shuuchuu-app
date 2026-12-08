@@ -25,7 +25,7 @@ import '../components/garden/garden.css';
  */
 
 const COACH = [
-    { title: 'Water your plants', body: 'Pick the watering can, then click or drag across plants. A little water each day keeps everything growing.' },
+    { title: 'Water your plants', body: 'Pick the watering can, then click a plant. A little water each day keeps everything growing.' },
     { title: 'Seeds and sunshine', body: 'Seeds in your pouch go on empty soil. A focus session of 10+ minutes gives sunshine that helps one plant grow.' },
     { title: 'Come back tomorrow', body: 'Nothing dies and nothing is lost while you are away. Plants just wait, and show you what bloomed.' },
 ];
@@ -56,7 +56,6 @@ const CozyGarden = () => {
     const [restNote, setRestNote] = useState(false);
     const [accent, setAccent] = useState('#4988c4');
     const captureRef = useRef(null);
-    const dragging = useRef(false);
     const lastWater = useRef({});
     const arrived = useRef(false);
 
@@ -107,12 +106,6 @@ const CozyGarden = () => {
 
     // After a long stay, a soft nudge back to the day (never blocks).
     useEffect(() => { const t = setTimeout(() => setRestNote(true), 15 * 60000); return () => clearTimeout(t); }, []);
-
-    useEffect(() => {
-        const up = () => { dragging.current = false; };
-        window.addEventListener('pointerup', up);
-        return () => window.removeEventListener('pointerup', up);
-    }, []);
 
     const views = useMemo(() => plants.map(row => ({ row, v: view(row, now) })), [plants, now]);
     const sum = useMemo(() => summarize(plants, now), [plants, now]);
@@ -178,21 +171,13 @@ const CozyGarden = () => {
         } catch (err) { showToast?.(err.message || 'Could not do that.', 'info'); }
     };
 
-    const onTileDown = (x, z) => {
-        if (tool !== 'water') return;
-        dragging.current = true;
-        const e = plantAtTile(x, z);
-        if (e) waterRow(e.row);
-    };
+    // GAME-3: a drag moves the camera now, so watering is a click (or "Water everything").
     const onHover = useCallback((h) => {
         setHover(prev => (prev?.x === h?.x && prev?.z === h?.z ? prev : h));
-        if (h && dragging.current && tool === 'water') {
-            const e = views.find(({ row }) => row.x === h.x && row.z === h.z);
-            if (e) waterRow(e.row);
-        }
-    }, [tool, views, waterRow]);
+    }, []);
     const onTileClick = (x, z) => {
-        if (tool === 'plant') doPlant(x, z);
+        if (tool === 'water') { const e = plantAtTile(x, z); if (e) waterRow(e.row); }
+        else if (tool === 'plant') doPlant(x, z);
         else if (tool === 'sun') { const e = plantAtTile(x, z); if (e) doSun(e); }
     };
 
@@ -253,7 +238,7 @@ const CozyGarden = () => {
             const sp = SPECIES_BY_ID[hoverEntry.row.species];
             return `${sp.name} · ${STAGE_LABEL[hoverEntry.v.stage]} · ${hoverEntry.v.thirsty && !hoverEntry.v.dry ? 'would love water' : hoverEntry.v.etaText}`;
         }
-        if (tool === 'water') return 'Click or drag across plants to water them.';
+        if (tool === 'water') return 'Click a plant to water it. Drag to turn the view.';
         if (tool === 'sun') return sun ? 'Pick a plant to give sunshine.' : 'No sunshine yet. Focus 10+ minutes to earn some.';
         return seedSel ? `Click empty soil to plant ${SPECIES_BY_ID[seedSel].name.toLowerCase()}.` : 'Pick a seed in Seeds first.';
     })();
@@ -408,9 +393,9 @@ const CozyGarden = () => {
                 <GardenScene
                     captureRef={captureRef} phase={phase} accent={accent}
                     tiles={tiles} blocks={blocks} sites={sites} siteSel={siteSel} sitePrice={nextPatch?.price}
-                    plants={views} tool={tool} hover={hover} ghost={ghost} sparkleIds={sparkleIds} pulses={pulses}
+                    plants={views} hover={hover} ghost={ghost} sparkleIds={sparkleIds} pulses={pulses}
                     sway={!reduced && tabVisible && !isActive}
-                    onHover={onHover} onTileDown={onTileDown} onTileClick={onTileClick} onPickSite={pickSite}
+                    onHover={onHover} onTileClick={onTileClick} onPickSite={pickSite}
                 />
             )}
             toolbar={toolbar}

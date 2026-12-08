@@ -12,10 +12,11 @@ import { SHOP_ITEMS } from '../data/roomItems';
 import { LAND, SEED_ITEMS, SPECIES_BY_ID } from '../data/gardenItems';
 import { loadSnapshot } from '../components/game/snapshot';
 import { isQuietNow } from '../utils/quietHours';
-import { dailyQuests, dayKey, levelFor, nextGoal, weeklyQuest } from '../utils/rewardRules';
+import { dailyQuests, dayKey, levelFor, nextGoal, weeklyQuests } from '../utils/rewardRules';
 import {
     ActivityLog, BadgeDetail, PlacesSection, BadgeShelf, CoinsCard, HowItWorks, LevelCard, Quests, RewardTimeline, StreakCard, WelcomeBack,
 } from '../components/momentum/MomentumParts';
+import { play as playSound } from '../services/sound';
 import '../components/tasks/tasks.css';
 import '../components/goals/goals.css';
 import '../components/momentum/momentum.css';
@@ -69,10 +70,10 @@ const Momentum = () => {
         const now = new Date();
         const caps = state.quests.caps;
         const daily = dailyQuests(now, caps);
-        const weekly = weeklyQuest(now, caps);
+        const weekly = weeklyQuests(now, caps);
         const values = {};
         daily.forEach(q => { values[q.key] = state.quests.today[q.stat] || 0; });
-        values[weekly.key] = state.quests.week[weekly.stat] || 0;
+        weekly.forEach(q => { values[q.key] = state.quests.week[q.stat] || 0; });
         const claimed = new Set(state.ledger.filter(r => r.source === 'quest').map(r => r.source_id));
         return { daily, weekly, values, claimed };
     }, [state]);
@@ -98,6 +99,7 @@ const Momentum = () => {
         setBusy(q.key);
         try {
             const row = await rewardService.claimQuest(q, v);
+            if (row) playSound('coin');
             if (row) showToast?.(row.coins > 0 ? `Quest done: +${row.coins} coins, +${row.xp} XP` : `Quest done: +${row.xp} XP (daily coin limit reached)`, 'success');
             await rewards.refresh({ quiet: true });
             await load();

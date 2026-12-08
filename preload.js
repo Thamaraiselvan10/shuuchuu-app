@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         ipcRenderer.on('mini-command', handler);
         return () => ipcRenderer.removeListener('mini-command', handler);
     },
+    exportPdf: (payload) => ipcRenderer.invoke('export-pdf', payload),
     saveTextFile: (opts) => ipcRenderer.invoke('save-text-file', opts),
     // Settings: backup/restore, data folder, startup (these handlers were missing before)
     backupData: (opts) => ipcRenderer.invoke('data-backup', opts),

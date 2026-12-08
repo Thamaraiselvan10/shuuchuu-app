@@ -75,6 +75,8 @@ Do these first. Several later items depend on them.
 - [x] **TASK-7 Minimized windows dock.** Done 2026-12-05. Floating pill dock (`TaskDock.jsx`, `tk-dock-`): hover preview, restore animation, toolbar keys.
 - [x] **SYNC-2 Sync everything personal.** Done 2026-12-05. `services/syncedStore.js` over `app_meta` `state:*` rows: profile, theme, categories, focus goal/length/history, parking lot, some calendar/habit/wellness choices. Check: `node scripts/check-synced-store.mjs`.
 - [x] **TASK-8 Task windows stay grabbable.** Done 2026-12-05. Clamped below the header, positions per launch (sessionStorage), repaired on resize, z-index above the header.
+- [x] **TASK-9 Quick capture on Tasks.** Done 2026-12-08. Brief: `briefs/delight-round.md`. `QuickCapture.jsx`: Enter adds, Shift+Enter adds to Today's focus, quick-add parser, category chip, Undo.
+- [x] **TASK-10 Date-and-time picker.** Done 2026-12-08. `components/DateTimePicker.jsx` replaces the native input in New task and Reschedule; stored format unchanged.
 - [x] **UI-4 Icons and calendar polish.** Done 2026-12-05. Brief: `briefs/desktop-polish.md`. `CategoryIcon` + `data/categoryIcons.js` (`"lucide:Name"`, old emoji still render), icon grid with search and colour row, `SproutIcon`; calendar: one toolbar, now line, cascade/side-by-side overlaps, 22 px minimum blocks, "+N more", month legend, collapsible side panel.
 - [x] **DASH-1 follow-up: same frame at every hour.** Done 2026-12-05. Fluid gutters, fixed-height Now card (header / body / strip rows), one-line why and title, 1:1 grid. Now card is 416 px at every moment.
 - [x] **TASK-5/TASK-7 follow-ups.** Done 2026-12-05. Priority chip press now starts a drag after 4 px (plain click still changes priority); dock chips use `CategoryIcon`.
@@ -106,6 +108,10 @@ Notes:
 - [ ] **NOTE-6 Voice capture.** Depends on `VA-1`.
 - [~] **NOTE-7 Inbox and AI sorting.** One unsorted inbox. AI tags captures and suggests links. Depends on `AI-2`. Inbox + manual "Sort the inbox" flow done 2026-12-01; AI sorting waits for AI-2.
 - [x] **NOTE-8 Labels.** Google Keep style. Each label is a folder view. Done 2026-12-01, plus note colors, pins, List/Board views, Archive, 30-day Trash.
+- [x] **NOTE-9 Long links in note cards.** Done 2026-12-08. URLs shown as domain plus an ellipsis, long words wrap.
+- [x] **NOTE-10 Note colour picker fix.** Done 2026-12-08. Swatch fill lost to `.nt-pop > button`; nine swatches, tooltips, keyboard, tinted cards.
+- [x] **NOTE-11 Notes and tasks, linked.** Done 2026-12-08. Tasks panel in the note toolbar, create a task from a note, note count on tasks. Reuses `note_links` (no new table).
+- [x] **NOTE-12 Note to PDF.** Done 2026-12-08. Toolbar "Export as PDF"; shared engine `platform.exportPdf` (`pdf.cjs`).
 
 Diary:
 
@@ -114,6 +120,11 @@ Diary:
 - [x] **DIARY-3 Photo stickers.** Turn photos into stickers for entries. Done 2026-12-01: photo → circle/rounded/heart/star cut-out with a white border; drag, resize, rotate on the page.
 - [~] **DIARY-4 Sticker shop.** Bought with coins (`MOM-3`). Include a few free starter stickers. Build after M7 coins exist. Free starter pack (20) done 2026-12-01; shop button shown as Soon.
 - [x] **DIARY-5 Diary redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/diary.md`. Formats (free, daily prompt, gratitude, evening review, check-in), mood 1–5 + emotion words + tags, "That day in Shuuchuu", Year in Pixels, trend, better-days hints, On this day, days written, gentle support card, export (.md/.html).
+- [x] **DIARY-6 More stickers.** Done 2026-12-08. 48 drawn SVG stickers in 6 groups, tabs and search in the tray.
+- [x] **DIARY-7 Diary as a real journal (PDF).** Done 2026-12-08. Cover, ruled cream pages, handwritten date, drawn mood, stickers, page numbers, Print-friendly toggle.
+- [x] **UI-5 App sounds (with FOCUS-7).** Done 2026-12-08. One `services/sound.js` (WebAudio, notes in `data/soundKit.js`), Settings > Sound with per-category toggles and "Play a sample", quiet hours, focus-session silence, 150 ms rate limit. FOCUS-7: new catchy timer-end ta-da plus sparkle.
+- [x] **FOCUS-6 Focus line card.** Done 2026-12-08. Soft glass card under the dial with a moment icon; 11 to 14 new warmer lines per moment; refreshed mini timer set.
+- [x] **PROF-1 Animated mascots.** Done 2026-12-08. 12 code-drawn SVG mascots, value `mascot:<id>`, one `Avatar` component for header, sidebar, profile, picker and Settings.
 
 ---
 
@@ -140,6 +151,9 @@ Order matters here: economy rules first, then games.
 - [~] **ANTI-5 Tamper-resistant reward records.** Local hash-chained ledger done (tamper-evident). Local for phase one. Server-side comes with `REL-1`.
 - [x] **MOM-4 Economy balance.** Done 2026-12-01: `ECONOMY.md`. Small items affordable every day or two. Bigger items take a week or more. Write the numbers in `docs/phase-one/ECONOMY.md`.
 - [x] **MOM-5 Activity log by date.** Done 2026-12-05. Grouped by day (map), newest first, day totals, sticky headers, "Show older" by 7 days.
+- [x] **MOM-6 More daily quests and weekly missions.** Done 2026-12-08. 20 daily, 9 weekly (1 or 2 a week), real-activity stats in `utils/rewardStats.js`, claims re-verified.
+- [x] **MOM-7 More achievement cards.** Done 2026-12-08. 55 badges in 9 groups, code-drawn emblems, collection filters, sort and next-up row.
+- [x] **GAME-3 Camera you can move (garden and room).** Done 2026-12-08. Free rotation, pan, zoom, camera pill and keys, drag is not a click.
 - [x] **STREAK-1 Streak freeze.**
 - [x] **STREAK-2 Welcome-back message and restart bonus.**
 - [~] **GAME-1 Cozy room builder.** First version done 2026-12-01 (`src/pages/CozyRoom.jsx`, `components/room/`). Next: swap in a CC0 model pack, more items, grow beyond two rooms. Format decided: 3D low-poly, fixed angled camera (D-24).

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, CalendarDays, Flag, AlignLeft, Target } from 'lucide-react';
-import { format } from 'date-fns';
+import DateTimePicker from '../DateTimePicker';
 import Modal from '../Modal';
 import EstimatePicker, { resolveEstimate } from './EstimatePicker';
 import { dayKey, defaultDueFor, toLocalInputValue, PRIORITY_LABEL } from '../../utils/taskInsights';
@@ -191,17 +191,13 @@ const NewTaskModal = ({ isOpen, onClose, categories, initialCategory, initialToT
                     </div>
                     {dueKind !== 'none' && (
                         <div className="tk-due-edit">
-                            <input
-                                type="datetime-local"
-                                className="tk-input"
+                            <DateTimePicker
+                                key={dueKind}
                                 value={dueValue}
-                                onChange={(e) => setDueValue(e.target.value)}
-                                aria-label="Due date and time"
-                                autoFocus={dueKind === 'pick'}
+                                onChange={setDueValue}
+                                ariaLabel="Due date and time"
+                                autoOpen={dueKind === 'pick'}
                             />
-                            {dueValue && (
-                                <span className="tk-due-preview">{format(new Date(dueValue), "EEEE, d MMM 'at' h:mm a")}</span>
-                            )}
                         </div>
                     )}
                 </div>

@@ -65,6 +65,7 @@ src/
   components/settings/ Settings redesign: settingsRows.jsx (the registry: every setting is a row), controls.jsx,
                      settings.css (st- prefix). Add a setting = add a row + a default in SettingsContext.DEFAULT_SETTINGS
   components/profile/ Profile redesign: ProfileParts (identity card, year ribbon, totals), ProfileSheet, profile.css (pf- prefix)
+                     Avatar (PROF-1): components/Avatar.jsx is the one face for avatars (image, old GIF, "mascot:<id>"); the 12 animated mascots are in components/profile/mascots/ (mc- prefix)
   components/diary/  Diary redesign: LockScreen, VaultModal, MoodBar, Stickers, DiaryPanels, diary.css (dy- prefix)
                      Encryption lives in services/diaryVault.js (WebCrypto; key only in memory)
   components/notes/  Notes redesign: NoteEditor (TipTap), SketchPad/SketchNode, SortInbox, CaptureBox
@@ -104,6 +105,7 @@ src/
                      MilestonePanel (steps), GoalSidePanel, people.jsx (team slots), goals.css (gl- prefix)
   components/CategoryIcon.jsx + CategoryIconPicker.jsx + categoryIcon.css (ci- prefix, UI-4): the one category icon ("lucide:Name", old emoji still render), data/categoryIcons.js;
                      SproutIcon.jsx: the code-drawn habit sprout (HabitGlyph = sprout unless the person picked an emoji)
+  components/DateTimePicker.jsx + dateTimePicker.css (dtp- prefix, TASK-10): the one date-and-time picker (value "yyyy-MM-ddTHH:mm" or ""); use it, not native date inputs, for due dates
   components/Modal.jsx   Modal v2 (same API: isOpen, onClose, title, maxWidth; plus size, hideHeader, initialFocus): focus trap and return,
                      stacked Esc, bottom sheet under 640 px. components/ConfirmDialog.jsx + context/ConfirmContext.jsx: useConfirm()
                      for costly actions (tone, confirmLabel, cancelLabel, alternative(s), typeToConfirm). utils/undo.js: deleteWithUndo({ remove, restore,
@@ -118,12 +120,13 @@ src/
                      settingsSync.js: which settings travel between devices (device-only keys)
                      navSignals.js: sidebar dots (needs-you-now rules), Today glyph, sprout stage, focus ring numbers
   services/sessionService.js  Focus session records (pomodoro_sessions)
+  services/sound.js   UI-5: the one place for app sounds, play('timerEnd'); WebAudio, notes in data/soundKit.js, rules (quiet hours, focus session, categories, 150 ms limit). Never new Audio() or a private AudioContext elsewhere
   services/syncedStore.js     SYNC-2: personal renderer state (profile, theme, categories, focus goal) in localStorage + synced app_meta rows state:<key>; use it, not raw localStorage, for anything personal
   components/account/ Account sheet (AUTH-1): AccountSheet.jsx (sign in, create account, 6-box code, forgot password, signed in), AccountRow.jsx
                      (Settings row control), SyncSettings.jsx (signed-in Settings rows: sync status, diary passphrase), accountRules.js (strength, code digits), account.css (acc- prefix). Header sync indicator: layouts/SyncIndicator.jsx (hd-sync-*, in header.css), copy and rules in utils/syncRules.js; sync status lives in AccountContext (syncStatus, syncNow, signOut choice flow). Opened via useAccount().openAccount('signin'|'signup'|'forgot'|'account')
   components/brand/  Wordmark.jsx (BRAND-1): the name as custom monoline lettering, the first h grows a leaf. Never redraw the
                      paths (briefs/header-brand.md). Icons: scripts/make-icons.mjs -> assets/, public/favicon.svg
-  platform/          index.js: the only file that touches window.electronAPI (F-1). Accounts: auth.signUp/verifySignup/resendSignup/signIn/forgot/
+  platform/          index.js: the only file that touches window.electronAPI (F-1). PDF: exportPdf({ html, suggestedName }) -> { ok, path } | { ok:false, cancelled|error } (pdf.cjs hidden offline window; builders in utils/pdfDoc.js, notePdf.js, diaryPdf.js; fonts inlined via utils/pdfFonts.js; tests: SHUUCHUU_TEST=1 writes to <userData>/pdf-exports). Accounts: auth.signUp/verifySignup/resendSignup/signIn/forgot/
                      verifyRecovery/setNewPassword/signOut/status, onAuthChanged(cb), authAvailable(). Sync: sync.status/now/decide/signOut/setDiaryPassphrase/clearDiaryPassphrase/resetDiaryCloud, onSyncStatus/onSyncApplied/onSyncNeedsDecision
   config/            cloud.js: Supabase URL + publishable key (public by design; RLS protects data). Setup guide: docs/phase-one/SUPABASE_SETUP.md
   ai/                tools.js: AI tool registry skeleton (F-2)

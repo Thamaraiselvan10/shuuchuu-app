@@ -183,6 +183,11 @@ Tasks stays a **simple to-do list with a kanban view**. AI-generated subtasks fr
 | TASK-6 | **Attention cue** on the "N tasks need a new date" button (glow, badge, "Not now"). | `Done` | `attention_snooze` in `app_meta`. |
 | TASK-7 | **Minimized task windows dock** (floating pill, hover preview). | `Done` | `TaskDock.jsx`, `tk-dock-`. |
 | TASK-8 | **Task windows stay grabbable** (clamp under the header, reset per launch). | `Done` | `clampPosition` in `Tasks.jsx`. |
+| TASK-9 | **Quick capture on Tasks** (one-line field, parser, Shift+Enter to today). | `Done` | `QuickCapture.jsx`. |
+| TASK-10 | **Date-and-time picker** replacing the native input. | `Done` | `DateTimePicker.jsx`, `dtp-`. |
+| UI-5 | **App sounds** (one kit made in code, per-category settings, notification sound). Includes FOCUS-7, the new timer-end sound. | `Done` | `services/sound.js`, `data/soundKit.js`. Brief: `briefs/delight-round.md`. |
+| FOCUS-6 | **Focus line as a card under the dial**, with new warmer lines. | `Done` | `FocusLine.jsx` (`card`), `data/focusLines.js`. |
+| PROF-1 | **12 code-drawn animated mascot avatars**, one `Avatar` component everywhere. | `Done` | `components/Avatar.jsx`, `components/profile/mascots/`. |
 | UI-4 | **Icons and calendar polish** (line icons for categories and habits, calendar UX upgrade). | `Done` | `desktop-polish.md`. `CategoryIcon.jsx`, `SproutIcon.jsx`, `data/categoryIcons.js`, `components/calendar/`. |
 | DASH-1b | **Today: same frame at every hour** (fluid padding, fixed Now card). | `Done` | `dashboard.css` (`.db-now` grid). |
 | SYNC-2 | **Sync everything personal** (profile, theme, categories, focus). | `Done` | `services/syncedStore.js`, `state:*` rows in `app_meta`. |
@@ -263,6 +268,10 @@ Redesign as a **minimal interface** that feels familiar, like Google Docs or Wor
 | NOTE-6 | Voice capture. | `Not started` | Depends on `VA-1`. |
 | NOTE-7 | **One unsorted inbox** with no folder decisions. Plus AI sorting that tags captures and suggests links. | `Partial` | Inbox + manual sorting (`SortInbox.jsx`). AI sorting depends on `AI-2`. |
 | NOTE-8 | **Labels** like Google Keep. Each label acts as a folder view. | `Done` | `labels`, `note_labels`; colors, pins, board view, Archive, Trash. |
+| NOTE-9 | **Long links wrap inside note cards.** | `Done` | `Preview` in `Notes.jsx`. |
+| NOTE-10 | **Note colour picker fix.** | `Done` | `NoteColorPicker.jsx`. |
+| NOTE-11 | **Notes and tasks, linked** (Tasks panel, create task from a note, note count on tasks). | `Done` | Reuses `note_links`. `NoteTasksPanel.jsx`, `TaskNoteBadge.jsx`. |
+| NOTE-12 | **Export a note to PDF** (shared PDF engine). | `Done` | `pdf.cjs`, `utils/notePdf.js`. |
 
 ### DIARY: Diary
 
@@ -273,6 +282,8 @@ Redesign as a **minimal interface** that feels familiar, like Google Docs or Wor
 | DIARY-3 | **Photo stickers.** Users turn their photos into stickers for entries. | `Done` | `src/components/diary/Stickers.jsx`, table `stickers`. |
 | DIARY-4 | **Built-in sticker shop**, bought with coins (`MOM-3`). Offer a few **free starter stickers**. | `Partial` | Starter pack done; shop waits for coins (M7). |
 | DIARY-5 | **Diary redesign.** Formats, mood + emotions + tags, insights, On this day, support card, export. | `Done` | Brief: `briefs/diary.md`. `src/utils/diaryInsights.js`, `diaryExport.js`. |
+| DIARY-6 | **More stickers** (48 drawn, 6 groups, tabs and search). | `Done` | `data/stickerArt*.js`, `Stickers.jsx`. |
+| DIARY-7 | **Diary as a real journal (PDF).** | `Done` | `utils/diaryPdf.js`, shared engine `pdf.cjs`. |
 
 ### WELL: Wellness
 
@@ -302,6 +313,10 @@ A progress dashboard that shows logs and a reward timeline.
 | MOM-3 | **Coins.** Earned from the actions in `MOM-2`. Spent in the in-app games (`GAME-1`, `GAME-2`) and the sticker shop (`DIARY-4`). | `Done` | Engine: `services/rewardService.js`. Spendable now on streak freezes; games and sticker shop show prices as Soon. |
 | MOM-4 | Balance the economy around the daily coin cap (`ANTI-2`). Small items affordable every day or two. Bigger items (for example a fence or farmhouse) take a week or more. | `Done` | Numbers in `ECONOMY.md`. Re-check once real usage data exists. |
 | MOM-5 | **Activity log by date.** Entries grouped per day with totals. | `Done` | `ActivityLog` in `MomentumParts.jsx`. |
+
+| MOM-6 | **More daily quests and weekly missions.** About 20 daily, 9 weekly. | `Done` | `utils/rewardRules.js`, `utils/rewardStats.js`. Same rewards and cap. |
+| MOM-7 | **More achievement cards.** 55 badges in 9 groups with code-drawn emblems, filters and next-up row. | `Done` | XP only (D-25). |
+| GAME-3 | **Camera you can move** in the garden and room: rotate 360 degrees, pan, zoom, camera pill. | `Done` | `components/game/scene/CameraRig.jsx`, `CameraPill.jsx`. |
 
 **Also built** (2026-12-01): daily and weekly quests, surprise bonus coins ("lucky find"), XP levels with titles. All coins pass the daily cap.
 

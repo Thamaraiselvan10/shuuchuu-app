@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, sleep } from '../lib.mjs';
+import { expect, sleep, waitForPdf } from '../lib.mjs';
 
 export const id = 'diary';
 export const title = 'Diary: write, PIN lock, unlock, export';
@@ -54,6 +54,13 @@ export async function run({ runFlow }) {
         await page.getByText(/Saved 1 entr/).waitFor({ timeout: 8000 });
         const md = fs.readFileSync(out, 'utf8');
         expect(/A calm day/.test(md) && /tested the diary/.test(md), 'exported file holds the decrypted entry');
+
+        // DIARY-7: the journal PDF (only while unlocked; test mode writes to <data folder>/pdf-exports, no dialog)
+        await page.getByRole('button', { name: /Export/ }).click();
+        await page.getByRole('radio', { name: /Journal/ }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Save PDF' }).click();
+        const pdf = await waitForPdf(c.tmp, /^My diary .*\.pdf$/);
+        expect(pdf.size > 5000, `diary PDF has content (${pdf.size} bytes)`);
         await c.assertClean('diary');
     });
 }

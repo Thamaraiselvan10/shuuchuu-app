@@ -53,6 +53,27 @@ export async function run({ runFlow }) {
             }
         }
         expect(planted === 1, 'a seed was planted on a soil tile');
+
+        // GAME-3: the camera turns all the way round, pans, and a drag is not a tool click.
+        const clip = { x: box.x, y: box.y, width: box.width, height: box.height };
+        const differs = async (before) => !(await page.screenshot({ clip })).equals(before);
+        let base = await page.screenshot({ clip });
+        const mx = box.x + box.width * 0.5, my = box.y + box.height * 0.45;
+        await page.mouse.move(mx, my); await page.mouse.down(); await page.mouse.move(mx + 220, my, { steps: 12 }); await page.mouse.up();
+        await sleep(300);
+        expect(await differs(base), 'left-dragging the garden turns the view');
+        base = await page.screenshot({ clip });
+        await page.mouse.move(mx, my); await page.mouse.down({ button: 'right' }); await page.mouse.move(mx - 120, my + 60, { steps: 12 }); await page.mouse.up({ button: 'right' });
+        await sleep(300);
+        expect(await differs(base), 'right-dragging the garden moves the view');
+        base = await page.screenshot({ clip });
+        await page.getByRole('button', { name: 'Turn right' }).click();
+        await sleep(700);
+        expect(await differs(base), 'the Turn right button rotates the view');
+        await page.getByRole('button', { name: 'Reset view' }).click();
+        await sleep(700);
+        expect((await c.sql('SELECT COUNT(*) AS n FROM garden_plants'))[0].n === 1, 'camera drags did not plant or water anything');
+        await page.getByRole('group', { name: 'Camera' }).waitFor();
         await page.getByRole('button', { name: /Water everything/ }).click().catch(() => {});
         await page.getByRole('tab', { name: 'Almanac' }).click();
         await page.getByRole('tab', { name: 'Shop' }).click();

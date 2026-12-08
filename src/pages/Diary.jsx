@@ -20,7 +20,8 @@ import { diaryService } from '../services/diaryService';
 import { calendarService } from '../services/calendarService';
 import { htmlToText } from '../services/noteService';
 import * as vaultApi from '../services/diaryVault';
-import { onAppHidden, saveTextFile, sync } from '../platform';
+import { onAppHidden, saveTextFile, exportPdf, sync } from '../platform';
+import { useProfile } from '../context/ProfileContext';
 import { FORMATS, MOODS, TEMPLATES, moodOf, promptFor } from '../data/diaryData';
 import { daysWrittenThisMonth, needsSupport, yearStart, dayKey } from '../utils/diaryInsights';
 import { expandEvents } from '../utils/calendarInsights';
@@ -61,6 +62,7 @@ const isEmptyEntry = (e) => e && !e.mood_score && !(e.stickers || []).length && 
 const Diary = () => {
     const { showToast } = useToast();
     const confirm = useConfirm();
+    const { profile } = useProfile() || {};
     const [vault, setVault] = useState(undefined);          // undefined = loading, null = no lock
     const [unlocked, setUnlocked] = useState(vaultApi.isUnlocked());
     const [entries, setEntries] = useState([]);
@@ -331,9 +333,31 @@ const Diary = () => {
 
     /* ---------- Export ---------- */
 
-    const exportDiary = async (scope, fmt) => {
+    const exportDiary = async (scope, fmt, opts = {}) => {
+        // Only while unlocked: locked entries (and everything, if the diary is locked) are never exported.
+        if (locked || (vault && !vaultApi.isUnlocked())) { showToast('Unlock your diary to export it.', 'info'); return; }
+        await flush();
         const nowKey = dayKey();
-        const list = entries.filter(e => !e.locked && (scope === 'all' || (scope === 'year' ? e.entry_date.slice(0, 4) === nowKey.slice(0, 4) : e.entry_date.slice(0, 7) === nowKey.slice(0, 7))));
+        const pool = entries.filter(e => !e.locked);
+        const inScope = (e) => {
+            if (scope === 'all') return true;
+            if (scope === 'year') return e.entry_date.slice(0, 4) === nowKey.slice(0, 4);
+            if (scope === 'month') return e.entry_date.slice(0, 7) === nowKey.slice(0, 7);
+            if (scope === 'range') return e.entry_date >= opts.from && e.entry_date <= opts.to;
+            return e.id === draftRef.current?.id;
+        };
+        let list = pool.filter(inScope);
+        if (scope === 'current' && draftRef.current) list = [{ ...(pool.find(e => e.id === draftRef.current.id) || {}), ...draftRef.current }];
+        list = list.filter(e => !isEmptyEntry(e));
+        if (!list.length) { showToast('No entries to export for that choice.', 'info'); return; }
+        if (fmt === 'pdf') {
+            const { buildDiaryPdfHtml } = await import('../utils/diaryPdf'); // lazy: carries the PDF fonts
+            const html = await buildDiaryPdfHtml({ entries: list, photos, name: profile?.name?.trim() || '', plain: Boolean(opts.plain) });
+            const res = await exportPdf({ html, suggestedName: `My diary ${scope === 'current' ? list[0].entry_date : nowKey}.pdf` });
+            if (res?.ok) { setExportOpen(false); showToast(`Saved ${list.length} entr${list.length === 1 ? 'y' : 'ies'}${res.path ? ` to ${res.path}` : ''}`, 'success'); }
+            else if (!res?.cancelled) showToast(res?.error || 'Could not create the PDF.', 'error');
+            return;
+        }
         const content = fmt === 'md' ? buildMarkdown(list) : buildHtml(list);
         const res = await saveTextFile({
             defaultName: `diary-${scope}-${nowKey}.${fmt}`,
@@ -588,7 +612,7 @@ const Diary = () => {
 
             <VaultSetup isOpen={setupOpen} onClose={() => setSetupOpen(false)} onCreate={createVault} onDone={() => setSetupOpen(false)} />
             <VaultSettings isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} autoLock={vault?.auto_lock_min || 5} onAutoLock={setAutoLock} onChangePin={changePin} onTurnOff={turnOff} syncedVault={syncedVault && unlocked} onAdoptSynced={adoptSynced} />
-            <ExportModal isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={exportDiary}
+            <ExportModal isOpen={exportOpen} onClose={() => setExportOpen(false)} onExport={exportDiary} hasCurrent={Boolean(draft)} today={dayKey()}
                 counts={{
                     all: entries.length,
                     year: entries.filter(e => e.entry_date.slice(0, 4) === dayKey().slice(0, 4)).length,

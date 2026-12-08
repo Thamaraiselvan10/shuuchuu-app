@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { migrateStartup } from '../utils/arrivalRules';
 import { sync, onSyncSettings, onSyncStatus } from '../platform';
+import { configureSound } from '../services/sound';
 import { syncableSettings, mergeRemoteSettings } from '../utils/settingsSync';
 
 const SettingsContext = createContext();
@@ -17,6 +18,8 @@ export const DEFAULT_SETTINGS = {
     timer: { focus: 25, shortBreak: 5, longBreak: 15 },
     soundEnabled: true,
     soundVolume: 0.5,
+    // UI-5: which kinds of sound play (they sync with the other settings). Interface clicks are off by default.
+    soundCategories: { focus: true, wins: true, notifications: true, ui: false },
     taskNotificationMinutes: 60, // 1 hour
     notificationsEnabled: true,
     // Music Settings
@@ -120,6 +123,7 @@ const load = () => {
             shortcuts,
             dashboardWidgets: { ...d.dashboardWidgets, ...p.dashboardWidgets },
             momentum: { ...d.momentum, ...p.momentum },
+            soundCategories: { ...d.soundCategories, ...p.soundCategories },
             notes: { ...d.notes, ...p.notes },
             general: { ...d.general, ...p.general },
             startup: { ...d.startup, ...p.startup },
@@ -147,6 +151,7 @@ export const SettingsProvider = ({ children }) => {
     latest.current = settings;
 
     useEffect(() => {
+        configureSound(settings); // UI-5: the sound engine reads the latest settings
         localStorage.setItem('app-settings', JSON.stringify(settings));
         if (fromCloud.current) { fromCloud.current = false; return; }
         if (!changedHere.current) return; // first render: nothing was changed yet

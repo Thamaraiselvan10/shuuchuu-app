@@ -15,6 +15,7 @@ import '../components/goals/goals.css';
 import '../components/wellness/wellness.css';
 import '../components/habits/habits.css';
 import { readPref, writePref } from '../services/syncedStore';
+import { play as playSound } from '../services/sound';
 import SproutIcon, { HabitGlyph } from '../components/SproutIcon';
 
 /*
@@ -26,34 +27,6 @@ import SproutIcon, { HabitGlyph } from '../components/SproutIcon';
 // SYNC-2: habits_intro_seen, habits_ideas_collapsed and habits_cards_hidden follow the person (syncedStore); open lists stay local.
 const read = readPref;
 const write = (key, value) => writePref(key, value, key === 'habits_cards_hidden' ? {} : undefined);
-
-/** Short, soft "pop" for a check-in (respects the sound setting). */
-const playPop = (settings) => {
-    if (settings && settings.soundEnabled === false) return;
-    try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        const ctx = new Ctx();
-        const vol = Math.min(0.2, 0.25 * (settings?.soundVolume ?? 0.5));
-        [[660, 0], [990, 0.07]].forEach(([freq, at]) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.value = freq;
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            const t = ctx.currentTime + at;
-            gain.gain.setValueAtTime(0, t);
-            gain.gain.linearRampToValueAtTime(vol, t + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-            osc.start(t);
-            osc.stop(t + 0.25);
-        });
-        setTimeout(() => ctx.close(), 600);
-    } catch {
-        // audio unavailable
-    }
-};
 
 const currentPeriod = () => {
     const h = new Date().getHours();
@@ -143,13 +116,14 @@ const Habits = () => {
     const check = async (h, kind = 'done') => {
         const before = h.stats;
         await setHabitLog(h.id, new Date(), kind);
-        playPop(settings);
         flash(h.id);
 
         const weekCompletes = before.unit === 'week' && before.week.done + 1 === before.week.target;
         const newStreak = before.unit === 'day' ? before.streak + 1 : before.streak + (weekCompletes ? 1 : 0);
         const milestone = (before.unit === 'day' || weekCompletes) ? milestoneFor(newStreak, before.unit) : null;
         const othersLeft = countable.filter(x => x.id !== h.id && !x.completedToday).length;
+        // UI-5: the celebration plays its own sound (milestone chord, or the four-note run for a full day).
+        if (!milestone && !(othersLeft === 0 && countable.length > 1)) playSound('habitCheck');
 
         if (milestone) {
             triggerCelebration('habit_milestone', `${h.title}: ${milestone}`);
@@ -166,7 +140,7 @@ const Habits = () => {
     const more = async (h) => {
         if (!h.completedToday) return check(h, 'more');
         await setHabitLog(h.id, new Date(), 'more');
-        playPop(settings);
+        playSound('habitCheck');
         flash(h.id);
         showToast(h.full_version ? `Did more: ${h.full_version} 💪` : 'Did more today 💪', 'success');
     };

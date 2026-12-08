@@ -20,14 +20,26 @@ The single source for reward numbers. The code copy is `ECONOMY` and `CATALOG` i
 | Quick or junk task | 1 | 2 | ANTI-3: title under 3 characters or no letters, or added and finished within 3 minutes. |
 | Focus session | 1 per 5 min, max 12 | = minutes, max 60 | ANTI-1: under 10 minutes earns nothing. +2 coins for an uninterrupted 25+ minute session. Sessions after the 6th of a day pay half. |
 | Habit check-in | 3 (did more: 4) | 8 (10) | Once per habit per day. Skips earn nothing. |
-| Daily quest (3 a day) | 6 each | 20 | Claimed by the user. Picked from a pool, seeded by the date. |
-| Weekly quest (1 a week) | 20 | 80 | Resets Monday. |
+| Daily quest (3 a day) | 6 each | 20 | Claimed by the user. 3 of the 20 below, one per theme, seeded by the date; yesterday's three are left out. Re-checked against real activity when claimed. |
+| Weekly mission (1 or 2 a week) | 20 each | 80 | Resets Monday. From the 9 below, never two of one theme. Two missions can add 40 coins a week, still under the daily cap. |
 | Lucky find | 3 | 0 | About 1 in 12 good tasks (first 6 of the day), deterministic per task. |
 | Welcome back | 8 | 20 | STREAK-2: first active day after 3+ days away not covered by freezes. |
-| Badge | 0 | 30 / 80 / 200 / 500 | Common / rare / epic / legendary. |
+| Badge (55) | 0 | 30 / 80 / 200 / 500 | Common / rare / epic / legendary. XP only. |
 | **Daily cap** | **60** | none | All coin sources together. "Done again" restores don't count twice. |
 
 **Expected pace:** a light day (2 tasks, 1 session, 2 habits) is about 25 coins; a solid day (4 tasks, 2 sessions, 3 habits, 2 quests) reaches the 60 cap. Planning figure: **about 35 coins a day**.
+
+## Quests and missions (MOM-6)
+
+Every stat comes from an existing table (D-25); quests never create a reward path outside `rewardService.claimQuest`, which goes through the cap. Code: `DAILY_POOL`, `WEEKLY_POOL` in `rewardRules.js`; stats in `rewardStats.js`. Diary is counted by entry date only.
+
+**Daily (20), ids never renamed:** tasks3, tasks5, hightask (task_completions.priority 2+), focustask (was_focus), focus25, focus50, session25, sessions2 (two 25+ min sessions), earlyfocus (10+ min session starting before 10 am), habits2, allhabits (every habit due today, habit_logs and habits schedule), wellness1, wellness2, breakafter (a screen-break practice in wellness_log after a session ended), diary1 (diary_entries.entry_date), notes3 (notes.created_at), plan3 (tasks.focus_date), closeday (reward_meta closed_days), calendar1 (events.created_at), step1 (goal_steps.done_at). Quests that need habits or open goal steps are left out when there are none.
+
+**Weekly (9):** w-focus5h, w-focus10h, w-show5, w-tasks15, w-habits12, w-perfect3 (3 days with every due habit checked, 2+ habits), w-steps3, w-calm5, w-diary4.
+
+## Badges (MOM-7)
+
+55 badges, all history, one pass (`computeAll`). Groups: Focus 8, Tasks 8, Habits 6, Goals 6, Notes and Diary 7, Wellness 5, Consistency 7, Explorer 4 (sections tried: tasks, focus, habits, goals, notes, diary, wellness, calendar, garden or room), Seasonal 4 (December days and focus, first 7 days, New Year's Day). Emblems are code-drawn in `components/momentum/badgeArt*.js`. Check: `node scripts/check-reward-rules.mjs`.
 
 ## Levels (XP)
 

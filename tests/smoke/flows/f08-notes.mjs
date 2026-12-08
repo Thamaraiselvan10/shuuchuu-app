@@ -1,4 +1,4 @@
-import { expect, sleep } from '../lib.mjs';
+import { expect, sleep, waitForPdf } from '../lib.mjs';
 
 export const id = 'notes';
 export const title = 'Notes: create, type, label, capture box, trash, restore, delete forever';
@@ -27,6 +27,11 @@ export async function run({ runFlow }) {
         expect(n.length === 1 && n[0].title === 'Meeting notes', `note saved with its title (got ${JSON.stringify(n.map(x => x.title))})`);
         expect(/Hello/.test(n[0].content) && /<strong>world<\/strong>/.test(n[0].content), 'typed text saved, bold applied');
         expect(n[0].labels === 1, 'label attached');
+
+        // NOTE-12: Export as PDF (test mode writes to <data folder>/pdf-exports, no save dialog)
+        await page.getByRole('button', { name: 'Export as PDF' }).click();
+        const pdf = await waitForPdf(c.tmp, 'Meeting notes.pdf');
+        expect(pdf.size > 2000, `note PDF has content (${pdf.size} bytes)`);
 
         // Quick capture window (opened through the test hook instead of the global hotkey)
         await page.evaluate(() => window.electronAPI.invoke('test-show-capture'));

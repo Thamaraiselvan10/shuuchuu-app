@@ -20,6 +20,7 @@ import { noteService } from '../services/noteService';
 import Menu from '../components/goals/Menu';
 import { AvatarStack, useGoalMembers } from '../components/goals/people';
 import { colorOf, currentMilestoneIndex, goalProgress, goalStatus, horizonOf, paceForecast } from '../utils/goalInsights';
+import { play as playSound } from '../services/sound';
 import '../components/tasks/tasks.css';
 import '../components/goals/goals.css';
 
@@ -200,6 +201,7 @@ const GoalDetails = () => {
 
     const toggleStep = async (step, done) => {
         await setStepDone(step, done);
+        if (done) playSound('goalStep');
         await refreshAll();
     };
 

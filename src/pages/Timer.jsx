@@ -242,18 +242,6 @@ const FocusTime = () => {
             <header className="fx-header">
                 <div className="fx-header-text">
                     <h1 className="fx-title">Focus Time</h1>
-                    <div className="fx-quote">
-                        <FocusLine
-                            enabled={settings.focusLines !== false}
-                            mode={mode}
-                            sessionType={sessionType}
-                            duration={duration}
-                            timeLeft={timeLeft}
-                            taskTitle={task?.title || ''}
-                            seed={lineSeed}
-                            lastParkedAt={lastParkedAt}
-                        />
-                    </div>
                 </div>
                 <div className="fx-types" role="tablist" aria-label="Session type">
                     {Object.entries(SESSION_TYPES).map(([key, t]) => (
@@ -275,12 +263,26 @@ const FocusTime = () => {
                 {/* ---------- Stage: dial, clock, controls ---------- */}
                 <section className={`fx-stage ${flash ? 'is-flash' : ''}`} aria-label="Timer">
                     <div className="fx-stage-body">
-                    <FocusDial
-                        mode={mode}
-                        durationMinutes={duration}
-                        remaining={remaining}
-                        onChangeMinutes={(m) => setDuration(clamp(m, DIAL_MIN, DIAL_MAX))}
-                    />
+                    <div className="fx-dial-col">
+                        <FocusDial
+                            mode={mode}
+                            durationMinutes={duration}
+                            remaining={remaining}
+                            onChangeMinutes={(m) => setDuration(clamp(m, DIAL_MIN, DIAL_MAX))}
+                        />
+                        {/* FOCUS-6: the companion line, a soft card under the dial */}
+                        <FocusLine
+                            card
+                            enabled={settings.focusLines !== false}
+                            mode={mode}
+                            sessionType={sessionType}
+                            duration={duration}
+                            timeLeft={timeLeft}
+                            taskTitle={task?.title || ''}
+                            seed={lineSeed}
+                            lastParkedAt={lastParkedAt}
+                        />
+                    </div>
 
                     <div className="fx-stage-info">
                     <div className="fx-readout" aria-live="polite">

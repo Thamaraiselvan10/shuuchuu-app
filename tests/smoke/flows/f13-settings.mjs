@@ -44,6 +44,27 @@ export async function run({ runFlow }) {
         await flip('Momentum rewards');
         await sleep(500);
 
+        // UI-5 sounds: the Sound group, a sample plays without errors, and soundEnabled=false keeps everything silent
+        await page.getByRole('button', { name: 'Sound', exact: true }).click();
+        await page.getByRole('heading', { name: 'Sound', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Play a sample' }).first().click();
+        await page.getByRole('button', { name: 'Play a sample' }).nth(3).click();
+        const sound = await page.evaluate(async () => {
+            let m;
+            try { m = await import('/src/services/sound.js'); } catch { return { skipped: true }; } // built dist/ over file://
+            const s = JSON.parse(localStorage.getItem('app-settings') || '{}');
+            m.configureSound({ ...s, soundEnabled: false });
+            const off = { play: m.play('timerEnd'), sample: m.play('timerEnd', { sample: true }), why: m.silenceReason('habitCheck') };
+            m.configureSound({ ...s, soundEnabled: true, soundCategories: { focus: true, wins: true, notifications: true, ui: false } });
+            return { ...off, uiOff: m.silenceReason('undo'), winsOn: m.silenceReason('habitCheck'), render: (await m.renderSoundBuffer('timerEnd')).duration };
+        });
+        if (!sound.skipped) {
+            expect(sound.play === false && sound.sample === false && sound.why === 'off', `sounds off means silent (got ${JSON.stringify(sound)})`);
+            expect(sound.uiOff === 'category' && sound.winsOn === null, 'Interface clicks are off by default, wins are on');
+            expect(sound.render > 1.5, `the timer-end sound renders (${sound.render}s)`);
+        }
+        await page.getByRole('button', { name: 'General', exact: true }).click();
+
         // Backup and restore
         await c.sql("INSERT INTO tasks (id, title, created_at) VALUES ('t1', 'Backup me', datetime('now'))");
         await page.getByRole('button', { name: 'Privacy & data' }).click();

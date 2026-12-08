@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const dbManager = require('./database.cjs');
 const accounts = require('./auth.cjs');
+const pdfEngine = require('./pdf.cjs'); // NOTE-12 / DIARY-7: shared PDF export
 let cloudSync = null; // SYNC-1: sync engine, main process only (sync/index.cjs)
 
 // TEST-ONLY (tests/smoke): run against a throwaway data folder so tests never touch real data.
@@ -362,6 +363,10 @@ ipcMain.handle('save-text-file', async (event, { defaultName, content, filters }
     fs.writeFileSync(filePath, content, 'utf8');
     return { saved: true, filePath };
 });
+
+// Shared PDF engine: render HTML offline in a hidden window, then save (dialog, or a temp-folder file in tests).
+ipcMain.handle('export-pdf', (event, payload) =>
+    pdfEngine.exportPdf(payload, { parent: BrowserWindow.fromWebContents(event.sender) || mainWindow, isTest: IS_TEST }));
 
 // ---- Settings: backup / restore / storage / startup ----
 

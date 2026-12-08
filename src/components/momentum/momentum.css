@@ -106,7 +106,7 @@
 /* Quests */
 .mo-quests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .mo-quest { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--mo-line); }
-.mo-quest.is-done { border-color: color-mix(in srgb, var(--mo-gold) 55%, transparent); background: color-mix(in srgb, var(--mo-gold) 8%, transparent); }
+.mo-quest.is-done { border-color: color-mix(in srgb, var(--primary-color) 55%, transparent); background: rgba(var(--primary-rgb), 0.08); box-shadow: 0 0 0 1px rgba(var(--primary-rgb), 0.18), 0 0 18px -4px rgba(var(--primary-rgb), 0.45); }
 .mo-quest.is-claimed { opacity: 0.65; }
 .mo-quest-icon { width: 30px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: rgba(var(--primary-rgb), 0.14); color: var(--primary-color); }
 .mo-quest.is-claimed .mo-quest-icon { background: var(--tk-success-soft); color: var(--tk-success); }
@@ -169,7 +169,7 @@
 .mo-seg button { height: 28px; padding: 0 11px; border: none; border-radius: 7px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .mo-seg button.is-on { background: var(--card-bg); color: var(--text-color); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); }
 
-.mo-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+.mo-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 14px; }
 .mo-badge {
     --rc: var(--r-common);
     position: relative;
@@ -180,7 +180,7 @@
     color: var(--text-color);
     font: inherit;
     cursor: pointer;
-    aspect-ratio: 3 / 4;
+    min-height: 236px;
     transition: transform 0.2s var(--tk-ease), box-shadow 0.2s ease;
 }
 .mo-badge.is-rare { --rc: var(--r-rare); }
@@ -220,15 +220,19 @@
 .mo-badge-rarity { align-self: flex-start; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--rc) 22%, transparent); color: color-mix(in srgb, var(--rc) 80%, var(--text-color)); font-size: 10.5px; font-weight: 800; }
 .mo-badge.is-locked .mo-badge-rarity { background: var(--tk-track); color: var(--text-muted); }
 .mo-badge-new { position: absolute; top: 9px; right: 9px; padding: 2px 7px; border-radius: 999px; background: var(--primary-color); color: #fff; font-size: 10.5px; font-weight: 800; }
-.mo-badge-art { width: 64px; height: 64px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--rc) 16%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc) 40%, transparent); font-size: 32px; }
-.mo-badge.is-locked .mo-badge-art { background: var(--tk-track); box-shadow: none; color: var(--text-muted); }
+.mo-badge-art { width: 64px; height: 64px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--rc) 16%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc) 40%, transparent); color: color-mix(in srgb, var(--rc) 85%, var(--text-color)); }
+.mo-badge.is-locked .mo-badge-art { background: var(--tk-track); box-shadow: none; color: var(--text-muted); opacity: 0.75; }
 .mo-badge-name { font-family: var(--font-heading); font-size: 13.5px; font-weight: 700; line-height: 1.25; text-align: center; }
 .mo-badge.is-locked .mo-badge-name { color: var(--text-muted); }
 .mo-badge-date { font-size: 11px; color: var(--text-muted); }
+.mo-badge-how { min-height: 2.7em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; line-height: 1.35; text-align: center; color: var(--text-muted); }
+.mo-badge-meter { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.mo-badge-count { font-size: 10.5px; font-weight: 700; color: var(--text-muted); }
 .mo-badge-prog { width: 80%; height: 5px; border-radius: 3px; background: var(--tk-track); overflow: hidden; }
 .mo-badge-prog i { display: block; height: 100%; background: var(--text-muted); border-radius: 3px; }
-.mo-badge.is-large { width: 200px; cursor: default; margin: 0 auto; }
-.mo-badge.is-large .mo-badge-art { width: 96px; height: 96px; font-size: 48px; }
+.mo-badge.is-unlocked .mo-badge-prog i { background: var(--rc); }
+.mo-badge.is-large { width: 200px; min-height: 0; aspect-ratio: 3 / 4; cursor: default; margin: 0 auto; }
+.mo-badge.is-large .mo-badge-art { width: 96px; height: 96px; }
 .mo-badge.is-large .mo-badge-name { font-size: 17px; }
 
 /* Badge detail sheet */
@@ -291,3 +295,31 @@
 .mo-place-bar i { display: block; height: 100%; border-radius: inherit; background: var(--primary-color); }
 .mo-place .tk-btn { margin-top: auto; align-self: flex-start; }
 @media (max-width: 760px) { .mo-places-grid { grid-template-columns: 1fr; } }
+
+/* Quest progress bar: a little taller so it reads at a glance (MOM-6) */
+.mo-quest .mo-qbar { height: 6px; }
+.mo-quest.is-done .mo-qbar i { background: var(--tk-success, var(--primary-color)); }
+
+/* Collection: next up, group chips, sort (MOM-7) */
+.mo-next { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.mo-next-label { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.mo-next-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.mo-next-item { --rc: var(--r-common); display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--mo-line); background: transparent; color: var(--text-color); font: inherit; text-align: left; cursor: pointer; }
+.mo-next-item.is-rare { --rc: var(--r-rare); }
+.mo-next-item.is-epic { --rc: var(--r-epic); }
+.mo-next-item.is-legendary { --rc: var(--r-legendary); }
+.mo-next-item:hover { border-color: color-mix(in srgb, var(--rc) 60%, transparent); }
+.mo-next-item:focus-visible, .mo-chip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.mo-next-art { width: 44px; height: 44px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--rc) 16%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc) 40%, transparent); color: color-mix(in srgb, var(--rc) 85%, var(--text-color)); }
+.mo-next-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mo-next-text strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-next-text .mo-badge-prog { width: 100%; }
+.mo-next-text .mo-badge-prog i { background: var(--rc); }
+.mo-next-text em { font-style: normal; font-size: 11px; color: var(--text-muted); }
+.mo-filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.mo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mo-chip { height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--mo-line); background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.mo-chip:hover { color: var(--text-color); }
+.mo-chip.is-on { background: rgba(var(--primary-rgb), 0.16); border-color: rgba(var(--primary-rgb), 0.5); color: var(--text-color); }
+.mo-empty { padding: 18px 4px; }
+@media (prefers-reduced-motion: reduce) { .mo-quest.is-done { box-shadow: 0 0 0 1px rgba(var(--primary-rgb), 0.18); } }

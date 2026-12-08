@@ -23,7 +23,9 @@
 
 ## Port status
 
-Nothing ported yet. The web app has not started (waiting for the user's approval).
+**Ported up to and including "2026-12-05 · DASH-1 follow-up · Today page spacing scale" (desktop commit 849c949), on 2026-12-06.** Everything listed below is in the web app (`D:\unknown\shuuchuu---webapp`). New entries go above this point; port them from here.
+
+Web app layout, for the porting session: `src/platform/index.js` is the web build of the platform API; `src/platform/web/` holds the browser database (`database.js`, same schema and triggers as `database.cjs`), `auth.js` and the sync engine (`sync/*.js`, ESM ports of `sync/*.cjs`). A change to `database.cjs`, `auth.cjs` or `sync/*.cjs` must be repeated there by hand. Mobile layout rules live in web-only files; desktop CSS is copied over unchanged.
 
 ## Entries
 
@@ -36,6 +38,111 @@ Nothing ported yet. The web app has not started (waiting for the user's approval
 - **Desktop-only:** the parts behind Electron, with what to do on the web.
 - **Web notes:** anything else the porting session must know (schema change, new setting key, migration).
 -->
+
+### 2026-12-08 · MOM-7 · 55 achievement cards with code-drawn emblems
+- **What:** badges grew from 23 to 55 in 9 groups (Focus, Tasks, Habits, Goals, Notes and Diary, Wellness, Consistency, Explorer, Seasonal). Each card has a code-drawn monoline SVG emblem (no emoji), a one-line "how", and a progress bar with "x of y" while locked. Collection view: status tabs, group chips, sort (Nearly done, Rarity) and a "Next up" row of the 3 closest badges. The Profile shelf shows emblems too. XP only. Stats are computed in one pass (`computeAll`, about 130 ms for a very heavy history).
+- **Files:** src/utils/rewardRules.js, src/utils/rewardStats.js (new), src/services/rewardService.js, src/components/momentum/BadgeEmblem.jsx, badgeArtA/B/C.js, badgeArtKit.js (new), MomentumParts.jsx, momentum.css, src/components/profile/ProfileParts.jsx, profile.css, scripts/check-reward-rules.mjs, docs/phase-one/ECONOMY.md
+- **Portable:** all of it.
+- **Desktop-only:** none (the new queries run through `dbQuery`: `habits`, `notes` (created_at, has sketch), `events` (created_at), `wellness_log`, `goal_steps.done_at`, `garden_plants` and `room_items` counts, `diary_entries.entry_date` only).
+- **Web notes:** no schema change. Old badge ids and stats are unchanged, so existing unlocked rows stay valid.
+
+### 2026-12-08 · MOM-6 · 20 daily quests and 9 weekly missions
+- **What:** the daily pool grew from 8 to 20 quests (3 shown a day, one per theme, picked by the date, yesterday's three left out, never the same set two days running). 1 or 2 weekly missions per week from a pool of 9. Quest cards have an icon, a progress bar, and a soft accent glow when claimable. Rewards unchanged (6 coins and 20 XP daily, 20 and 80 weekly) and every coin still passes the 60 a day cap. `claimQuest` now re-reads the real activity and rejects a quest that is not today's or not met.
+- **Files:** src/utils/rewardRules.js, src/utils/rewardStats.js, src/services/rewardService.js, src/pages/Momentum.jsx, src/layouts/useNavSignals.js, src/components/momentum/MomentumParts.jsx, momentum.css
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** `weeklyQuest` still exists (first mission) but callers should use `weeklyQuests`. Existing quest keys are unchanged.
+
+### 2026-12-08 · GAME-3 · Garden and room camera you can move
+- **What:** free 360 degree rotation (left-drag), pan (right-drag, Shift+drag, two fingers) clamped to the island or room, wheel and pinch zoom, a camera pill bottom right (turn 90 degrees left and right with a short eased tween, reset, zoom in and out; keys Q, E, R, plus and minus, ignored while typing; R stays "rotate item" in the room while placing). Drags over 4 px are camera moves, never tool clicks. The garden water tool no longer disables the camera, so watering is now a click on a plant (drag-to-water is gone; "Water everything" remains). Toolbar moved bottom left. First-time coach mark "Drag to turn, right-drag to move" after each game's own tour. Still renders on demand (invalidate only on change and during a tween).
+- **Files:** src/components/game/scene/CameraRig.jsx, CameraPill.jsx (new), GameCanvas.jsx, src/components/game/GameShell.jsx, game.css, src/components/garden/GardenScene.jsx, src/components/room/RoomScene.jsx, src/pages/CozyGarden.jsx, tests/smoke/flows/f11-momentum.mjs
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** on touch, one finger rotates and two fingers pan and pinch. The browser context menu is suppressed on the canvas (right-drag pans).
+
+### 2026-12-08 · PROF-1 · 12 animated mascot avatars
+- **What:** 12 original code-drawn SVG mascots (cat, sprout, moon, coffee, blob, fox, owl, whale, candle, hourglass, cloud, bunny) with 2 to 4 s CSS loops (transform and opacity only, static under reduced motion, paused while the window is hidden). Main colour follows the accent. The avatar is stored as `mascot:<id>` in the profile photo field (syncs with the profile); old GIF ids and image URLs still work. One `Avatar` component renders every avatar (header, sidebar, profile, Settings, goal people).
+- **Files:** src/components/Avatar.jsx, src/components/profile/mascots/ (12 components, index.js, mascots.css), src/components/profile/ProfileSheet.jsx, ProfileParts.jsx, profile.css, src/layouts/HeaderMenus.jsx, Sidebar.jsx, src/pages/Settings.jsx, src/components/goals/people.jsx
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** no new setting key; the value rides on the existing profile.
+
+### 2026-12-08 · FOCUS-6 · Focus line card under the dial
+- **What:** the companion line moved from the page header to a soft glass card (hairline border, radius 14, a lucide icon per moment: Sunrise setup, Sprout start, Waves middle, Mountain deep, Flag end, ParkingCircle parked, Pause, Coffee break) centred under the hourglass. Same rules (5 minutes, hold on hover, 200 ms crossfade, reduced motion, setting toggle). `data/focusLines.js` rewritten: 11 to 14 warmer lines per moment (under 70 characters, no exclamation marks) and a refreshed mini-timer set.
+- **Files:** src/components/focus/FocusLine.jsx, focus.css, src/pages/Timer.jsx, src/data/focusLines.js
+- **Portable:** all of it.
+- **Desktop-only:** the mini timer window (plain line variant).
+- **Web notes:** none.
+
+### 2026-12-08 · UI-5 + FOCUS-7 · App sounds and the new timer-end sound
+- **What:** one sound kit made with WebAudio (soft kalimba, marimba and bell plucks, a code-made reverb, compressor and master gain; no audio files). Events: timer start, pause, resume, timer end (do-mi-sol then a bell chord and sparkle, about 1.8 s), break end, habit check-in, all habits done, task done, all of today's focus done, goal step, goal achieved and habit milestone, coins, notifications, error thud, Undo, switch click, breathing tones. Settings gets a Sound group: master switch, volume, and per-category switches (Focus and calm, Wins, Notifications, Interface clicks, off by default) with "Play a sample". Silent in quiet hours; during a focus session only Focus sounds play; one sound per 150 ms; no stacking; nothing talks over a timer end. Old `utils/chime.js` and the ad-hoc beeps are gone.
+- **Files:** src/services/sound.js, src/data/soundKit.js, src/context/SettingsContext.jsx (`soundCategories`), src/components/settings/settingsRows.jsx, controls.jsx, src/layouts/Layout.jsx, src/context/TimerContext.jsx, TasksContext.jsx, CelebrationContext.jsx, RewardsContext.jsx, ToastContext.jsx, src/pages/Habits.jsx, GoalDetails.jsx, Momentum.jsx, src/services/NotificationService.js, src/utils/undo.js, src/components/wellness/PracticePlayer.jsx, tests/smoke/flows/f13-settings.mjs
+- **Portable:** all of it (WebAudio works in browsers; start the context after the first click).
+- **Desktop-only:** only the main window plays sounds; the mini timer window only sends commands, so the timer-end sound plays once. The web has no second window.
+- **Web notes:** new setting `soundCategories: { focus, wins, notifications, ui }` (syncs). Browsers need a user gesture before audio starts; `play()` already calls `resume()`.
+
+### 2026-12-08 · TASK-10 follow-up · DateTimePicker placement and Calendar form
+- **What:** the picker opens below, else above, else right, else left of its trigger (first that fits, never covering the trigger); if none fits it centres over the dialog on a light backdrop. It also has `mode="date"` (stored `yyyy-MM-dd`) and `mode="time"` (stored `HH:mm`), now used for every date and time field in the Calendar item form (event, task block, rest; the All day checkbox stays). Changing the start past the end, or picking an end before the start, moves the end forward by the same length.
+- **Files:** src/components/DateTimePicker.jsx, src/components/dateTimePicker.css, src/components/calendar/ItemModal.jsx, tests/smoke/flows/f07-calendar.mjs
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** stored formats are unchanged. Under 640 px it is still a bottom sheet.
+
+### 2026-12-08 · DIARY-7 · Diary as a real journal (PDF)
+- **What:** Diary "Export" gains a Journal (.pdf) format (now the default) with scopes This entry, This month, This year, Everything and a Date range, plus a "Print-friendly" toggle (white paper, no ruled lines). Cover (title, name, date range, drawn illustration), then one entry per page on cream ruled paper with a red margin line, a handwritten date (Caveat), the drawn mood face, title, feelings and tags, the text on the lines, stickers where they sit (rotated, white die-cut edge), page numbers; long entries flow on. Only while unlocked; locked entries are never exported; text goes to the hidden PDF window over IPC and only the saved file is written (no temp file, no network).
+- **Files:** src/utils/diaryPdf.js, src/utils/pdfDoc.js, src/utils/pdfPaginate.js, src/utils/pdfFonts.js, src/components/diary/DiaryPanels.jsx, src/pages/Diary.jsx, public/fonts/Caveat-OFL.txt, vite.config.mjs (`?b64` loader), package.json (devDependency `@fontsource-variable/caveat`)
+- **Portable:** all builders (they only make an HTML string), the export modal and the Vite `?b64` plugin.
+- **Desktop-only:** printing goes through `platform.exportPdf` (see NOTE-12).
+- **Web notes:** font licence: Caveat is SIL OFL 1.1 (licence in public/fonts/Caveat-OFL.txt); the font is inlined as a data URL inside a lazy chunk, no separate file is served. On the web `exportPdf` opens `window.print()` on an iframe; the pages are fixed-size A4 `div`s with `break-after: page`, so the same HTML prints as is (page numbers are real text). Locked-diary rule applies on the web too.
+
+### 2026-12-08 · DIARY-6 · More stickers
+- **What:** 48 drawn stickers in 6 groups (Moods, Weather, Food, Activities, Nature, Doodles) as inline SVG, original art, no emoji. The tray has a search box and group tabs; the old emoji pack is the "Emoji" tab and photo stickers are "Photos". New placement kind `art` (value = sticker id) beside `emoji` and `photo`; old entries are unchanged.
+- **Files:** src/data/stickerArt.js, src/data/stickerArtA.js, src/data/stickerArtB.js, src/data/stickerArtC.js, src/components/diary/Stickers.jsx, src/components/diary/diary.css
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** stickers sync as part of the entry's encrypted `stickers` JSON, no schema change.
+
+### 2026-12-08 · NOTE-12 · Export a note to PDF
+- **What:** "Export as PDF" button in the note toolbar. Title, dates, labels, the body (headings, lists, checklists as boxes, code, quotes, links with their URL shown, images and sketches) on A4 with a 20 mm margin and "n / N" page numbers, Plus Jakarta Sans. Shared PDF engine: `platform.exportPdf({ html, suggestedName })` resolves `{ ok, path }` or `{ ok:false, cancelled | error }`.
+- **Files:** pdf.cjs, main.js (IPC `export-pdf`), preload.js, package.json (`pdf.cjs` in build.files), src/platform/index.js, src/utils/notePdf.js, src/utils/pdfDoc.js, src/utils/pdfPaginate.js, src/utils/pdfFonts.js, src/pages/Notes.jsx, tests/smoke/lib.mjs (`waitForPdf`), flows f08 and f09
+- **Portable:** the HTML builders and the paginator (it runs inside the print document).
+- **Desktop-only:** `pdf.cjs`: hidden sandboxed BrowserWindow, all requests except data/file/blob cancelled, HTML written into it over IPC (not a URL, not a file), fonts inlined as data URLs, `printToPDF` (A4, backgrounds), then a save dialog. With `SHUUCHUU_TEST=1` it skips the dialog and writes to `<userData>/pdf-exports/`. Web: `platform.exportPdf` already falls back to `window.print()` on a hidden iframe plus the same print CSS (`@page { size: A4; margin: 0 }`).
+- **Web notes:** no "..." menu exists on a note, so the toolbar button is the only entry point. Chromium 122 (Electron 29) has no `@page` margin boxes, which is why pages are laid out by a script instead of CSS page counters.
+
+### 2026-12-08 · NOTE-11 · Notes and tasks, linked
+- **What:** a "Tasks" button in the note toolbar opens a panel: linked tasks with done state and an unlink x, "Link a task" (search open tasks), and "Create a task from this note" (title from the selection or note title, category with inline create, due date via the new picker, estimate). A task with linked notes shows a small note icon with a count (board card, card, list row, Today's focus row); one note opens it, several open a short list. Deleting a task removes its links (Undo restores them); deleting a note already did.
+- **Files:** src/components/notes/NoteTasksPanel.jsx, src/pages/Notes.jsx, src/components/notes/notes.css, src/components/tasks/TaskNoteBadge.jsx, src/hooks/useTaskNotes.js, src/services/noteService.js (`taskLinks`), src/services/taskService.js (delete and capture also cover note_links), src/components/TaskWindow.jsx, src/components/tasks/TodayFocusPanel.jsx, src/components/tasks/tasks.css
+- **Portable:** all of it.
+- **Desktop-only:** `useTaskNotes` refreshes on `onNotesChanged` (platform); on the web use the same platform stub.
+- **Web notes:** no schema or cloud change. It reuses the existing synced `note_links` table (`target_type = 'task'`), so no Supabase migration is needed.
+
+### 2026-12-08 · NOTE-10 · Note colour picker fix
+- **What:** the colour popover showed an empty box with one ring. Cause: `.nt-pop > button` (specificity 0,1,1) beat `.nt-swatch` (0,1,0) and set `background: transparent` plus padding on every swatch. Now nine round swatches in one row (none, amber, coral, rose, violet, blue, teal, green, slate) with name tooltips, an accent ring on the chosen one, arrow-key navigation, and it closes on pick, Esc or a click outside (not on mouse leave). A coloured note card has a soft tint and a coloured left edge in both themes.
+- **Files:** src/components/notes/NoteColorPicker.jsx, src/pages/Notes.jsx, src/components/notes/notes.css
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** none. Selectors are `.nt-pop > .nt-swatch` on purpose.
+
+### 2026-12-08 · NOTE-9 · Long links inside note cards
+- **What:** previews show a URL as its domain plus an ellipsis (full address in the tooltip); preview text, card title and the editor wrap long words (`overflow-wrap: anywhere`); grid cards no longer widen their column.
+- **Files:** src/pages/Notes.jsx (`Preview`, `shortUrl`), src/components/notes/notes.css
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** none.
+
+### 2026-12-08 · TASK-10 · Date-and-time picker
+- **What:** one shared picker replaces the native datetime-local input in the new-task form and Reschedule (and the note Tasks panel): shortcuts (Today, Tomorrow, This weekend, Next week, No date), a month grid (week start and 12/24 h from Settings, today ringed, past days muted, arrows and PageUp/PageDown), "No time" plus half-hour chips, a typed time ("9", "930", "9:30 pm", "21:30"), a summary line with Clear and Done. Popover, bottom sheet under 640 px, Esc closes only the picker.
+- **Files:** src/components/DateTimePicker.jsx, src/components/dateTimePicker.css, src/components/tasks/NewTaskModal.jsx, src/components/tasks/RescheduleModal.jsx, src/pages/Tasks.jsx (removed the datetime-local colour-scheme CSS)
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** value and onChange keep the old local string "yyyy-MM-ddTHH:mm" (empty = no date), so `due_at` is stored exactly as before. "No time" is stored as 23:59 (end of that day). Calendar ItemModal, goal steps, habits and settings still use native date/time inputs (not task due dates).
+
+### 2026-12-08 · TASK-9 · Quick capture on Tasks
+- **What:** a one-line capture field above Today's focus (dashed, inbox icon, like Notes). Enter adds a task, Shift+Enter adds it to Today's focus. The Calendar quick-add parser reads "tomorrow 10am", "fri", "for 1h" (a day with no time becomes 5 pm; "for 1h" sets the estimate, otherwise "Not sure"). A category chip at the right (last used, kept on this device); with no category the first Enter opens New category and the text stays. Undo toast, the field stays focused.
+- **Files:** src/components/tasks/QuickCapture.jsx, src/pages/Tasks.jsx, src/components/tasks/tasks.css
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** last-used category is plain localStorage (`tasks_capture_category`), device-only on purpose.
 
 ### 2026-12-05 · DASH-1 follow-up · Today page spacing scale
 - **What:** one spacing rhythm on Today:

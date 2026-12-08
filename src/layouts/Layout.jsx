@@ -9,7 +9,7 @@ import SessionEnd from '../components/focus/SessionEnd';
 import { useArrivalOpen } from '../hooks/useArrivalOpen';
 import { useOnboardingOpen } from '../hooks/useOnboardingOpen';
 import { useSyncBridge } from '../hooks/useSyncBridge';
-import { playChime } from '../utils/chime';
+import { play as playSound } from '../services/sound';
 
 import { differenceInMinutes } from 'date-fns';
 
@@ -170,9 +170,10 @@ const Layout = () => {
         setEndView(onFocusPage ? 'hidden' : 'open');
         if (lastSession?.interrupted) return;
 
-        if (settings.soundEnabled !== false) playChime(settings.soundVolume ?? 0.5);
-
         const isFocus = (lastSession?.type || sessionType) === 'focus';
+        // FOCUS-7: the timer-end sound plays here only (the mini timer window sends commands, never plays).
+        playSound(isFocus ? 'timerEnd' : 'breakEnd');
+
         const mins = Number(lastSession?.minutes) || duration;
         const title = isFocus ? `${mins} ${mins === 1 ? 'minute' : 'minutes'} of focus done` : "Break's over";
         const message = isFocus ? 'Time for a short break?' : 'Ready when you are';

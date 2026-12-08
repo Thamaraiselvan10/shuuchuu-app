@@ -345,7 +345,7 @@
     right: 0;
     top: calc(100% + 6px);
     z-index: 60;
-    width: 300px;
+    width: 320px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -506,3 +506,20 @@
     .dy-page.gl-page { grid-template-columns: 1fr; }
     .dy-side { display: none; }
 }
+
+/* DIARY-6: drawn stickers, tabs and search in the picker */
+.dy-sticker-art { display: block; width: 100%; height: 100%; filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.28)); }
+.dy-tray-item.is-art { background: #fbf7ef; padding: 3px; }
+.dy-tray-item.is-art svg { width: 100%; height: 100%; display: block; }
+.dy-tray-search { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; background: var(--gl-hover); color: var(--text-muted); }
+.dy-tray-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--text-color); font: inherit; font-size: 13px; }
+.dy-tray-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0 4px; }
+.dy-tray-tab { border: none; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 999px; cursor: pointer; }
+.dy-tray-tab:hover { background: var(--gl-hover); color: var(--text-color); }
+.dy-tray-tab.is-on { background: var(--dy-accent-soft); color: var(--dy-accent); }
+.dy-tray-tab:focus-visible, .dy-tray-item:focus-visible { outline: 2px solid var(--dy-accent); outline-offset: 1px; }
+.dy-tray-empty { margin: 8px 6px; font-size: 12.5px; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .dy-tray-item:hover { transform: none; } }
+.dy-range { display: flex; gap: 10px; margin-top: 8px; }
+.dy-range label { display: flex; flex-direction: column; gap: 4px; flex: 1; font-size: 12px; color: var(--text-muted); }
+.dy-plain { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--text-color); cursor: pointer; }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Upload, Trash2, Music, KeyRound } from 'lucide-react';
 import { ACCENTS, readable, isHex } from '../../data/themes';
+import { play as playSound } from '../../services/sound';
 
 /* Small, reusable setting controls (Settings page). Prefix: st-. */
 
@@ -11,7 +12,7 @@ export const SavedTick = () => (
 
 export const Switch = ({ checked, onChange, label, disabled }) => (
     <label className={`st-switch ${disabled ? 'is-disabled' : ''}`}>
-        <input type="checkbox" checked={Boolean(checked)} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
+        <input type="checkbox" checked={Boolean(checked)} disabled={disabled} onChange={(e) => { playSound('click'); onChange(e.target.checked); }} aria-label={label} />
         <span />
     </label>
 );
@@ -53,28 +54,6 @@ export const ChipToggles = ({ items, values, onToggle }) => (
         ))}
     </div>
 );
-
-/** Soft chime for "test sound". */
-export const playChime = (volume = 0.5) => {
-    try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        const ctx = new Ctx();
-        const v = Math.max(0.02, Math.min(0.4, volume * 0.4));
-        [[659, 0], [880, 0.14], [1175, 0.28]].forEach(([f, at]) => {
-            const o = ctx.createOscillator();
-            const g = ctx.createGain();
-            o.type = 'sine';
-            o.frequency.value = f;
-            o.connect(g); g.connect(ctx.destination);
-            const t = ctx.currentTime + at;
-            g.gain.setValueAtTime(0, t);
-            g.gain.linearRampToValueAtTime(v, t + 0.03);
-            g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-            o.start(t); o.stop(t + 0.55);
-        });
-        setTimeout(() => ctx.close(), 1200);
-    } catch { /* no audio available */ }
-};
 
 /* ---------- Accent picker ---------- */
 

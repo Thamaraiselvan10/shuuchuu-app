@@ -143,3 +143,17 @@ export async function dismissCelebration(page, { wait = 1500, esc = false } = {}
 
 /** Waits for a toast whose text matches. */
 export const toastShown = (page, text, timeout = 4000) => page.locator('.toast-text', { hasText: text }).first().waitFor({ state: 'visible', timeout });
+
+/** PDF export (NOTE-12, DIARY-7): in test mode the main process writes to <data folder>/pdf-exports with no dialog. Waits for the file; returns its path and bytes. */
+export async function waitForPdf(tmp, name, timeout = 30000) {
+    const dir = path.join(tmp, 'pdf-exports');
+    const find = () => (fs.existsSync(dir) ? fs.readdirSync(dir).find((f) => (name instanceof RegExp ? name.test(f) : f === name) && fs.statSync(path.join(dir, f)).size > 0) : null);
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeout && !find()) await sleep(300);
+    const found = find();
+    if (!found) throw new Error(`Expected a PDF named ${name} in ${dir}`);
+    const file = path.join(dir, found);
+    const buf = fs.readFileSync(file);
+    if (buf.subarray(0, 4).toString('latin1') !== '%PDF') throw new Error('The exported file is not a PDF');
+    return { file, size: buf.length };
+}

@@ -145,6 +145,29 @@ export const onMiniCommand = (callback) => {
  * Save text to a file the user chooses. Desktop: native Save dialog.
  * Browser: a download. Resolves { saved, filePath? }.
  */
+/**
+ * Render a complete HTML document to an A4 PDF and let the person save it (NOTE-12, DIARY-7).
+ * Desktop: hidden offline window + save dialog. Browser: opens the print dialog (print CSS does the rest).
+ * Resolves { ok, path } or { ok:false, cancelled | error }.
+ */
+export const exportPdf = async ({ html, suggestedName }) => {
+    const api = bridge();
+    if (api && typeof api.exportPdf === 'function') return api.exportPdf({ html, suggestedName });
+    try {
+        const frame = document.createElement('iframe');
+        frame.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0';
+        document.body.appendChild(frame);
+        frame.srcdoc = html;
+        await new Promise((r) => { frame.onload = r; });
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+        setTimeout(() => frame.remove(), 60000);
+        return { ok: true, path: '' };
+    } catch (e) {
+        return { ok: false, error: e?.message || 'Could not print.' };
+    }
+};
+
 export const saveTextFile = async ({ defaultName, content, filters, mime = 'text/plain' }) => {
     const api = bridge();
     if (api && typeof api.saveTextFile === 'function') return api.saveTextFile({ defaultName, content, filters });

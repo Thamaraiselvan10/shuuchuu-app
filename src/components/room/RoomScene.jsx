@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { GameCanvas } from '../game/scene/GameCanvas';
-import { CameraRig, camPosition } from '../game/scene/CameraRig';
+import { CameraRig, camPosition, isCameraDrag } from '../game/scene/CameraRig';
 import { PhaseLights } from '../game/scene/Lights';
 import { GridGhost } from '../game/scene/GridGhost';
 import { FurnitureModel, PALETTE } from './Furniture';
@@ -134,8 +134,8 @@ export const RoomScene = ({ captureRef, rows, expanded, phase, mode, ghost, sele
             background={phase === 'evening' ? '#1d1b2e' : phase === 'morning' ? '#f6e6d6' : '#e6eef6'}
             onPointerMissed={() => !placing && onPick(null)}
         >
-            <CameraRig target={target} />
-            <Shell width={width} phase={phase} onPointer={placing ? { move: (e) => onFloorMove(e.point), click: (e) => { if (e.delta < 6) onFloorClick(); } } : null} />
+            <CameraRig target={target} homePos={camPos} resetKey={!placing} bounds={{ minX: -1, maxX: width + 1, minZ: -1, maxZ: ROOM_DEPTH + 1 }} />
+            <Shell width={width} phase={phase} onPointer={placing ? { move: (e) => onFloorMove(e.point), click: (e) => { if (!isCameraDrag(e)) onFloorClick(); } } : null} />
             {rows.filter(r => Number(r.placed) && ROOM_ITEM[r.item_id] && r.id !== ghost?.rowId).map(r => {
                 const item = ROOM_ITEM[r.item_id];
                 const t = transformOf(item, r.x, r.z, r.rot);
@@ -143,7 +143,7 @@ export const RoomScene = ({ captureRef, rows, expanded, phase, mode, ghost, sele
                 return (
                     <group key={r.id}>
                         <group position={t.position} rotation={t.rotation}
-                            onClick={(e) => { if (placing || e.delta > 6) return; e.stopPropagation(); onPick(r.id); }}
+                            onClick={(e) => { if (placing || isCameraDrag(e)) return; e.stopPropagation(); onPick(r.id); }}
                             onPointerOver={(e) => { if (!placing) { e.stopPropagation(); document.body.style.cursor = 'pointer'; } }}
                             onPointerOut={() => { document.body.style.cursor = ''; }}>
                             <FurnitureModel itemId={r.item_id} glow={glow} />
