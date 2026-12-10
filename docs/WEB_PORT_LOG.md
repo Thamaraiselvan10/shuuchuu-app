@@ -23,9 +23,9 @@
 
 ## Port status
 
-**Ported up to and including "2026-12-05 · DASH-1 follow-up · Today page spacing scale" (desktop commit 849c949), on 2026-12-06.** Everything listed below is in the web app (`D:\unknown\shuuchuu---webapp`). New entries go above this point; port them from here.
+**Ported up to and including "2026-12-10 · FOCUS-9 (2/2) · Focus sound picker and volume" (desktop commit 177f61e), on 2026-12-10.** Everything listed below is in the web app (`E:\Developer\Full stack projects\shuuchuu - ultimate\shuuchuu - webapp`). New entries go above this point; port them from here.
 
-Web app layout, for the porting session: `src/platform/index.js` is the web build of the platform API; `src/platform/web/` holds the browser database (`database.js`, same schema and triggers as `database.cjs`), `auth.js` and the sync engine (`sync/*.js`, ESM ports of `sync/*.cjs`). A change to `database.cjs`, `auth.cjs` or `sync/*.cjs` must be repeated there by hand. Mobile layout rules live in web-only files; desktop CSS is copied over unchanged.
+Web app layout, for the porting session: `src/platform/index.js` is the web build of the platform API; `src/platform/web/` holds the browser database (`database.js`, same schema and triggers as `database.cjs`), `auth.js` and the sync engine (`sync/*.js`, ESM ports of `sync/*.cjs`). A change to `database.cjs`, `auth.cjs` or `sync/*.cjs` must be repeated there by hand. Mobile layout rules live in web-only files; desktop CSS is copied over unchanged. Phone screens in `src/web/mobile/screens/*` mirror desktop pages (`// MIRRORS … @ <web sha>` headers, checked by `npm run check:mobile`; re-port the page, then bump the sha after committing). These shared files carry web edits that must be re-applied after copying from desktop: `src/layouts/Layout.jsx` (WEB-MOBILE markers), `src/components/TaskWindow.jsx` (touch sensors), `src/pages/Notes.jsx`, `src/pages/Timer.jsx`, `src/components/settings/settingsRows.jsx`, `src/services/NotificationService.js` (`capabilities` instead of `isDesktop()`), and `src/context/SettingsContext.jsx` (`// WEB:` user MP3s live in IndexedDB via `src/platform/web/trackStore.js`; settings keep only a reference). `exportPdf` on the web prints from a hidden iframe on desktop browsers and from a new tab on phones.
 
 ## Entries
 ### 2026-12-10 · FOCUS-9 (2/2) · Focus sound picker and volume
