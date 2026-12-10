@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
+import { useTabVisible } from '../game/GameShell';
 import {
     BookOpen, CalendarPlus, Check, CheckCircle, ChevronDown, Coffee, Flag, Flame, Flower2, Gift, Hourglass, Leaf, ListChecks, ListTodo,
     Moon, Mountain, Repeat, RotateCcw, ShieldCheck, ShieldAlert, Snowflake, Sparkles, Sprout, Star, StickyNote, Sunrise, Target, Timer, Trophy, Undo2, X,
 } from 'lucide-react';
-import { BADGES, BADGE_GROUPS, CATALOG, ECONOMY, RARITY, badgeProgress, daysToAfford, nextUp } from '../../utils/rewardRules';
+import { BADGES, BADGE_GROUPS, CATALOG, ECONOMY, RARITY, badgeProgress, dayKey, daysToAfford, nextUp } from '../../utils/rewardRules';
 import { BadgeEmblem } from './BadgeEmblem';
 
 /* ==========================================================================
@@ -17,29 +18,41 @@ export const Coin = ({ size = 18 }) => <span className="mo-coin" style={{ width:
    Hero: level, coins, streak
    ========================================================================== */
 
-export const LevelCard = ({ level }) => {
+export const LevelCard = ({ level, xpToday = 0, nextBadge = null }) => {
     const R = 52;
     const C = 2 * Math.PI * R;
     return (
         <section className="mo-card mo-level" aria-label="Your level">
-            <svg className="mo-emblem" viewBox="0 0 128 128" role="img" aria-label={`Level ${level.level}`}>
-                <circle cx="64" cy="64" r={R} className="mo-emblem-track" />
-                <circle cx="64" cy="64" r={R} className="mo-emblem-fill" style={{ strokeDasharray: C, strokeDashoffset: C * (1 - level.progress) }} />
-                <polygon points="64,26 97,45 97,83 64,102 31,83 31,45" className="mo-emblem-hex" />
-                <text x="64" y="62" className="mo-emblem-lv">LEVEL</text>
-                <text x="64" y="86" className="mo-emblem-num">{level.level}</text>
-            </svg>
-            <div className="mo-level-text">
-                <span className="mo-kicker">You are a</span>
-                <h1>{level.title}</h1>
-                <div className="mo-xpbar" aria-hidden="true"><i style={{ width: `${Math.round(level.progress * 100)}%` }} /></div>
-                <p>{level.need - level.into} XP to <strong>{level.nextTitle}</strong>. You have {level.xp} XP in total.</p>
+            <div className="mo-level-main">
+                <svg className="mo-emblem" viewBox="0 0 128 128" role="img" aria-label={`Level ${level.level}`}>
+                    <circle cx="64" cy="64" r={R} className="mo-emblem-track" />
+                    <circle cx="64" cy="64" r={R} className="mo-emblem-fill" style={{ strokeDasharray: C, strokeDashoffset: C * (1 - level.progress) }} />
+                    <polygon points="64,26 97,45 97,83 64,102 31,83 31,45" className="mo-emblem-hex" />
+                    <text x="64" y="62" className="mo-emblem-lv">LEVEL</text>
+                    <text x="64" y="86" className="mo-emblem-num">{level.level}</text>
+                </svg>
+                <div className="mo-level-text">
+                    <span className="mo-kicker">You are a</span>
+                    <h1>{level.title}</h1>
+                    <div className="mo-xpbar" aria-hidden="true"><i style={{ width: `${Math.round(level.progress * 100)}%` }} /></div>
+                    <p>{level.need - level.into} XP to <strong>{level.nextTitle}</strong>. You have {level.xp} XP in total.</p>
+                </div>
+            </div>
+            <div className="mo-chips">
+                <span className="mo-chip"><Sparkles size={13} aria-hidden="true" />Today +{xpToday} XP</span>
+                {nextBadge && (
+                    <span className="mo-chip" title={nextBadge.badge.name}>
+                        <Trophy size={13} aria-hidden="true" />
+                        <span className="mo-chip-text">Next badge: {nextBadge.badge.name}</span>
+                        <b>{nextBadge.p.value}/{nextBadge.p.target}</b>
+                    </span>
+                )}
             </div>
         </section>
     );
 };
 
-export const CoinsCard = ({ balance, earnedToday, pace }) => {
+export const CoinsCard = ({ balance, earnedToday, pace, goal = null }) => {
     const cap = ECONOMY.dailyCoinCap;
     const full = earnedToday >= cap;
     return (
@@ -54,26 +67,89 @@ export const CoinsCard = ({ balance, earnedToday, pace }) => {
             <div className="mo-cap">
                 <div className="mo-cap-row"><span>Today</span><span><strong>{Math.min(earnedToday, cap)}</strong> of {cap}</span></div>
                 <div className="mo-capbar" aria-hidden="true"><i style={{ width: `${Math.min(100, (earnedToday / cap) * 100)}%` }} /></div>
-                <p className="mo-muted">{full ? 'Daily limit reached. Work still earns XP and badges. Tomorrow brings 60 more.' : `About ${pace || 0} a day lately.`}</p>
+                <p className="mo-muted" title={full ? `Daily limit reached. Work still earns XP and badges. Tomorrow brings ${cap} more.` : undefined}>
+                    {full ? 'Daily limit reached · XP still counts' : `About ${pace || 0} a day lately.`}
+                </p>
+            </div>
+            <div className="mo-chips">
+                <span className="mo-chip" title={goal ? `${goal.item.name} costs ${goal.item.price} coins` : undefined}>
+                    <Coin size={12} />
+                    <span className="mo-chip-text">{goal
+                        ? `Saving for: ${goal.item.name}${goal.days ? ` · ~${goal.days} ${goal.days === 1 ? 'day' : 'days'}` : ''}`
+                        : 'Everything is within reach'}</span>
+                </span>
             </div>
         </section>
     );
 };
 
-export const StreakCard = ({ streak, best, freezes, pendingFreeze, onBuyFreeze, balance, busy }) => {
+/**
+ * Streak card (MOM-8). Calm motion only: a slow flame flicker and glow that grows with the streak,
+ * a 7-day ember row (shown up = warm dot, frozen = ice, today ringed and breathing until you show up).
+ * `ignite` (boolean): set it true once to play the one-time 600 ms ignite (the "since last time" reveal
+ * uses this; it also plays by itself when today flips to shown up while the card is on screen).
+ * `displayStreak` (optional number): show this number instead of `streak` (the reveal counts it up).
+ */
+export const StreakCard = ({ streak, best, freezes, pendingFreeze, onBuyFreeze, balance, busy, activeDays = [], frozenDays, ignite = false, displayStreak }) => {
     const held = freezes?.held || 0;
     const canBuy = held < ECONOMY.freeze.maxHeld && balance >= ECONOMY.freeze.price;
+    const tabVisible = useTabVisible();
+    const frozen = frozenDays || freezes?.frozenDays || [];
+    const todayKey = dayKey();
+    const showedToday = activeDays.includes(todayKey);
+    const days = useMemo(() => {
+        const act = new Set(activeDays);
+        const ice = new Set(frozen);
+        return Array.from({ length: 7 }, (_, i) => {
+            const d = new Date();
+            d.setDate(d.getDate() - (6 - i));
+            const k = dayKey(d);
+            return { k, label: format(d, 'EEE'), today: i === 6, up: act.has(k), ice: ice.has(k) && !act.has(k) };
+        });
+    }, [activeDays, frozen, todayKey]);
+
+    const [popped, setPopped] = useState(false);
+    const prevShowed = useRef(showedToday);
+    useEffect(() => {
+        const flipped = showedToday && !prevShowed.current;
+        prevShowed.current = showedToday;
+        if (!flipped) return undefined;
+        setPopped(true);
+        const t = setTimeout(() => setPopped(false), 700);
+        return () => clearTimeout(t);
+    }, [showedToday]);
+    const [igniteOn, setIgniteOn] = useState(false);
+    useEffect(() => {
+        if (!ignite) return undefined;
+        setIgniteOn(true);
+        const t = setTimeout(() => setIgniteOn(false), 700);
+        return () => clearTimeout(t);
+    }, [ignite]);
+
+    const heat = Math.min(1, Math.max(0, streak) / 30);
+    const shown = displayStreak ?? streak;
     return (
-        <section className="mo-card mo-streak" aria-label="Show-up streak">
+        <section className={`mo-card mo-streak ${tabVisible ? '' : 'is-paused'} ${popped || igniteOn ? 'is-igniting' : ''}`}
+            style={{ '--mo-heat': heat }} aria-label="Show-up streak">
             <div className="mo-coins-top">
                 <span className={`mo-flame ${streak > 0 ? 'is-on' : ''}`}><Flame size={22} /></span>
                 <div>
-                    <strong className="mo-big">{streak}</strong>
+                    <strong className="mo-big">{shown}</strong>
                     <span className="mo-muted">{streak === 1 ? 'day' : 'days'} in a row · best {best}</span>
                 </div>
             </div>
+            <ol className="mo-ember-row" aria-label="Last 7 days">
+                {days.map(d => (
+                    <li key={d.k} className={`mo-ember ${d.up ? 'is-up' : ''} ${d.ice ? 'is-ice' : ''} ${d.today ? 'is-today' : ''}`}
+                        title={`${d.label}: ${d.up ? 'showed up' : d.ice ? 'covered by a freeze' : d.today ? 'not yet today' : 'no activity'}`}>
+                        <i aria-hidden="true">{d.ice && <Snowflake size={9} />}</i>
+                        <span>{d.label.slice(0, 2)}</span>
+                        <span className="mo-sr">{d.up ? 'showed up' : d.ice ? 'freeze' : d.today ? 'not yet' : 'missed'}</span>
+                    </li>
+                ))}
+            </ol>
             <div className="mo-freezes">
-                <span className="mo-freeze-label">Streak freezes</span>
+                <span className="mo-freeze-label" title="Show up = finish a task, focus 5+ minutes, or check in a habit. A freeze covers a missed day; you earn one every 7 days in a row.">Streak freezes</span>
                 <div className="mo-ice">
                     {Array.from({ length: ECONOMY.freeze.maxHeld }).map((_, i) => (
                         <span key={i} className={`mo-cube ${i < held ? 'is-held' : ''}`} title={i < held ? 'Ready to cover a missed day' : 'Empty slot'}><Snowflake size={14} /></span>
@@ -84,11 +160,9 @@ export const StreakCard = ({ streak, best, freezes, pendingFreeze, onBuyFreeze, 
                     Buy one for {ECONOMY.freeze.price}
                 </button>
             </div>
-            <p className="mo-muted">
-                {pendingFreeze && held > 0
-                    ? 'You missed yesterday. Do one thing today and a freeze covers it.'
-                    : 'Show up = finish a task, focus 5+ minutes, or check in a habit. A freeze covers a missed day; you earn one every 7 days in a row.'}
-            </p>
+            {pendingFreeze && held > 0 && (
+                <p className="mo-muted">You missed yesterday. Do one thing today and a freeze covers it.</p>
+            )}
         </section>
     );
 };

@@ -51,7 +51,7 @@ export async function run({ runFlow }) {
         await page.getByRole('button', { name: 'Play a sample' }).nth(3).click();
         const sound = await page.evaluate(async () => {
             let m;
-            try { m = await import('/src/services/sound.js'); } catch { return { skipped: true }; } // built dist/ over file://
+            if (location.protocol === 'file:') return { skipped: true }; try { m = await import('/src/services/sound.js'); } catch { return { skipped: true }; } // built dist/ over file://
             const s = JSON.parse(localStorage.getItem('app-settings') || '{}');
             m.configureSound({ ...s, soundEnabled: false });
             const off = { play: m.play('timerEnd'), sample: m.play('timerEnd', { sample: true }), why: m.silenceReason('habitCheck') };
@@ -63,6 +63,25 @@ export async function run({ runFlow }) {
             expect(sound.uiOff === 'category' && sound.winsOn === null, 'Interface clicks are off by default, wins are on');
             expect(sound.render > 1.5, `the timer-end sound renders (${sound.render}s)`);
         }
+        // FOCUS-9: the Focus sound list: built-ins as radios with a Built-in tag, no remove button, a music volume row
+        await page.getByRole('button', { name: 'Focus & breaks', exact: true }).click();
+        const rain = page.getByRole('radio', { name: /Soft rain/ });
+        await rain.waitFor();
+        expect(await rain.getAttribute('aria-checked') === 'true', 'Soft rain is the checked focus sound by default');
+        expect(await page.getByRole('radiogroup', { name: 'Focus sound' }).getByText('Built-in', { exact: true }).count() === 4, 'four built-in sounds are tagged Built-in');
+        expect(await page.getByRole('button', { name: 'Remove Soft rain' }).count() === 0, 'a built-in sound has no remove button');
+        await page.getByRole('radio', { name: /Brown noise/ }).click();
+        await sleep(300);
+        expect(await page.getByRole('radio', { name: /Brown noise/ }).getAttribute('aria-checked') === 'true', 'picking Brown noise checks it');
+        expect(await page.getByLabel('Music volume').count() === 1, 'a Music volume row exists');
+        const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('app-settings') || '{}'));
+        expect(stored.currentTrack?.id === 'builtin:brown' && !('src' in stored.currentTrack), 'the choice is stored as a reference, never the file');
+        // Old settings (no track, empty playlist) migrate to Soft rain on load
+        await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('app-settings') || '{}'); s.currentTrack = null; s.playlist = []; localStorage.setItem('app-settings', JSON.stringify(s)); });
+        await page.reload(); await page.waitForSelector('[data-tour="sidebar"]');
+        const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem('app-settings') || '{}'));
+        expect(migrated.currentTrack?.id === 'builtin:rain', `old settings migrate to Soft rain (got ${JSON.stringify(migrated.currentTrack)})`);
+        await c.go('/settings');
         await page.getByRole('button', { name: 'General', exact: true }).click();
 
         // Backup and restore

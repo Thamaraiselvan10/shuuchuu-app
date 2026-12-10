@@ -199,3 +199,13 @@ No new dashboard setting or migration. Notes:
 ## Fix 2026-12-05: sync_pull row alias
 
 Migration `fix_sync_pull_row_alias`: `sync_pull` used the row alias `x`, which collided with the `x` column of `garden_plants`, `garden_items` and `room_items`, so those tables came back as bare numbers and every pull failed locally ("tried to bind a value of an unknown type (undefined)"). The alias is now `sync_row__`. Rule for future SQL functions: never alias a row with a name a table column could have. The app also skips malformed cloud rows (`sync/pull.cjs`).
+
+## Goal covers (GOAL-5, 2026-12-10): one SQL step for you
+
+The goals table gets two optional columns, `cover` (text) and `cover_pos` (bigint), for the cover banner of each goal. **Not applied yet.** The SQL is in `docs/phase-one/migrations/2026-12-10_goal_covers.sql`.
+
+1. Open the SQL editor of the **shuuchuu** project (ref `jmplqgwojpnszvpslshd`, not the old one), paste the whole file and press Run.
+2. Check 1 in the file should list two rows. Check 2 prints the `sync_push` function; if it lists the goals columns one by one (it should not), tell the developer.
+3. Restart the app once. Covers set before this step upload the next time that goal changes.
+
+Until then nothing breaks: if the cloud refuses a push because of these columns, `sync/cloud.cjs` retries without them (covers stay on that PC) and remembers that until the app restarts. Pulls from the cloud without the columns never wipe a local cover (`applyRemote` only writes the columns it receives). Covers travel inside the `goals` row, so they are in backups and in sync once the columns exist. Pictures are kept at 200 KB or less.

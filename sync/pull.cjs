@@ -38,6 +38,28 @@ const pullAll = async (db, cloud, ctx) => {
     const changed = new Set();
     let todo = syncedTables(db, ctx).map(t => t.table);
     let guard = 0;
+    const applyRows = (tbl, rows) => {
+        const pending = new Set(db.pendingMap().keys());
+        const ups = [], dels = [];
+        for (const raw of rows) {
+            // Safety net: a malformed cloud row (not an object) is skipped, never allowed to block the whole pull.
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { console.warn(`[sync] skipped a malformed ${tbl} row from the cloud`); continue; }
+            // Diary rows arrive as ciphertext; one that cannot be opened is skipped, never applied.
+            const r = ctx && ctx.codec && !raw.deleted_at ? ctx.codec.open(tbl, raw) : raw;
+            if (!r) continue;
+            // The vault has its own rules (another key here, delete safety): see sync/diary.cjs judgeVault.
+            const g = ctx && ctx.codec && ctx.codec.gate ? ctx.codec.gate(tbl, r, Boolean(raw.deleted_at)) : true;
+            if (!g) continue;
+            const act = g === 'force' ? 'upsert' : decide(db, tbl, r, pending);
+            if (act === 'upsert') ups.push(rowFromCloud(tbl, r));
+            else if (act === 'delete') dels.push(keyOf(db, tbl, r));
+        }
+        if (ups.length || dels.length) {
+            const out = db.applyRemote(tbl, ups, dels);
+            if (out.upserted || out.deleted) changed.add(tbl);
+        }
+    };
+    let lateVault = [];
     while (todo.length && guard++ < 200) {
         const since = Object.fromEntries(todo.map(t => [t, live[t] || null]));
         const res = await cloud.pull(since, PAGE);
@@ -45,24 +67,13 @@ const pullAll = async (db, cloud, ctx) => {
         for (const tbl of todo) {
             const rows = Array.isArray(res[tbl]) ? res[tbl] : [];
             if (!rows.length) continue;
-            const pending = new Set(db.pendingMap().keys());
-            const ups = [], dels = [];
-            for (const raw of rows) {
-                // Safety net: a malformed cloud row (not an object) is skipped, never allowed to block the whole pull.
-                if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { console.warn(`[sync] skipped a malformed ${tbl} row from the cloud`); continue; }
-                // Diary rows arrive as ciphertext; one that cannot be opened is skipped, never applied.
-                const r = ctx && ctx.codec && !raw.deleted_at ? ctx.codec.open(tbl, raw) : raw;
-                if (!r) continue;
-                // The vault has its own rules (another key here, delete safety): see sync/diary.cjs judgeVault.
-                const g = ctx && ctx.codec && ctx.codec.gate ? ctx.codec.gate(tbl, r, Boolean(raw.deleted_at)) : true;
-                if (!g) continue;
-                const act = g === 'force' ? 'upsert' : decide(db, tbl, r, pending);
-                if (act === 'upsert') ups.push(rowFromCloud(tbl, r));
-                else if (act === 'delete') dels.push(keyOf(db, tbl, r));
-            }
-            if (ups.length || dels.length) {
-                const out = db.applyRemote(tbl, ups, dels);
-                if (out.upserted || out.deleted) changed.add(tbl);
+            // DIARY-8: the vault is listed before the entries, so a replaced vault is judged against the entries this PC had
+            // before the pull. A vault DELETE waits until the entries of this page are applied (they may have just become plain).
+            if (tbl === 'diary_vault') {
+                applyRows(tbl, rows.filter(r => !(r && r.deleted_at)));
+                lateVault.push(...rows.filter(r => r && r.deleted_at));
+            } else {
+                applyRows(tbl, rows);
             }
             const stamps = rows.map(r => r.synced_at).filter(Boolean);
             const last = stamps[stamps.length - 1];
@@ -77,6 +88,7 @@ const pullAll = async (db, cloud, ctx) => {
             }
             stored[tbl] = withOverlap(live[tbl]);
         }
+        if (lateVault.length) { applyRows('diary_vault', lateVault); lateVault = []; }
         writeCursors(db, stored); // after each page is applied
         todo = next;
     }

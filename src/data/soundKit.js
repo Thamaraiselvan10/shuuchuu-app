@@ -100,6 +100,32 @@ export const SOUNDS = {
         ...run(['E6', 'G6', 'C7', 'E7'], 'bell', 0.06, 0.22, 0.4),
     ] },
 
+    // MOM-8 reveal moments (Momentum page only). Soft and short: a crate opening, a card arriving, a ring filling, a spark catching.
+    chestOpen: { cat: 'wins', pri: 2, len: 0.9, wet: 0.25, events: [
+        { sweep: [140, 90], t: 0, d: 0.16, v: 0.5, shape: 'thud' },
+        { n: 'G4', t: 0.12, d: 0.5, v: 0.5, voice: 'soft', glide: 1.1 },
+        { n: 'D5', t: 0.2, d: 0.5, v: 0.4, voice: 'soft' },
+    ] },
+    cardReveal: { cat: 'wins', pri: 2, len: 1.3, wet: 0.3, events: [
+        { n: 'E5', t: 0, d: 0.9, v: 0.65, voice: 'bell' },
+        { n: 'B5', t: 0.07, d: 0.9, v: 0.6, voice: 'bell' },
+        { n: 'G6', t: 0.2, d: 0.4, v: 0.2, voice: 'kalimba' },
+        { n: 'E7', t: 0.3, d: 0.4, v: 0.15, voice: 'kalimba' },
+    ] },
+    xpFill: { cat: 'wins', pri: 1, len: 1.0, wet: 0.2, events: [
+        ...run(['C5', 'E5', 'G5', 'C6'], 'kalimba', 0.16, 0.3, 0.55),
+    ] },
+    levelUp: { cat: 'wins', pri: 2, len: 1.6, wet: 0.3, events: [
+        { n: 'C5', t: 0, d: 1.3, v: 0.7, voice: 'bell' },
+        { n: 'G5', t: 0.05, d: 1.3, v: 0.6, voice: 'bell' },
+        { n: 'C6', t: 0.1, d: 1.3, v: 0.7, voice: 'bell' },
+    ] },
+    streakIgnite: { cat: 'wins', pri: 1, len: 0.8, wet: 0.25, events: [
+        { sweep: [260, 520], t: 0, d: 0.22, v: 0.35, shape: 'rise' },
+        { n: 'A5', t: 0.14, d: 0.5, v: 0.6, voice: 'marimba' },
+        { n: 'E6', t: 0.22, d: 0.4, v: 0.3, voice: 'kalimba' },
+    ] },
+
     // ----- Notifications -----
     notify: { cat: 'notifications', pri: 2, len: 1.1, wet: 0.3, events: [
         { n: 'E5', t: 0, d: 0.7, v: 0.8, voice: 'bell' },

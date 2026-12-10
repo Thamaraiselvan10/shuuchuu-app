@@ -13,8 +13,17 @@
  * and exponential decays (no clicks), and a short reverb is made from a generated impulse.
  * Only the main window plays sounds. The mini timer window sends commands to it, so the
  * timer-end sound plays exactly once.
+ *
+ * Focus music (FOCUS-9) lives here too: musicPlay / musicPause / musicStop / musicSetVolume and
+ * onMusicState. Built-in soundscapes (recipes in services/soundscapes.js) run on this file's one
+ * AudioContext through their own music bus (gain + compressor), so the UI volume and the UI
+ * compressor never pump the music. The user's MP3s play through one lazy Audio element, faded with
+ * element.volume (never routed through WebAudio). Music has its own switch (Settings > Focus >
+ * Focus music), so it ignores Settings > Sound, quiet hours and the focus-session rule. The idle
+ * timer in play() never suspends the context while music is playing or paused.
  */
 import { SOUNDS, VOICES, DEFAULT_SOUND_CATEGORIES, noteFreq } from '../data/soundKit';
+import { buildSoundscape } from './soundscapes';
 import { isQuietNow } from '../utils/quietHours';
 
 const MASTER = 0.9;       // headroom: volume 1 is still safe
@@ -185,12 +194,218 @@ export const play = (name, opts = {}) => {
         busyUntil = Math.max(busyUntil, now + (def.len + 0.5) * 1000);
         clearTimeout(idleTimer);
         idleTimer = setTimeout(() => {
-            if (ctx && Date.now() >= busyUntil && ctx.state === 'running') ctx.suspend().catch(() => {});
+            // never suspend while focus music is playing or paused (FOCUS-9): resuming would cut it
+            if (ctx && Date.now() >= busyUntil && ctx.state === 'running' && mus.state !== 'playing' && mus.state !== 'paused') ctx.suspend().catch(() => {});
         }, def.len * 1000 + 1600);
         return true;
     } catch {
         return false;
     }
+};
+
+/* ---------- Focus music (FOCUS-9) ---------- */
+
+const MUSIC_MASTER = 0.8;
+const FADE = { in: 1.6, pause: 0.6, stop: 1.2, swap: 0.8 };
+
+// One track at a time. kind 'builtin' = a soundscape on the music bus, kind 'file' = the user's MP3 on one Audio element.
+let mus = {
+    state: 'stopped', trackId: null, kind: null, scape: null, el: null, elSrc: null,
+    volume: 0.5, loop: true, onEnded: null, gen: 0, fadeTimer: null,
+};
+let musBus = null; // { ctx, gain }: its own gain and compressor, apart from the UI bus
+const subs = new Set();
+
+export const musicState = () => ({ state: mus.state, trackId: mus.trackId });
+const emit = () => subs.forEach((cb) => { try { cb(musicState()); } catch { /* a listener must not break playback */ } });
+/** Listen to music state ({ state: 'stopped'|'playing'|'paused'|'error', trackId }). Returns the unsubscribe function. */
+export const onMusicState = (cb) => { subs.add(cb); try { cb(musicState()); } catch { /* ignore */ } return () => subs.delete(cb); };
+
+const clamp01 = (v) => Math.min(1, Math.max(0, Number(v) || 0));
+const level = () => Math.max(FLOOR, mus.volume * MUSIC_MASTER);
+const setState = (state) => { if (mus.state !== state) { mus.state = state; emit(); } };
+
+const musicEnsure = () => {
+    if (!ensure()) return false;
+    if (!musBus || musBus.ctx !== ctx) {
+        const gain = ctx.createGain();
+        gain.gain.value = FLOOR;
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -6; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.01; comp.release.value = 0.3;
+        gain.connect(comp); comp.connect(ctx.destination);
+        musBus = { ctx, gain };
+    }
+    return true;
+};
+
+const rampBus = (to, secs) => {
+    const p = musBus.gain.gain;
+    const t = ctx.currentTime;
+    p.cancelScheduledValues(t);
+    p.setValueAtTime(Math.max(FLOOR, p.value), t);
+    p.linearRampToValueAtTime(Math.max(FLOOR, to), t + secs);
+};
+
+const rampEl = (to, secs, done) => {
+    clearInterval(mus.fadeTimer); mus.fadeTimer = null;
+    const el = mus.el;
+    if (!el) return;
+    const from = el.volume;
+    const t0 = performance.now();
+    if (!(secs > 0)) { el.volume = Math.min(1, Math.max(0, to)); if (done) done(); return; }
+    mus.fadeTimer = setInterval(() => {
+        const k = Math.min(1, (performance.now() - t0) / (secs * 1000));
+        const e = 1 - (1 - k) * (1 - k); // ease out
+        try { el.volume = Math.min(1, Math.max(0, from + (to - from) * e)); } catch { /* ignore */ }
+        if (k >= 1) { clearInterval(mus.fadeTimer); mus.fadeTimer = null; if (done) done(); }
+    }, 40);
+};
+
+/** Fade the built-in out and let it go. */
+const releaseBuiltin = (secs) => {
+    const scape = mus.scape;
+    mus.scape = null;
+    if (!scape) return;
+    try {
+        if (musBus && ctx && secs > 0) { rampBus(FLOOR, secs); scape.stop(ctx.currentTime + secs); } else scape.stop();
+    } catch { /* ignore */ }
+};
+
+const suspendWhenIdle = (afterMs) => {
+    setTimeout(() => {
+        if (ctx && mus.state === 'stopped' && Date.now() >= busyUntil && ctx.state === 'running') ctx.suspend().catch(() => {});
+    }, afterMs);
+};
+
+const startBuiltin = (track) => {
+    if (!musicEnsure()) return false;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (!mus.scape) {
+        musBus.gain.gain.cancelScheduledValues(ctx.currentTime);
+        musBus.gain.gain.setValueAtTime(FLOOR, ctx.currentTime);
+        mus.scape = buildSoundscape(ctx, track.id, musBus.gain, { makeImpulse });
+    }
+    rampBus(level(), FADE.in);
+    return true;
+};
+
+const startFile = (track, resume, gen) => {
+    if (!mus.el) {
+        mus.el = new Audio();
+        mus.el.preload = 'auto';
+        mus.el.onended = () => { if (mus.kind === 'file' && mus.state === 'playing' && typeof mus.onEnded === 'function') mus.onEnded(); };
+        mus.el.onerror = () => { if (mus.kind === 'file' && (mus.state === 'playing' || mus.state === 'paused')) setState('error'); };
+    }
+    const el = mus.el;
+    clearInterval(mus.fadeTimer); mus.fadeTimer = null;
+    if (mus.elSrc !== track.src) { el.src = track.src; mus.elSrc = track.src; resume = false; }
+    if (!resume) { try { el.currentTime = 0; } catch { /* not loaded yet */ } el.volume = 0; }
+    el.loop = mus.loop;
+    const p = el.play();
+    const ok = () => { if (mus.gen === gen) rampEl(level(), FADE.in); };
+    const bad = () => { if (mus.gen === gen) setState('error'); };
+    if (p && typeof p.then === 'function') p.then(ok, bad); else ok();
+};
+
+const begin = (track, gen, resume) => {
+    mus.trackId = track.id;
+    mus.kind = track.src ? 'file' : 'builtin';
+    if (mus.kind === 'file') startFile(track, resume, gen);
+    else if (!startBuiltin(track)) { setState('error'); return; }
+    setState('playing');
+};
+
+/**
+ * Start (or resume, or switch to) a focus track. `track` is { id, name, src? }: built-in ids have no src.
+ * Music ignores Settings > Sound, quiet hours and the focus-session rule: it has its own switch (isMusicEnabled).
+ * Never throws; returns false when nothing could be started.
+ */
+export const musicPlay = (track, { volume = 0.5, loop = true, onEnded = null } = {}) => {
+    try {
+        if (!track || !track.id) return false;
+        mus.volume = clamp01(volume); mus.loop = !!loop; mus.onEnded = onEnded;
+        if (mus.el) mus.el.loop = mus.loop;
+        const same = mus.trackId === track.id && mus.state !== 'stopped' && mus.state !== 'error';
+        if (same && mus.state === 'playing') { musicSetVolume(volume); return true; }
+        const gen = (mus.gen += 1);
+        if (same && mus.state === 'paused') { begin(track, gen, true); return true; }
+        const wasLive = mus.state === 'playing' || mus.state === 'paused';
+        if (!wasLive) {
+            clearInterval(mus.fadeTimer); mus.fadeTimer = null;
+            if (mus.scape) releaseBuiltin(0);
+            begin(track, gen, false);
+            return true;
+        }
+        // another track while one is live: fade the old one out, then start the new one
+        const quick = mus.state === 'paused' || (mus.kind === 'file' && mus.el && mus.el.ended);
+        const secs = quick ? 0 : FADE.swap;
+        const old = mus.kind;
+        if (old === 'builtin') releaseBuiltin(secs);
+        else if (mus.el) { rampEl(0, secs, () => { try { mus.el.pause(); } catch { /* ignore */ } }); }
+        mus.trackId = track.id; // the picker already shows the new one
+        setState('playing');
+        const go = () => { if (mus.gen === gen) begin(track, gen, false); };
+        if (secs > 0) setTimeout(go, secs * 1000 + 30);
+        else { if (old === 'file' && mus.el) { try { mus.el.pause(); } catch { /* ignore */ } } go(); }
+        return true;
+    } catch {
+        setState('error');
+        return false;
+    }
+};
+
+/** Fade out and keep the place (an MP3 keeps its position). Resume with musicPlay on the same track. */
+export const musicPause = () => {
+    try {
+        if (mus.state !== 'playing') return;
+        const gen = (mus.gen += 1);
+        setState('paused');
+        if (mus.kind === 'builtin') {
+            if (musBus && ctx) rampBus(FLOOR, FADE.pause);
+            setTimeout(() => { if (mus.gen === gen && mus.state === 'paused') releaseBuiltin(0); }, FADE.pause * 1000 + 50);
+        } else if (mus.el) {
+            const el = mus.el;
+            rampEl(0, FADE.pause, () => { if (mus.gen === gen) { try { el.pause(); } catch { /* ignore */ } } });
+        }
+    } catch { /* never throw */ }
+};
+
+/** Fade out and stop (1.2 s), or stop at once with { immediate: true }. */
+export const musicStop = ({ immediate = false } = {}) => {
+    try {
+        mus.gen += 1;
+        const wasLive = mus.state !== 'stopped';
+        const kind = mus.kind;
+        const secs = immediate ? 0 : FADE.stop;
+        if (kind === 'builtin' || mus.scape) releaseBuiltin(secs);
+        if (mus.el && (kind === 'file' || mus.state === 'error')) {
+            const el = mus.el;
+            const end = () => { try { el.pause(); el.currentTime = 0; } catch { /* ignore */ } };
+            if (secs > 0 && mus.state === 'playing') rampEl(0, secs, end); else { clearInterval(mus.fadeTimer); mus.fadeTimer = null; end(); }
+        }
+        mus.trackId = null; mus.kind = null;
+        if (wasLive) setState('stopped');
+        if (kind === 'builtin' || mus.scape === null) suspendWhenIdle(secs * 1000 + 700);
+    } catch { /* never throw */ }
+};
+
+/** Live volume change (0 to 1). */
+export const musicSetVolume = (v) => {
+    try {
+        mus.volume = clamp01(v);
+        if (mus.state !== 'playing') return;
+        if (mus.kind === 'builtin' && musBus && ctx) {
+            const p = musBus.gain.gain;
+            const t = ctx.currentTime;
+            const now = Math.max(FLOOR, p.value);
+            p.cancelScheduledValues(t);
+            p.setValueAtTime(now, t);
+            p.setTargetAtTime(level(), t, 0.08);
+        } else if (mus.kind === 'file' && mus.el) {
+            clearInterval(mus.fadeTimer); mus.fadeTimer = null;
+            mus.el.volume = Math.min(1, level());
+        }
+    } catch { /* never throw */ }
 };
 
 /* ---------- Rendering to a file (offline) ---------- */
@@ -226,4 +441,4 @@ export const bufferToWav = (buf) => {
     return new Uint8Array(out.buffer);
 };
 
-export default { play, configureSound };
+export default { play, configureSound, musicPlay, musicPause, musicStop, musicSetVolume, musicState, onMusicState };

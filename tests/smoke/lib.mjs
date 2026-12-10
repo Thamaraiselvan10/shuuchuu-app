@@ -103,7 +103,10 @@ export async function launchApp({ tmp, prodOnboarding = false, offline = false, 
             const rows = await ctx.sql('SELECT value FROM app_meta WHERE key = ?', [key]);
             return rows?.[0] ? JSON.parse(rows[0].value) : null;
         },
-        go: async (route) => { await page.evaluate((r) => { window.location.hash = r; }, route); await sleep(250); },
+        go: async (route) => {
+            await page.evaluate((r) => { window.location.hash = r; }, route); await sleep(250);
+            if (route === '/momentum') await dismissReveal(page); // MOM-8: never let the reveal block a flow
+        },
         /** Stub a native dialog (save / open) so it answers without a window. */
         async stubDialog(kind, filePath) {
             await app.evaluate(({ dialog }, [k, f]) => {
@@ -138,6 +141,20 @@ export async function dismissCelebration(page, { wait = 1500, esc = false } = {}
     try { await btn.waitFor({ state: 'visible', timeout: wait }); } catch { return false; }
     if (esc) await page.keyboard.press('Escape'); else await btn.click();
     await btn.waitFor({ state: 'detached' });
+    return true;
+}
+
+/** MOM-8: the "Since last time" reveal on Momentum. Dismisses it if it is up (Skip all, or Continue/Done until gone). Returns whether it showed. */
+export async function dismissReveal(page, { wait = 1200 } = {}) {
+    const back = page.locator('.mo-reveal-back');
+    try { await back.waitFor({ state: 'visible', timeout: wait }); } catch { return false; }
+    for (let i = 0; i < 8 && await back.count(); i++) {
+        const skip = back.getByRole('button', { name: 'Skip all' });
+        if (await skip.count()) await skip.click();
+        else await back.locator('.mo-reveal-foot .tk-btn').first().click().catch(() => {});
+        await sleep(250);
+    }
+    await back.waitFor({ state: 'detached', timeout: 4000 });
     return true;
 }
 

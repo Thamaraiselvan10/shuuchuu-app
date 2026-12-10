@@ -4,14 +4,15 @@
  *               sync:signOut({ wipe }) -> { ok, status } | { ok:false, error }
  *               sync:setDiaryPassphrase(passphrase) -> { ok, created?, status } | { ok:false, error:{code,message} }
  *               sync:clearDiaryPassphrase -> status;  sync:resetDiaryCloud -> { ok, status } | { ok:false, error }
- *               sync:getVaultConflict -> { salt_pin, wrapped_pin, salt_rec, wrapped_rec, auto_lock_min } | null (the synced diary PIN this PC did not take)
- *               sync:resolveVaultConflict -> status (this PC adopted it or dismissed it)
+ *               sync:getVaultConflict -> { salt_pin, wrapped_pin, salt_rec, wrapped_rec, auto_lock_min, source: 'cloud'|'offer' } | null
+ *                                        ('cloud': the synced diary PIN this PC did not take; 'offer': another PC's PIN, published sealed, DIARY-9)
+ *               sync:resolveVaultConflict({ adopted?: 'cloud'|'offer' }) -> status (+ refused: true when a conflict appeared meanwhile)
  *               sync:pushSettings({ data, at }) -> boolean;  sync:getSettings -> { data, updatedAt } | null
  *               sync:deviceId -> string | null
  * Events:       sync:status (status), sync:applied (string[] table names), sync:needsDecision ({ email }),
  *               sync:settings ({ data, updatedAt })
  * status = { state: 'off'|'synced'|'syncing'|'offline'|'error', pending, lastSyncedAt, error: {code,message}|null,
- *            diary: 'off'|'needsPassphrase'|'on', vaultConflict: boolean, email, needsDecision } */
+ *            diary: 'off'|'needsPassphrase'|'on', vaultConflict: boolean, vaultOffer: boolean, email, needsDecision } */
 const { createEngine } = require('./engine.cjs');
 const { createScheduler } = require('./scheduler.cjs');
 const { createDefault } = require('./cloud.cjs');
@@ -30,7 +31,7 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
     let fake = null;
     const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => (fake ? fake.handle(channel, args[0]) : fn(event, ...args)));
 
-    let status = { state: 'off', pending: 0, lastSyncedAt: null, error: null, diary: 'off', email: null, needsDecision: false };
+    let status = { state: 'off', pending: 0, lastSyncedAt: null, error: null, diary: 'off', vaultConflict: false, vaultOffer: false, email: null, needsDecision: false };
     let enabledCache = engine.isEnabled();
     let lastKey = '';
 
@@ -40,7 +41,7 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
     const set = (patch) => {
         if (fake) return fake.status; // test source in charge (SHUUCHUU_TEST=1 only)
         const u = getUser();
-        status = { ...status, ...patch, pending: engine.pending(), lastSyncedAt: engine.lastSyncedAt(), email: u?.email || null, diary: diary.status(u?.userId), vaultConflict: Boolean(diary.vaultConflict()) };
+        status = { ...status, ...patch, pending: engine.pending(), lastSyncedAt: engine.lastSyncedAt(), email: u?.email || null, diary: diary.status(u?.userId), vaultConflict: Boolean(diary.vaultConflict()), vaultOffer: Boolean(diary.vaultOffer()) };
         const key = JSON.stringify(status);
         if (key !== lastKey) { lastKey = key; send('sync:status', status); }
         return status;
@@ -148,10 +149,18 @@ const register = ({ db, auth, electron, cloud = createDefault(), diaryStorage = 
         }
     });
     handle('sync:getVaultConflict', () => {
-        const v = diary.vaultConflict();
-        return v ? { salt_pin: v.salt_pin, wrapped_pin: v.wrapped_pin, salt_rec: v.salt_rec, wrapped_rec: v.wrapped_rec, auto_lock_min: v.auto_lock_min } : null;
+        const pick = (v, source) => ({ salt_pin: v.salt_pin, wrapped_pin: v.wrapped_pin, salt_rec: v.salt_rec, wrapped_rec: v.wrapped_rec, auto_lock_min: v.auto_lock_min, source });
+        const c = diary.vaultConflict();
+        if (c) return pick(c, 'cloud');
+        const o = diary.vaultOffer();
+        return o ? pick(o, 'offer') : null;
     });
-    handle('sync:resolveVaultConflict', () => { diary.resolveVaultConflict(); scheduler.now(); return set({}); });
+    handle('sync:resolveVaultConflict', (event, opts) => {
+        const adopted = opts && opts.adopted === 'offer' ? 'offer' : 'cloud';
+        const done = diary.resolveVaultConflict({ adopted });
+        if (done) scheduler.now();
+        return done ? set({}) : { ...set({}), refused: true };
+    });
     ipcMain.handle('sync:pushSettings', (event, payload) => {
         const queued = settings.queue(db, payload && payload.data, payload && payload.at);
         if (queued && getUser()) scheduler.nudge();

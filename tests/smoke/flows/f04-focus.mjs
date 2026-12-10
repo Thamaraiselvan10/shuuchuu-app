@@ -21,6 +21,12 @@ export async function run({ runFlow }) {
         await page.getByRole('button', { name: "I'm ready to focus" }).click();
         await page.getByRole('button', { name: 'Pause' }).waitFor();
 
+        // FOCUS-9: Soft rain is the default and starts with the session; the card shows live state
+        const musicCard = page.locator('.fx-music');
+        await page.locator('.fx-music[data-music-state="playing"]').waitFor({ timeout: 6000 });
+        expect(await page.getByLabel('Track').inputValue() === 'builtin:rain', 'Soft rain is the default focus track');
+        expect(await musicCard.getByText('Playing').count() === 1, 'the music card says Playing');
+
         // Parking lot while running
         await page.getByLabel('Park a thought').fill('Email Sam about lunch');
         await page.getByRole('button', { name: 'Park it' }).click();
@@ -29,11 +35,19 @@ export async function run({ runFlow }) {
         // Pause and resume
         await page.getByRole('button', { name: 'Pause' }).click();
         await page.getByRole('button', { name: 'Resume' }).waitFor();
+        await page.locator('.fx-music[data-music-state="paused"]').waitFor({ timeout: 4000 });
         await page.getByRole('button', { name: 'Resume' }).click();
+        await page.locator('.fx-music[data-music-state="playing"]').waitFor({ timeout: 4000 });
+        // Ctrl+M switches the music off and on again
+        await page.keyboard.press('Control+m');
+        await page.locator('.fx-music[data-music-state="stopped"]').waitFor({ timeout: 4000 });
+        await page.keyboard.press('Control+m');
+        await page.locator('.fx-music[data-music-state="playing"]').waitFor({ timeout: 4000 });
 
         // Let it run out
         await skipMinutes(page, 16);
         await page.getByRole('heading', { name: '15 minutes of focus' }).waitFor({ timeout: 8000 });
+        await page.locator('.fx-music[data-music-state="stopped"]').waitFor({ timeout: 3000 });
         await sleep(600);
         const rows = await c.sql('SELECT duration_minutes AS minutes, interrupted, task_id FROM pomodoro_sessions');
         expect(rows.length === 1 && rows[0].minutes === 15 && !rows[0].interrupted, `one 15-min session recorded (got ${JSON.stringify(rows)})`);
@@ -60,6 +74,28 @@ export async function run({ runFlow }) {
         const rows2 = await c.sql('SELECT duration_minutes AS minutes, interrupted FROM pomodoro_sessions ORDER BY rowid');
         expect(rows2.length === 2 && rows2[1].interrupted, `early end saved as interrupted (got ${JSON.stringify(rows2)})`);
         await page.getByRole('button', { name: 'Done for now' }).click();
+
+        // FOCUS-8: a session that ends on another page, under an open modal, shows the card on top, and Esc
+        // answers the card, not the modal underneath.
+        await page.getByRole('button', { name: '15m', exact: true }).click();
+        await page.getByRole('button', { name: 'Start focus' }).click();
+        await page.getByRole('button', { name: "I'm ready to focus" }).click();
+        await page.getByRole('button', { name: 'End' }).waitFor();
+        await c.go('/tasks');
+        await page.getByRole('button', { name: /New task/ }).first().click();
+        await page.locator('.modal-overlay').first().waitFor();
+        await skipMinutes(page, 16);
+        await page.locator('.fx-end-back').waitFor({ timeout: 8000 });
+        const topmost = await page.evaluate(() => {
+            const r = document.querySelector('.fx-end-card').getBoundingClientRect();
+            const el = document.elementFromPoint(r.left + r.width / 2, r.top + 20);
+            return Boolean(el && el.closest('.fx-end-back'));
+        });
+        expect(topmost, 'session-end card is topmost over an open modal');
+        await page.keyboard.press('Escape');
+        await page.locator('.fx-end-back').waitFor({ state: 'detached', timeout: 4000 });
+        expect(await page.locator('.modal-overlay').count() > 0, 'Esc on the card did not close the modal underneath');
+        await page.keyboard.press('Escape');
         await c.assertClean('focus');
     });
 }

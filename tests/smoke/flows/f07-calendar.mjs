@@ -10,14 +10,14 @@ export async function run({ runFlow }) {
         await page.getByRole('button', { name: 'New', exact: true }).click();
         const d = page.getByRole('dialog');
         await d.getByLabel('Title').fill('Standup');
-        // The picker (not the native inputs): a start past the end pushes the end forward by the same length.
+        // The picker (not the native inputs): a start at or past the end pushes the end forward (capped at 23:59). 11:30 pm is past the default end at any hour, so the check does not depend on the clock.
         await d.getByRole('button', { name: 'Start time' }).click();
         const pop = page.getByRole('dialog', { name: 'Start time' });
-        await pop.getByLabel('Type a time').fill('2:00 pm');
+        await pop.getByLabel('Type a time').fill('11:30 pm');
         await pop.getByRole('button', { name: 'Done' }).click();
         await pop.waitFor({ state: 'detached' });
         const endTxt = await d.getByRole('button', { name: 'End time' }).innerText();
-        expect(/2:30|14:30/.test(endTxt), `end time moved to keep the length (got ${endTxt})`);
+        expect(/(11:(59|[3-5]\d))|(23:(59|[3-5]\d))/.test(endTxt), `end time moved to keep the length (got ${endTxt})`);
         await d.locator('select').selectOption({ label: 'Every day' });
         await d.getByRole('button', { name: 'Add', exact: true }).click();
         await d.waitFor({ state: 'detached' });

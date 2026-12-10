@@ -129,7 +129,7 @@ export const GardenScene = ({
 
     return (
         <GameCanvas captureRef={captureRef} camera={{ position: camPos }} background={L.bg} onPointerMissed={() => onHover(null)}>
-            <CameraRig target={target} homePos={camPos} bounds={ISLE_BOUNDS} limits={{ minDistance: 8, maxDistance: 36 }} />
+            <CameraRig persistKey="garden" target={target} homePos={camPos} bounds={ISLE_BOUNDS} limits={{ minDistance: 8, maxDistance: 36 }} />
             <WindLoop on={sway} />
             <PhaseLights L={L} sunPos={[target[0] - 8, 13, target[2] + 7]} shadowSize={1024} shadowRange={18} />
             <Island grass={L.grass} />

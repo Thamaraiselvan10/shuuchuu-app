@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
-import { MOUSE, TOUCH, Vector3 } from 'three';
+import { MOUSE, Spherical, TOUCH, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 /*
@@ -34,11 +34,51 @@ const reducedMotion = () => { try { return window.matchMedia('(prefers-reduced-m
 const ease = (t) => 1 - (1 - t) ** 3;
 const typing = (el) => !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable);
 
+/*
+ * GAME-4: the saved view. Stored per game in localStorage as game_camera_<key> = { v:1, pos:[x,y,z], target:[x,y,z] }.
+ * Device-only on purpose (not syncedStore): the right zoom depends on this PC's screen and window size, so it must not travel.
+ * Every access is wrapped; a missing, corrupt or out-of-range save falls back to the default view (and is clamped, never trusted).
+ */
+const camStoreKey = (k) => `game_camera_${k}`;
+const loadCam = (k) => {
+    if (!k) return null;
+    try {
+        const o = JSON.parse(localStorage.getItem(camStoreKey(k)));
+        const ok = (a) => Array.isArray(a) && a.length === 3 && a.every(n => typeof n === 'number' && Number.isFinite(n));
+        return o && o.v === 1 && ok(o.pos) && ok(o.target) ? o : null;
+    } catch { return null; }
+};
+const saveCam = (k, pos, target) => {
+    if (!k) return;
+    try {
+        const r = (n) => Math.round(n * 1000) / 1000;
+        const vals = [...pos, ...target];
+        if (!vals.every(Number.isFinite)) return;
+        localStorage.setItem(camStoreKey(k), JSON.stringify({ v: 1, pos: pos.map(r), target: target.map(r) }));
+    } catch { /* storage blocked or full: the view just will not be remembered */ }
+};
+/** Clamp a saved view into the current limits and bounds. Returns { pos:Vector3, target:Vector3 } or null. */
+export const fitSavedView = (saved, L, b) => {
+    if (!saved) return null;
+    const t = new Vector3(...saved.target);
+    t.x = Math.min(b.x1, Math.max(b.x0, t.x));
+    t.z = Math.min(b.z1, Math.max(b.z0, t.z));
+    const off = new Vector3(...saved.pos).sub(new Vector3(...saved.target));
+    if (off.lengthSq() < 1e-6) return null;
+    const sph = new Spherical().setFromVector3(off);
+    sph.radius = Math.min(L.maxDistance, Math.max(L.minDistance, sph.radius));
+    sph.phi = Math.min(L.maxPolar, Math.max(L.minPolar, sph.phi));
+    off.setFromSpherical(sph);
+    const pos = t.clone().add(off);
+    return Number.isFinite(pos.x + pos.y + pos.z) ? { pos, target: t } : null;
+};
+
 /**
  * target: [x,y,z]. homePos: where Reset returns the camera to. bounds: { minX, maxX, minZ, maxZ } the target may move within (default: target +- panPad).
  * keys: set resetKey false when the page uses R for something else.
+ * persistKey: 'garden' | 'room' remembers the view between visits and restarts (GAME-4).
  */
-export const CameraRig = ({ target, homePos, limits, bounds, enabled = true, resetKey = true }) => {
+export const CameraRig = ({ target, homePos, limits, bounds, enabled = true, resetKey = true, persistKey }) => {
     const { camera, gl, invalidate } = useThree();
     const apiRef = useRigApi();
     const L = { ...DEFAULT_LIMITS, ...limits };
@@ -65,6 +105,9 @@ export const CameraRig = ({ target, homePos, limits, bounds, enabled = true, res
         c.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN }; // Shift+left also pans (built in)
         c.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
         c.update();
+        const lim = { minDistance: L.minDistance, maxDistance: L.maxDistance, minPolar: L.minPolar, maxPolar: L.maxPolar };
+        const fit = fitSavedView(loadCam(persistKey), lim, { x0: bx0, x1: bx1, z0: bz0, z1: bz1 });
+        if (fit) { c.target.copy(fit.target); camera.position.copy(fit.pos); c.update(); }
         home.current = { pos: homePos ? new Vector3(...homePos) : camera.position.clone(), target: new Vector3(...target) };
 
         const clamp = () => {
@@ -75,21 +118,24 @@ export const CameraRig = ({ target, homePos, limits, bounds, enabled = true, res
         };
         clamp();
         c.update();
-        const onChange = () => { clamp(); invalidate(); };
+        let saveTimer = 0;
+        const saveNow = () => { clearTimeout(saveTimer); saveTimer = 0; saveCam(persistKey, camera.position.toArray(), c.target.toArray()); };
+        const saveSoon = () => { if (!persistKey) return; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
+        const onChange = () => { clamp(); invalidate(); saveSoon(); };
         c.addEventListener('change', onChange);
 
         // Eased tweens: each frame calls fn(eased 0..1); invalidate only while one is running.
         let raf = 0;
         const animate = (fn, ms = 280) => {
             cancelAnimationFrame(raf);
-            if (reducedMotion()) { fn(1); c.update(); invalidate(); return; }
+            if (reducedMotion()) { fn(1); c.update(); invalidate(); saveSoon(); return; }
             const t0 = performance.now();
             const step = (now) => {
                 const k = Math.min(1, (now - t0) / ms);
                 fn(ease(k));
                 c.update();
                 invalidate();
-                if (k < 1) raf = requestAnimationFrame(step);
+                if (k < 1) raf = requestAnimationFrame(step); else saveSoon();
             };
             raf = requestAnimationFrame(step);
         };
@@ -136,6 +182,7 @@ export const CameraRig = ({ target, homePos, limits, bounds, enabled = true, res
         gl.domElement.addEventListener('contextmenu', noMenu);
         return () => {
             cancelAnimationFrame(raf);
+            if (persistKey && saveTimer) saveNow(); // flush a pending save so leaving the page keeps the exact view
             window.removeEventListener('keydown', onKey);
             gl.domElement.removeEventListener('contextmenu', noMenu);
             c.removeEventListener('change', onChange);
@@ -143,6 +190,6 @@ export const CameraRig = ({ target, homePos, limits, bounds, enabled = true, res
             c.dispose();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [camera, gl, invalidate, target, homePos, enabled, apiRef, bx0, bx1, bz0, bz1, L.minDistance, L.maxDistance, L.minPolar, L.maxPolar]);
+    }, [camera, gl, invalidate, target, homePos, enabled, apiRef, persistKey, bx0, bx1, bz0, bz1, L.minDistance, L.maxDistance, L.minPolar, L.maxPolar]);
     return null;
 };

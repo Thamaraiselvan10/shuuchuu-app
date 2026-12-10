@@ -383,7 +383,8 @@
 .fx-today-stats strong { color: var(--text-color); }
 
 /* Music */
-.fx-music { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; }
+.fx-music { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px; }
+.fx-music-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .fx-music-toggle {
     display: inline-flex;
     align-items: center;
@@ -411,6 +412,19 @@
 }
 [data-theme='light'] .fx-select { color-scheme: light; }
 .fx-music-note { font-size: 12px; color: var(--text-muted); }
+.fx-music .fx-select { flex: none; width: 100%; }
+.fx-music-now { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-muted); }
+.fx-music-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); opacity: 0.5; }
+.fx-music[data-music-state='playing'] .fx-music-now { color: var(--primary-color); }
+.fx-music[data-music-state='playing'] .fx-music-dot { background: var(--primary-color); opacity: 1; animation: fx-music-pulse 2.4s ease-in-out infinite; }
+.fx-music[data-music-state='error'] .fx-music-dot { background: var(--danger); opacity: 1; }
+@keyframes fx-music-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--primary-rgb), 0.45); } 50% { box-shadow: 0 0 0 5px rgba(var(--primary-rgb), 0); } }
+.fx-music-blurb { margin: -2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.fx-music-default { padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; color: var(--primary-color); background: var(--tk-info-soft); }
+.fx-music-volrow { display: flex; align-items: center; gap: 10px; color: var(--text-muted); cursor: pointer; }
+.fx-music-vol { flex: 1; min-width: 0; accent-color: var(--primary-color); }
+.fx-music-pct { width: 34px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .fx-music[data-music-state='playing'] .fx-music-dot { animation: none; } }
 
 /* ---------- Dialogs ---------- */
 
@@ -556,11 +570,12 @@
 /* White text needs a deeper green to stay readable (about 4.5:1). */
 .fx-end.is-break .fx-btn-primary { background: #178a50; }
 
-/* Overlay: a soft blur behind one centred card. Sits under Arrival (900). */
+/* Overlay: a soft blur behind one centred card. Portalled to body (FOCUS-8) and above every sheet, modal and
+   task window (up to 4000), below header menus (9998) and toasts (100000). */
 .fx-end-back {
     position: fixed;
     inset: 0;
-    z-index: 850;
+    z-index: var(--z-session-end, 4600);
     display: flex;
     align-items: center;
     justify-content: center;

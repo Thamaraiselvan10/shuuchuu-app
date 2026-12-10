@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Upload, Trash2, Music, KeyRound } from 'lucide-react';
+import { Check, Upload, Trash2, Music, Waves, KeyRound } from 'lucide-react';
 import { ACCENTS, readable, isHex } from '../../data/themes';
 import { play as playSound } from '../../services/sound';
+import { allTracks, isBuiltinId } from '../../utils/focusMusic';
 
 /* Small, reusable setting controls (Settings page). Prefix: st-. */
 
@@ -143,7 +144,7 @@ export const KeyRecorder = ({ combo, onRecord, label }) => {
 
 /* ---------- Focus music ---------- */
 
-export const MusicBlock = ({ playlist = [], onAdd, onRemove, notify }) => {
+export const MusicBlock = ({ playlist = [], current, onPick, onAdd, onRemove, notify }) => {
     const upload = (e) => {
         const file = e.target.files[0];
         e.target.value = '';
@@ -159,18 +160,22 @@ export const MusicBlock = ({ playlist = [], onAdd, onRemove, notify }) => {
                 <input type="file" accept="audio/mp3,audio/mpeg" onChange={upload} hidden />
                 <Upload size={14} /> Add an MP3 <span className="st-hint">(up to 5 MB)</span>
             </label>
-            {playlist.length > 0 && (
-                <ul className="st-tracks">
-                    {playlist.map(t => (
+            <ul className="st-tracks" role="radiogroup" aria-label="Focus sound">
+                {allTracks(playlist).map(t => {
+                    const builtin = isBuiltinId(t.id);
+                    return (
                         <li key={t.id}>
-                            <Music size={14} />
-                            <span className="st-track-name">{t.name}</span>
-                            <em>{t.type === 'file' ? 'Yours' : 'Built-in'}</em>
-                            {t.type !== 'url' && <button type="button" className="tk-icon-btn" onClick={() => onRemove(t.id)} aria-label={`Remove ${t.name}`}><Trash2 size={14} /></button>}
+                            <button type="button" role="radio" aria-checked={current?.id === t.id} className="st-track-pick" onClick={() => onPick(t)}>
+                                {builtin ? <Waves size={14} aria-hidden="true" /> : <Music size={14} aria-hidden="true" />}
+                                <span className="st-track-name">{t.name}</span>
+                                {builtin && <span className="st-track-blurb">{t.blurb}</span>}
+                            </button>
+                            <em>{builtin ? 'Built-in' : 'Yours'}</em>
+                            {!builtin && <button type="button" className="tk-icon-btn" onClick={() => onRemove(t.id)} aria-label={`Remove ${t.name}`}><Trash2 size={14} /></button>}
                         </li>
-                    ))}
-                </ul>
-            )}
+                    );
+                })}
+            </ul>
         </div>
     );
 };

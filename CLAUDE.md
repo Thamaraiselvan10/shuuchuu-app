@@ -56,7 +56,8 @@ src/
   services/          Data access. Currently calls window.electronAPI directly (see below)
   components/        Reusable UI (Modal, Button, Card, ...)
   components/tasks/  Tasks page redesign: TodayFocusPanel, FocusPicker, ProgressPanel,
-                     CategoryCard, RescheduleModal, EstimatePicker, tasks.css (tk- prefix)
+                     CategoryCard, RescheduleModal, EstimatePicker, tasks.css (tk- prefix).
+                     CategoryChooser.jsx (TASK-11): the one category picker (no sideways scroll)
   components/ActionMenu.jsx + actionMenu.css (am- prefix): the one "..." / right-click menu for the whole app
                      (items, dividers, inline segmented row, keyboard, edge-aware, portal). goals/Menu.jsx wraps it.
                      Brief: docs/phase-one/briefs/menus.md (UI-2)
@@ -80,10 +81,11 @@ src/
                      activity log), momentum.css (mo- prefix). Engine: services/rewardService.js (hash-chained
                      ledger, sync from real activity), rules + numbers: utils/rewardRules.js and docs/phase-one/ECONOMY.md.
                      context/RewardsContext.jsx runs the sync. Never pay coins outside the engine (rule 5).
+                     Reveal.jsx (MOM-8): the "since last time" reveal; rules in utils/revealRules.js
   components/game/   Shared game shell (GAME-1/2): GameShell (header, focus-pause card, tabs, coach marks), game.css (gm- prefix),
                      snapshot.js (place previews for Momentum), scene/ (GameCanvas render-on-demand, CameraRig, PhaseLights, GridGhost)
   components/garden/ Cozy garden 3D game (GAME-2): GardenScene (island, soil tiles, signposts), Plants (code-made low-poly, stage morphs),
-                     Almanac, garden.css (gd- prefix). Page: pages/CozyGarden.jsx (lazy, /momentum/garden). Data: data/gardenItems.js;
+                     Almanac, garden.css (gd- prefix). Page: pages/CozyGarden.jsx (lazy, /momentum/garden). Picking (GAME-6): Pick tool + Basket tab, utils/gardenPick.js; a pick becomes a vase row in room_items (Vase model in room/Furniture.jsx). Data: data/gardenItems.js;
                      rules: utils/gardenGrowth.js (growth, thirst, sunshine) and utils/gardenGrid.js (land); storage: services/gardenService.js.
                      Garden never pays coins: only seeds and sunshine. Buying goes through rewardService.buy.
   components/room/   Cozy room 3D game (GAME-1, D-24): RoomScene (React Three Fiber, render-on-demand), Furniture
@@ -102,7 +104,9 @@ src/
                      Catalog: data/extensions.js; page: pages/Extensions.jsx; interest and suggestions stored in the
                      app_meta table via services/appMetaService.js (in backups)
   components/goals/  Goals & Projects redesign: GoalCard, GoalTimeline, GoalWizard, JourneyPath,
-                     MilestonePanel (steps), GoalSidePanel, people.jsx (team slots), goals.css (gl- prefix)
+                     MilestonePanel (steps), GoalSidePanel, people.jsx (team slots), goals.css (gl- prefix).
+                     EstimateChip.jsx (GOAL-4: shared estimate control), GoalCover.jsx + CoverPicker.jsx (GOAL-5: cover banners; data/goalCovers.js,
+                     utils/coverImage.js; SQL for the cloud columns in docs/phase-one/migrations/)
   components/CategoryIcon.jsx + CategoryIconPicker.jsx + categoryIcon.css (ci- prefix, UI-4): the one category icon ("lucide:Name", old emoji still render), data/categoryIcons.js;
                      SproutIcon.jsx: the code-drawn habit sprout (HabitGlyph = sprout unless the person picked an emoji)
   components/DateTimePicker.jsx + dateTimePicker.css (dtp- prefix, TASK-10): the one date-and-time picker (value "yyyy-MM-ddTHH:mm" or ""); use it, not native date inputs, for due dates
@@ -112,7 +116,10 @@ src/
                      message }) for small deletes; services/restoreService.js captures rows first so Undo restores the same ids. Toasts: context/ToastContext.jsx
                      + toast.css. Colour for destructive actions: var(--danger). Brief: docs/phase-one/briefs/dialogs.md (UI-1)
   utils/             taskInsights.js: pure rules for focus, nudges, stats (no React, no DB)
+                     eveningRoutine.js (+ services/eveningRoutine.js): Evening routine progress that survives leaving the page (WELL-5)
+                     spellcheck.js: Notes spellcheck setting, off by default (NOTE-13)
                      focusMath.js: dial angles, sand levels, eye-rest rule
+                     focusMusic.js (FOCUS-9): pure focus-music rules (default Soft rain, resolve/next track, settings migration; currentTrack is { id, name, type }, never a src). Catalog of the 4 built-in sounds: data/soundscapes.js. Hook: hooks/useMusicState.js
                      goalInsights.js: horizon, pace forecast, stall detection, goal-gradient copy
                      habitInsights.js: never-miss-twice streaks, habit strength, schedules, heatmap
                      calendarInsights.js: repeats, overlap layout, day load, Find a time, quick-add parser
@@ -120,7 +127,7 @@ src/
                      settingsSync.js: which settings travel between devices (device-only keys)
                      navSignals.js: sidebar dots (needs-you-now rules), Today glyph, sprout stage, focus ring numbers
   services/sessionService.js  Focus session records (pomodoro_sessions)
-  services/sound.js   UI-5: the one place for app sounds, play('timerEnd'); WebAudio, notes in data/soundKit.js, rules (quiet hours, focus session, categories, 150 ms limit). Never new Audio() or a private AudioContext elsewhere
+  services/sound.js   UI-5: the one place for app sounds, play('timerEnd'), and (FOCUS-9) the focus music player: musicPlay/musicPause/musicStop/musicSetVolume/onMusicState, built-in soundscapes from services/soundscapes.js (data/soundscapes.js, rules in utils/focusMusic.js), the user's MP3s through its one Audio element; WebAudio, notes in data/soundKit.js, rules (quiet hours, focus session, categories, 150 ms limit). Never new Audio() or a private AudioContext elsewhere
   services/syncedStore.js     SYNC-2: personal renderer state (profile, theme, categories, focus goal) in localStorage + synced app_meta rows state:<key>; use it, not raw localStorage, for anything personal
   components/account/ Account sheet (AUTH-1): AccountSheet.jsx (sign in, create account, 6-box code, forgot password, signed in), AccountRow.jsx
                      (Settings row control), SyncSettings.jsx (signed-in Settings rows: sync status, diary passphrase), accountRules.js (strength, code digits), account.css (acc- prefix). Header sync indicator: layouts/SyncIndicator.jsx (hd-sync-*, in header.css), copy and rules in utils/syncRules.js; sync status lives in AccountContext (syncStatus, syncNow, signOut choice flow). Opened via useAccount().openAccount('signin'|'signup'|'forgot'|'account')
@@ -134,7 +141,8 @@ src/
   data/              Static content (articles.js, indianHolidays.js, themes.js = accent themes)
 tests/smoke/        Playwright smoke suite (npm run test:smoke): lib.mjs (launch, error watch), run.mjs, flows/ (one file per flow group).
                      main.js honours SHUUCHUU_USER_DATA / SHUUCHUU_TEST for it only. Report: docs/phase-one/BETA_TEST_REPORT.md
-public/              Static assets (avatars, music, favicon.svg)
+public/              Static assets (avatars, music, favicon.svg). public/narration/: pre-rendered read-aloud audio for Wellness articles (WELL-6),
+                     made offline by scripts/render-narration.mjs; played through services/narration.js (text in data/narration.js)
 assets/              App icons for Electron and the installer (generated by npm run icons)
 documentation/       Older product docs (PDFs and Project_Documentation.md)
 docs/phase-one/      Plan and build checklist (see above)
@@ -150,10 +158,11 @@ docs/phase-one/      Plan and build checklist (see above)
 6. **Goals plans, Tasks does** (D-7). Do not merge the two sections.
 7. **Do not commit unless asked.** Do not commit `.env`, `node_modules/` or `dist/`.
 8. **Deletes: small and reversible means an Undo toast (`utils/undo.js`); costly means `useConfirm` with a gentler alternative. Never `window.confirm`.**
-9. **Cloud sync runs in the main process (`sync/`).** The renderer never calls the cloud or holds tokens; it only uses `platform.sync` and listens for `sync:status` / `sync:applied`. **The diary only ever leaves this PC as ciphertext:** `diary_entries` is skipped until a diary passphrase is set on the device (`sync/diary.cjs`), every column except `id` and `updated_at` goes up inside one AES-256-GCM envelope, and `diary_vault` (the PIN-wrapped key) follows the same rule: skipped until the passphrase is set and only ever uploaded sealed inside the same envelope, never as the bare PIN-wrapped key (`sync/tables.cjs`, `sync/diary.cjs`). Never add a code path that sends diary text or the vault to the cloud in the clear. Rewards sync too, but coins still come only from `rewardService` (rule 5): each device keeps its own hash chain and cross-device duplicates and cap overflow are cancelled with `dup` / `cap` rows (`src/utils/rewardChain.js`, `docs/phase-one/ECONOMY.md`).
+9. **Cloud sync runs in the main process (`sync/`).** The renderer never calls the cloud or holds tokens; it only uses `platform.sync` and listens for `sync:status` / `sync:applied`. **The diary only ever leaves this PC as ciphertext:** `diary_entries` is skipped until a diary passphrase is set on the device (`sync/diary.cjs`), every column except `id` and `updated_at` goes up inside one AES-256-GCM envelope, and `diary_vault` (the PIN-wrapped key) follows the same rule: skipped until the passphrase is set and only ever uploaded sealed inside the same envelope, never as the bare PIN-wrapped key (`sync/tables.cjs`, `sync/diary.cjs`). Vault offers (DIARY-9: a PC that cannot upload its vault publishes it as the app_meta row `diary_vault_offer:<device_id>`) follow the same rule: the whole offer is sealed in the same passphrase envelope, never a clear salt or wrapped value. Never add a code path that sends diary text or the vault to the cloud in the clear. Rewards sync too, but coins still come only from `rewardService` (rule 5): each device keeps its own hash chain and cross-device duplicates and cap overflow are cancelled with `dup` / `cap` rows (`src/utils/rewardChain.js`, `docs/phase-one/ECONOMY.md`).
 
 ## Known issues and traps
 
+- **One global scrollbar (UI-6).** The only scrollbar style lives in `src/index.css` (`::-webkit-scrollbar`, tokens `--scrollbar-thumb*`). Component CSS must never set `scrollbar-width` or `scrollbar-color` (Chromium 121+ then ignores the webkit rules and shows a plain white bar); `scrollbar-width: none` to hide a bar is the only exception.
 - **Old copy in the repo: `--win32-x64/`.** This is a stale Electron build with an older copy of `src/` and `electron/`. It is tracked by git and pollutes searches. Do not edit it or search it. Ask the user before deleting it.
 - **Firebase is leftover; Supabase is the cloud layer.** `.env.example`, `firebase.json` and parts of `README.md` mention Firebase, but `src/` does not use it. Supabase (project ref `jmplqgwojpnszvpslshd`) is the cloud layer for optional sync (SYNC-1, AUTH-1; brief `docs/phase-one/briefs/cloud-sync.md`). Never touch the old project `atoudatskiysjenvmtvg`. Only the publishable key lives in the app (`config/cloud.json`, re-exported by `src/config/cloud.js`); never a service-role key. Do not add Firebase calls.
 - **Fake local user.** `src/context/AuthContext.jsx` creates a local user and has no real sign-in. This matches the no-account rule (D-2).

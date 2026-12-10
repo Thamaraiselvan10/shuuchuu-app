@@ -283,7 +283,7 @@ export const onAuthChanged = (callback) => {
  * The engine runs in the Electron main process. Here the renderer can only read the status, ask for a sync,
  * answer the first-sync question and sign out. On the web (no desktop shell) sync is always off. */
 
-const SYNC_OFF = { state: 'off', pending: 0, lastSyncedAt: null, error: null, diary: 'off', vaultConflict: false, email: null, needsDecision: false };
+const SYNC_OFF = { state: 'off', pending: 0, lastSyncedAt: null, error: null, diary: 'off', vaultConflict: false, vaultOffer: false, email: null, needsDecision: false };
 
 export const sync = {
     /** { state: 'off'|'synced'|'syncing'|'offline'|'error', pending, lastSyncedAt, error: {code,message}|null, diary, email, needsDecision } */
@@ -327,17 +327,19 @@ export const sync = {
         if (typeof fn !== 'function') return { ok: false, error: { code: 'unavailable', message: 'Sync works in the desktop app.' } };
         try { return await fn(); } catch { return { ok: false, error: { code: 'unknown', message: 'Something went wrong.' } }; }
     },
-    /** The synced diary PIN record this PC did not take because it has its own PIN-locked entries (or null). */
+    /** The diary PIN record this PC could adopt (or null): { ...vault, source: 'cloud' } the synced one it did not take because it has
+     *  its own PIN-locked entries, or { ...vault, source: 'offer' } another PC's PIN, published sealed (DIARY-9). */
     getVaultConflict: async () => {
         const fn = bridge()?.sync?.getVaultConflict;
         if (typeof fn !== 'function') return null;
         try { return await fn(); } catch { return null; }
     },
-    /** This PC adopted the synced diary PIN (or dismissed it): stop holding back its own vault. Resolves the status. */
-    resolveVaultConflict: async () => {
+    /** This PC adopted the synced diary PIN (or dismissed it): stop holding back its own vault. Pass { adopted: rec.source }.
+     *  Resolves the status; `refused: true` when a conflict appeared meanwhile (nothing changed). */
+    resolveVaultConflict: async (opts) => {
         const fn = bridge()?.sync?.resolveVaultConflict;
         if (typeof fn !== 'function') return SYNC_OFF;
-        try { return await fn(); } catch { return SYNC_OFF; }
+        try { return await fn(opts); } catch { return SYNC_OFF; }
     },
     /** Hand the syncable settings to the sync engine. `data` has no device-only keys; `at` is an ISO time. */
     pushSettings: async (data, at) => {

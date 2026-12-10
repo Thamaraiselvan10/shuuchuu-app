@@ -54,6 +54,8 @@ Do these first. Several later items depend on them.
 - [ ] **GOAL-1 AI goal planner.** Lives in Goals (`Goals.jsx`, `GoalDetails.jsx`). The user describes a goal, answers questions, and gets a schedule plus subtasks with how-to guides.
 - [~] **GOAL-2 Send subtasks to Tasks.** The AI sends subtasks to Tasks and tracks progress. Goals plans; Tasks does (D-7). Manual part done 2026-12-01: each goal step has "→ Tasks" (task lands in a list named after the goal), and a step ticks itself when its task is done. AI part waits for GOAL-1.
 - [~] **TASK-4 Receive subtasks.** Subtasks from Goals appear in the kanban board (`TasksContext.jsx`, `TaskWindow.jsx`). Steps sent by hand already arrive (in the goal's list); AI-sent ones wait for GOAL-2.
+- [x] **GOAL-5 Goal covers.** Done 2026-12-10. The cover is the background of the goal header card (theme-made scrim, "Cover" button), plus a slim crop on goal cards. 12 built-in code-drawn scenes, a default picked from the goal id, upload (renderer resize, 200 KB cap), focal point, remove. New columns `goals.cover`, `goals.cover_pos`. **Owner step:** run `docs/phase-one/migrations/2026-12-10_goal_covers.sql` in Supabase to sync covers; until then they stay on the PC and sync is unaffected.
+- [x] **GOAL-4 Goals date and estimate controls.** Done 2026-12-10. Goal target date, milestone dates and step due dates use `DateTimePicker` (mode date); the step estimate is `goals/EstimateChip` (ActionMenu). No native date inputs or selects remain in `components/goals`.
 - [x] **GOAL-3 Goals & Projects redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/goals.md`. Active / Someday / Achieved, momentum strip, cards + timeline, guided new-goal flow, journey path with milestones and steps, pace forecast, logbook. Team slots (avatars, assignee, People, "With friends") shown as "just you" until phase two.
 - [~] **CAL-1 Calendar blocks.** Tasks the AI schedules for a goal appear as task blocks on their days (`Calendar.jsx`). Groundwork done 2026-12-01: tasks have `planned_start`/`planned_minutes` and show as blocks; goal steps dragged onto the grid become planned tasks. The AI part waits for GOAL-1.
 - [x] **CAL-3 Calendar redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/calendar.md`. Day/Week time grid, Month, Agenda; layers (events, tasks, goals, habits, focus, holidays); drag to plan/move/resize; To plan panel with offline Find a time (CAL-2 basic); day load vs working hours; planned vs actual focus; rest blocks; weekly big-rocks planner; plain-words quick add; real `events` table (old Event/Meeting tasks moved once).
@@ -77,6 +79,7 @@ Do these first. Several later items depend on them.
 - [x] **TASK-8 Task windows stay grabbable.** Done 2026-12-05. Clamped below the header, positions per launch (sessionStorage), repaired on resize, z-index above the header.
 - [x] **TASK-9 Quick capture on Tasks.** Done 2026-12-08. Brief: `briefs/delight-round.md`. `QuickCapture.jsx`: Enter adds, Shift+Enter adds to Today's focus, quick-add parser, category chip, Undo.
 - [x] **TASK-10 Date-and-time picker.** Done 2026-12-08. `components/DateTimePicker.jsx` replaces the native input in New task and Reschedule; stored format unchanged.
+- [x] **TASK-11 Category chooser.** Done 2026-12-10. `components/tasks/CategoryChooser.jsx` replaces the one-line scrolling chips in New task and Create a task from a note.
 - [x] **UI-4 Icons and calendar polish.** Done 2026-12-05. Brief: `briefs/desktop-polish.md`. `CategoryIcon` + `data/categoryIcons.js` (`"lucide:Name"`, old emoji still render), icon grid with search and colour row, `SproutIcon`; calendar: one toolbar, now line, cascade/side-by-side overlaps, 22 px minimum blocks, "+N more", month legend, collapsible side panel.
 - [x] **DASH-1 follow-up: same frame at every hour.** Done 2026-12-05. Fluid gutters, fixed-height Now card (header / body / strip rows), one-line why and title, 1:1 grid. Now card is 416 px at every moment.
 - [x] **TASK-5/TASK-7 follow-ups.** Done 2026-12-05. Priority chip press now starts a drag after 4 px (plain click still changes priority); dock chips use `CategoryIcon`.
@@ -92,6 +95,8 @@ Do these first. Several later items depend on them.
 - [x] **HABIT-5 Habits redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/habits.md`. Today by time of day, never-miss-twice streaks, habit strength (~66 days), rest days, pause/archive, year heatmap, insights, weekly review, fresh starts, goal links, partner slot (Soon). Reminders wait for NOTIF-1.
 - [x] **FOCUS-5 Focus companion lines.** Done 2026-12-05. Brief: `briefs/focus-words.md`. `FocusLine` replaces `Quote.jsx` (removed); mini timer uses the short variant; nudges rewritten (one per interval, no emoji); setting Show focus lines (syncs).
 - [x] **HABIT-7 Habit suggestions refresh.** Done 2026-12-05. Brief: `briefs/focus-words.md`. Identity chips grouped and context-first with More ideas; starter library and replacements refreshed.
+- [x] **HABIT-8 Calmer habit check-in.** Done 2026-12-10. Brief: `briefs/habits.md`. Check ring with strength arc, quiet Did more chip, identity line, calm missed and rest states.
+- [x] **HABIT-9 Clear Check in button.** Done 2026-12-10. Brief: `briefs/habits.md`. Row gets a "Check in" button (Done, hover Undo), smaller Did more, ring aria-hidden but still clickable, small Check in on "Not today" rows.
 - [x] **HABIT-6 Habit idea cards.** Done 2026-12-04. Brief: `briefs/celebrations.md`. Four idea cards on Habits (collapsible, auto-collapsed at 3+ habits) and a reader; replaces the HABIT-1 slides (`HabitIntro.jsx` removed). Smoke flow 6 updated.
 
 ---
@@ -112,6 +117,8 @@ Notes:
 - [x] **NOTE-10 Note colour picker fix.** Done 2026-12-08. Swatch fill lost to `.nt-pop > button`; nine swatches, tooltips, keyboard, tinted cards.
 - [x] **NOTE-11 Notes and tasks, linked.** Done 2026-12-08. Tasks panel in the note toolbar, create a task from a note, note count on tasks. Reuses `note_links` (no new table).
 - [x] **NOTE-12 Note to PDF.** Done 2026-12-08. Toolbar "Export as PDF"; shared engine `platform.exportPdf` (`pdf.cjs`).
+- [x] **NOTE-13 Spellcheck setting.** Done 2026-12-10. Off by default; Settings > General > "Underline spelling mistakes" (`writing.spellcheck`) toggles live in Notes, Diary and the capture window.
+- [x] **NOTE-14 Notes list polish.** Done 2026-12-10. Fixed the sideways scroll (flex button row sized to its max-content; now `min-width: 0` and no x-overflow), truncated titles with tooltip, title/pin/date/preview/tags aligned, one colour bar on rows and cards, calmer search and quick-capture fields. Smoke f08 asserts no overflow.
 
 Diary:
 
@@ -122,7 +129,12 @@ Diary:
 - [x] **DIARY-5 Diary redesign (F-5 brief).** Done 2026-12-01. Brief: `briefs/diary.md`. Formats (free, daily prompt, gratitude, evening review, check-in), mood 1–5 + emotion words + tags, "That day in Shuuchuu", Year in Pixels, trend, better-days hints, On this day, days written, gentle support card, export (.md/.html).
 - [x] **DIARY-6 More stickers.** Done 2026-12-08. 48 drawn SVG stickers in 6 groups, tabs and search in the tray.
 - [x] **DIARY-7 Diary as a real journal (PDF).** Done 2026-12-08. Cover, ruled cream pages, handwritten date, drawn mood, stickers, page numbers, Print-friendly toggle.
+- [x] **DIARY-8 Diary blank entries: data-loss guard and sync recovery.** Done 2026-12-10. Locked/broken entries open a read-only panel and are never saved over or deleted (`diaryService.assertOpenable`); a vault replaced by sync locks the diary and asks for the new PIN; orphan locked rows show a Sync now banner; the "PIN from your other device" form is in a banner and on the panel; `diary_vault` is pulled before `diary_entries`. Release note: entries that were edited while they showed blank (before this fix) cannot be recovered without a backup.
+- [x] **DIARY-9 Diary PIN offers between PCs.** Done 2026-12-10. A PC in a vault conflict publishes its vault as a sealed offer (`diary_vault_offer:<device>` in app_meta, passphrase envelope); the other PC shows a PIN box (banner and Can't-open panel), adopts it and its vault wins over the older cloud one. Check: `node scripts/check-sync-engine.mjs` (5c). Needs the new build on both PCs.
+- [x] **UI-6 One themed scrollbar + journey strip.** Done 2026-12-10. Global `::-webkit-scrollbar` rules and tokens in `index.css`; removed the `scrollbar-width` declarations that made Chromium 121+ ignore them (goals, momentum, notes, tasks). `JourneyPath.jsx` got edge fades, arrows and centring on "You are here".
 - [x] **UI-5 App sounds (with FOCUS-7).** Done 2026-12-08. One `services/sound.js` (WebAudio, notes in `data/soundKit.js`), Settings > Sound with per-category toggles and "Play a sample", quiet hours, focus-session silence, 150 ms rate limit. FOCUS-7: new catchy timer-end ta-da plus sparkle.
+- [x] **FOCUS-9 Built-in focus soundscapes.** Done 2026-12-10. Soft rain is the default, plus Brown noise, Warm drone and Lo-fi pad (WebAudio, offline) and the user's MP3s. Focus page music card: track picker, volume slider, live status. Settings > Focus & breaks: Focus sound radio list (Built-in / Yours) and Music volume. Smoke 4 and 13 cover it.
+- [x] **FOCUS-8 Session-end card on every page.** Done 2026-12-10. Portalled to body above modals and task windows, Esc/Tab owned by the card, fold timer counts only attended time, folds to the header chip when leaving /focus. Smoke 4 covers it.
 - [x] **FOCUS-6 Focus line card.** Done 2026-12-08. Soft glass card under the dial with a moment icon; 11 to 14 new warmer lines per moment; refreshed mini timer set.
 - [x] **PROF-1 Animated mascots.** Done 2026-12-08. 12 code-drawn SVG mascots, value `mascot:<id>`, one `Avatar` component for header, sidebar, profile, picker and Settings.
 
@@ -134,6 +146,8 @@ Diary:
 - [ ] **WELL-2 Read-later bookmarks.**
 - [~] **WELL-3 Eye rest engine.** Prompts a two to three minute rest after long focus sessions. Focus Time part done (2-minute rest after 45+ minute sessions); Wellness reminders still to do.
 - [ ] **WELL-4 Wind-down mode.** Off by default. Enabled in Settings.
+- [x] **WELL-5 Evening routine remembers its progress.** Per-day state (syncedStore `evening_routine`), saved top 3 with Edit and no duplicate tasks, Back to evening routine from the Diary, deep link opens today's evening entry, "You picked these last night" in Arrival.
+- [x] **WELL-6 Natural read-aloud voice.** Kokoro narration pre-rendered offline (`node scripts/render-narration.mjs`), played per block with highlight; tuned system voice as fallback; Settings > Focus > Read-aloud voice. Resolves Q-5 for read-aloud.
 
 ---
 
@@ -153,7 +167,12 @@ Order matters here: economy rules first, then games.
 - [x] **MOM-5 Activity log by date.** Done 2026-12-05. Grouped by day (map), newest first, day totals, sticky headers, "Show older" by 7 days.
 - [x] **MOM-6 More daily quests and weekly missions.** Done 2026-12-08. 20 daily, 9 weekly (1 or 2 a week), real-activity stats in `utils/rewardStats.js`, claims re-verified.
 - [x] **MOM-7 More achievement cards.** Done 2026-12-08. 55 badges in 9 groups, code-drawn emblems, collection filters, sort and next-up row.
+- [x] **MOM-8 Streak card comes alive + "since last time" reveal.** Card done 2026-12-10: flame flicker, heat-scaled glow, 7-day ember row, one-time ignite (`ignite` prop on `StreakCard`), reduced motion and hidden tab respected. Reveal done 2026-12-10: `components/momentum/Reveal.jsx` + `utils/revealRules.js`: streak ignite and count-up (first view of the day), XP ring fill with level-up bell, badge crates (max 3, then a grid), skippable, static summary under reduced motion, setting `momentum.reveals` (Settings > Sections > Reveal moments), sounds chestOpen, cardReveal, xpFill, levelUp, streakIgnite. Momentum page only, no coins.
+- [x] **MOM-9 Tighter Momentum top cards.** Done 2026-12-10. One flat three-column row; chips for today's XP (display only), next badge and next shop item; explainer moved to a tooltip; breakpoints 1180 / 700 / 520.
 - [x] **GAME-3 Camera you can move (garden and room).** Done 2026-12-08. Free rotation, pan, zoom, camera pill and keys, drag is not a click.
+- [x] **GAME-4 Remember the camera (garden and room).** Done 2026-12-10. `CameraRig` `persistKey`: view saved to localStorage (`game_camera_garden`, `game_camera_room`), validated and clamped on load, Reset goes home. Smoke 11 covers it.
+- [x] **GAME-5 Pressed-flower album (garden).** Done 2026-12-10, replaced by GAME-6 below.
+- [x] **GAME-6 Pick a flower into a basket, vase in the room.** Done 2026-12-10. Pick tool (key 4) and Basket tab replace Press and Album: a bloom goes into the basket as a vase, the plant regrows from Leafy (35% of its grow time), the vase is placed on the Cozy room floor (`?place=`, From your garden, put away). Old album pages migrate to the basket. No coins or seeds. Smoke 11 covers it.
 - [x] **STREAK-1 Streak freeze.**
 - [x] **STREAK-2 Welcome-back message and restart bonus.**
 - [~] **GAME-1 Cozy room builder.** First version done 2026-12-01 (`src/pages/CozyRoom.jsx`, `components/room/`). Next: swap in a CC0 model pack, more items, grow beyond two rooms. Format decided: 3D low-poly, fixed angled camera (D-24).

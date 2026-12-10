@@ -97,8 +97,8 @@ export const GameShell = ({ title, status, pausedTitle, offText, stage, toolbar,
                         {tabs.map(t => {
                             const Icon = t.icon;
                             return (
-                                <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-on' : ''} onClick={() => onTab(t.id)}>
-                                    {Icon && <Icon size={14} />} {t.label} {t.badge ? <span className="gm-dot">{t.badge}</span> : null}
+                                <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-on' : ''} title={t.label} onClick={() => onTab(t.id)}>
+                                    {Icon && <Icon size={14} className="gm-tab-ico" />}<span className="gm-tab-label">{t.label}</span>{t.badge ? <span className="gm-dot">{t.badge}</span> : null}
                                 </button>
                             );
                         })}

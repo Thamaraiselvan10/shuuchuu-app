@@ -30,6 +30,16 @@ export async function run({ runFlow }) {
         await page.getByRole('button', { name: 'Undo Read', exact: true }).waitFor();
         expect((await c.sql('SELECT COUNT(*) AS n FROM habit_logs'))[0].n === 1, 'check-in stored');
 
+        // HABIT-9: the visible button and the (aria-hidden) ring both check in and undo. Only the button has the name.
+        const undoBtn = page.getByRole('button', { name: 'Undo Read', exact: true });
+        expect(/Done|Undo/.test(await undoBtn.textContent()), 'button shows Done/Undo');
+        await page.locator('.hb-row .hb-check').click(); // the ring clears today
+        await page.getByRole('button', { name: 'Check in Read', exact: true }).waitFor();
+        expect((await c.sql('SELECT COUNT(*) AS n FROM habit_logs'))[0].n === 0, 'ring cleared the check-in');
+        await page.getByRole('button', { name: 'Check in Read', exact: true }).click(); // the button checks in again
+        await undoBtn.waitFor();
+        expect((await c.sql('SELECT COUNT(*) AS n FROM habit_logs'))[0].n === 1, 'button checked in again');
+
         // Archive from the details page
         await page.getByRole('button', { name: /After I pour my morning coffee/ }).click();
         await page.getByRole('button', { name: 'Habit actions' }).click();

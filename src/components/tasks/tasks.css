@@ -1141,8 +1141,26 @@
 }
 
 .tk-chip { display: inline-flex; align-items: center; gap: 6px; }
-.tk-chips-scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
-.tk-chips-scroll .tk-chip { flex-shrink: 0; }
+/* TASK-11: category chooser (wrapping grid, about three rows, vertical scroll) */
+.tk-cat { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tk-cat-find {
+    display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px;
+    border: 1px solid var(--tk-line-strong); border-radius: 999px;
+    background: var(--card-bg); color: var(--text-muted);
+}
+.tk-cat-find:focus-within { border-color: var(--primary-color); }
+.tk-cat-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-color); font: inherit; font-size: 13px; }
+.tk-cat-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 6px;
+    max-height: 124px; overflow-y: auto; overflow-x: hidden; padding: 2px;
+}
+.tk-cat-cell { min-width: 0; justify-content: flex-start; }
+.tk-cat-cell > svg, .tk-cat-cell > span:not(.tk-cat-name) { flex-shrink: 0; }
+.tk-cat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-cat-none { grid-column: 1 / -1; font-size: 13px; color: var(--text-muted); padding: 6px 2px; }
+@media (max-width: 480px) {
+    .tk-cat-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+}
 
 .tk-segmented {
     display: inline-flex;

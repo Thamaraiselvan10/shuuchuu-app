@@ -28,6 +28,67 @@
 Web app layout, for the porting session: `src/platform/index.js` is the web build of the platform API; `src/platform/web/` holds the browser database (`database.js`, same schema and triggers as `database.cjs`), `auth.js` and the sync engine (`sync/*.js`, ESM ports of `sync/*.cjs`). A change to `database.cjs`, `auth.cjs` or `sync/*.cjs` must be repeated there by hand. Mobile layout rules live in web-only files; desktop CSS is copied over unchanged.
 
 ## Entries
+### 2026-12-10 · FOCUS-9 (2/2) · Focus sound picker and volume
+- **What:** the Focus page music card now shows what plays: a status ("Playing", "Paused", "Starts with your session", "Can't play this file") with a soft pulsing dot, a Track select (Built-in group with "Soft rain (default)", Yours group for uploaded MP3s), a one-line description with a "Default" tag, and a volume slider with percent. Settings > Focus & breaks: "Focus sound" is a radio list of the four built-ins (tagged Built-in, no remove button) and the user's MP3s (Yours, removable with Undo), plus a "Music volume" row (disabled when music is off, reset with the group). Picking stores a reference only ({ id, name, type }).
+- **Files:** src/hooks/useMusicState.js, src/pages/Timer.jsx, src/components/focus/focus.css, src/components/settings/controls.jsx, src/components/settings/settingsRows.jsx, src/components/settings/settings.css, tests/smoke/flows/f04-focus.mjs, tests/smoke/flows/f13-settings.mjs.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** UI only; needs the FOCUS-9 (1/2) player from `services/sound.js`. Status comes from `onMusicState`.
+
+### 2026-12-10 · FOCUS-9 (1/2) · Built-in focus soundscapes
+- **What:** focus music no longer needs an uploaded file. Four built-in sounds are generated in WebAudio (Soft rain is the default, Brown noise, Warm drone, Lo-fi pad), loop forever with a silent seam (cross-faded noise loops, slow LFOs, timed layers scheduled ahead) and work offline. The user's own MP3s stay as extra choices. The player moved into `services/sound.js` (one AudioContext, a separate music bus with its own compressor, fades: in 1.6 s, pause 0.6 s, stop 1.2 s, swap 0.8 s). The `<audio>` element in Layout is gone; sound.js owns one lazy `Audio` for MP3s (faded with `element.volume`, not routed through WebAudio). `settings.currentTrack` is now a reference `{ id, name, type }` (no base64 src; old values migrate on load, no track becomes Soft rain), new `settings.musicVolume` (default 0.5, syncs), and removing the current MP3 falls back to Soft rain. play()'s idle-suspend timer never suspends while music is playing or paused. The two old bundled files (`/music/lofi.mp3`, `/music/piano.mp3`) are dropped from saved playlists.
+- **Files:** src/data/soundscapes.js, src/utils/focusMusic.js, src/services/soundscapes.js, src/services/sound.js, src/context/SettingsContext.jsx, src/utils/settingsSync.js (comment), src/layouts/Layout.jsx.
+- **Portable:** all of it (WebAudio only).
+- **Desktop-only:** none.
+- **Web notes:** needs a user gesture before the first sound in browsers (autoplay policy); start music from the Start button. Keep `currentTrack` as a reference only (device-only, never synced); `musicVolume` syncs. UI for the picker and volume follows in FOCUS-9 (2/2).
+
+### 2026-12-10 · HABIT-9 · Clear "Check in" button
+- **What:** people did not know the ring is the check-in control. Each Today habit row now has a bigger "Check in" pill button (36 px, habit colour tint) next to a smaller, quieter "Did more" chip. Done (or Did more) shows a tinted "Done"; hover or keyboard focus swaps it to "Undo" (clears today). Rest day: outline "Check in" (replaces the skip); "Did more" stays hidden as before. Weekly N-times habits use the same button (tooltip "This week: x of y"). The ring still checks in and undoes on click but is now `aria-hidden` with `tabIndex=-1`, so only the button carries the accessible name "Check in <title>" / "Undo <title>". "Not today" mini rows get a small "Check in" button (aria-label "Check in <title> anyway"). Tip copy updated.
+- **Files:** src/components/habits/HabitRow.jsx, src/components/habits/habits.css, src/pages/Habits.jsx, tests/smoke/flows/f06-habits.mjs, docs/phase-one/briefs/habits.md.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** CSS and JSX only, uses color-mix. No data change. Labels unchanged (ring hidden from assistive tech, button named).
+
+### 2026-12-10 · UI-6 · One themed scrollbar, journey strip fades/arrows
+- **What:** one thin, rounded, themed scrollbar for the whole app (`--scrollbar-thumb`, `--scrollbar-thumb-hover` in index.css; accent on hover/drag). Cause of the plain white bar: Chromium 121+ ignores `::-webkit-scrollbar` on any element that sets `scrollbar-width`/`scrollbar-color`; those overrides are removed (goals, momentum, notes toolbar, tasks). Goal journey strip: edge fades and round arrow buttons only on the sides that can scroll, centres "You are here" on load, centres the selected milestone without scrolling the page vertically.
+- **Files:** src/index.css, src/components/goals/JourneyPath.jsx, src/components/goals/goals.css, src/components/momentum/momentum.css, src/components/notes/notes.css, src/components/tasks/tasks.css.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** `@supports not selector(::-webkit-scrollbar)` fallback sets `scrollbar-width: thin` + `scrollbar-color` for Firefox. Uses color-mix. Never set scrollbar-width/scrollbar-color on single elements (except `none`).
+
+### 2026-12-10 · NOTE-14 · Notes list polish
+- **What:** the Notes list no longer scrolls sideways. Cause: a `<button>` row (display:flex, column) let its `.nt-row-top` child size to its max-content, so a long unbreakable title made the row wider than the list (and the list scrolled). Fix: row and children `min-width:0; max-width:100%`, `.nt-list`/`.nt-list-body` `min-width:0` and `overflow-x:hidden`, long links in previews wrap (`.nt-url`). Row layout: title first (ellipsis, full title as tooltip), then sketch icon, pin, date; snippet 2 lines; labels in one clipped line. The colour bar is one `::before` on rows and board cards. Search and quick capture share one quiet field style (no dashed border); placeholder "Quick capture to Inbox", an Enter hint appears while typing. Resurface card and banners: min-width 0, title ellipsis, 2-line snippet.
+- **Files:** src/pages/Notes.jsx (NoteRow, capture field), src/components/notes/notes.css, tests/smoke/flows/f08-notes.mjs.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** CSS only plus small JSX. Uses color-mix and scrollbar-gutter. No data change.
+
+### 2026-12-10 · HABIT-8 · Calmer habit check-in
+- **What:** the Today habit row has one primary action: a 48 px check ring (tap = the tiny version) whose outer arc is habit strength, in the habit colour at reduced chroma. Done: the disc fills and the check draws itself (320 ms), faint tint, and the line becomes "+1 vote · someone who <identity>". Did more: a small up dot on the ring and a quiet "Did more" chip (click again = back to a normal check-in). Missed yesterday: dashed ring and a muted line (no amber). Rest day: moon in the ring plus badge. Line 2 wraps ("Tiny: ... · After I <cue>"). Streak is a muted flame, weekly habits show week dots. "Not today" rows show "Next: Thu". The two big pills, the amber nag and the solid colours are gone.
+- **Files:** src/components/habits/HabitRow.jsx (new StrengthRing; StrengthMeter export kept), src/components/habits/habits.css (row, ring, chip, responsive, reduced motion), src/pages/Habits.jsx (tip copy, nextDueLabel).
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** no data-model change. Aria labels (Check in / Undo <title>, aria-pressed) unchanged; the done row keeps the cue sentence in a visually hidden span. Sound unchanged (habitCheck in Habits.jsx; undo is silent). Uses CSS color-mix.
+
+### 2026-12-10 · MOM-9 · Tighter Momentum top cards
+- **What:** the three top cards (Level, Coins, Show-up streak) are one flat three-column grid, so none sets the height for another and there is no dead space. Level card: smaller emblem (104 px) and a footer with two chips ("Today +N XP", "Next badge: <name> n/m"). Coins card: footer chip "Saving for: <item> · ~N days"; the daily-limit text is short, the full sentence is in its title. Streak card: the long explainer moved into a tooltip on "Streak freezes"; only the "You missed yesterday" line shows inline. At 1180 px or less the Level card spans the row and the other two sit side by side; at 700 px or less one column; the Level card stays a row until 520 px. `.mo-page` gets `width: 100%` so the page shrinks in small windows.
+- **Files:** src/components/momentum/MomentumParts.jsx (LevelCard, CoinsCard, StreakCard), src/components/momentum/momentum.css, src/pages/Momentum.jsx.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** "Today +N XP" is the sum of today's ledger `xp` for display only; it never writes a reward (rule 5). Nothing changed in the reward engine. `.mo-hero-side` is gone.
+
+### 2026-12-10 · GAME-6 follow-up · Game side-panel tabs fit the panel
+- **What:** the Seeds | Shop | Almanac | Basket bar (and the Cozy Room's two tabs) no longer overflow: equal-width segments that shrink, labels ellipsize, the icon hides when the panel is narrower than 300 px (container query), the count badge stays. No horizontal scroll.
+- **Files:** src/components/game/GameShell.jsx (label in a span, title tooltip), src/components/game/game.css.
+- **Portable:** all of it. **Desktop-only:** none.
+
+### 2026-12-10 · GAME-6 · Pick a flower into a basket, vase in the Cozy room (replaces the GAME-5 album)
+- **What:** the album is gone. A bloom is picked (toolbar tool "Pick", key 4, or Basket tab > "Ready to pick" > Pick): the plant steps back to Leafy (35% of its grow time banked) and blooms again later; the picked flower goes into the Basket tab as a vase. "Put in a vase in your room" opens `/momentum/room?place=<rowId>` and starts placing it; vases live under "From your garden" in the room's Your things tab and can be put away, floor placement only, no basket cap. Rare colour is about 1 in 10 (hash of plant id + pick number). Pressed flowers from the old album migrate into the basket (ids `press:<plantId>`, idempotent). No coins, no seeds.
+- **Files:** src/utils/gardenPick.js (new; replaces gardenAlbum.js), src/utils/gardenGrowth.js (header), src/services/gardenService.js (`pick`, `basket`, `migrateAlbum`), src/data/roomItems.js (`roomItem()` incl. synthetic vase items), src/utils/roomGrid.js, src/pages/CozyRoom.jsx (`?place=`, From your garden), src/components/room/RoomScene.jsx + Furniture.jsx (Vase model), src/components/garden/Plants.jsx (exports Flower, Cyl), src/pages/CozyGarden.jsx, src/components/garden/garden.css, src/components/game/game.css (`gm-section`), tests/smoke/flows/f11-momentum.mjs. Deleted: Album.jsx, PressedFlower.jsx, gardenAlbum.js.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** a vase is a `room_items` row with `item_id` `vase:<species>` or `vase:<species>:rare` (id `pick:<plantId>:<n>`), so it syncs with the room. `garden_plants.gathered` now counts picks. `syncedStore` keeps `garden_album` (and its merger) as a legacy read-only key so both PCs migrate; do not remove it. The vase model uses three's `LatheGeometry`; `Flower` is shared with the garden plants.
+
 
 <!-- New entries go here, newest first. Template:
 
@@ -38,6 +99,90 @@ Web app layout, for the porting session: `src/platform/index.js` is the web buil
 - **Desktop-only:** the parts behind Electron, with what to do on the web.
 - **Web notes:** anything else the porting session must know (schema change, new setting key, migration).
 -->
+
+### 2026-12-10 · DIARY-9 · Diary PIN offers between PCs
+- **What:** a PC that cannot upload its diary PIN (the cloud holds another PC's vault) now publishes it as a sealed "offer"; the other PC shows "Your other PC uses a different diary PIN" with a PIN box (banner and Can't-open panel), re-locks its entries with that PIN, and its vault replaces the older cloud one. The Can't-open panel also says to open Shuuchuu once on the PC where the entry was written.
+- **Files:** sync/diary.cjs, sync/index.cjs, preload.js, src/platform/index.js, src/pages/Diary.jsx, src/components/diary/VaultModal.jsx (SyncedPinForm hint), src/components/diary/diary.css (.dy-hint), scripts/check-sync-engine.mjs (section 5c).
+- **Portable:** Diary.jsx, VaultModal.jsx, diary.css (syncedVault = status.vaultConflict || status.vaultOffer; live via onSyncStatus; adoptSynced passes { adopted: rec.source } to resolveVaultConflict and then sync.now()).
+- **Desktop-only:** sync/diary.cjs (offer = app_meta row `diary_vault_offer:<device_id>`, value sealed with the passphrase key; `vaultOffer()`, local-wins override `sync_state.vault_local_wins`, judgeVault result `mine`), sync/index.cjs (status.vaultOffer, getVaultConflict returns { ...vault, source }, resolveVaultConflict(opts)), preload.js. On the web keep the same rules in the browser engine.
+- **Web notes:** no schema change and no cloud migration (the offer is an ordinary app_meta row; older builds keep it as sealed text). Rule 9: nothing but the envelope leaves the device.
+
+### 2026-12-10 · GOAL-5 · Goal cover banners
+- **What:** every goal has a cover that is the background of the goal header card on the detail page (soft theme-made scrim keeps icon, title, why and chips readable) and a slim crop at the top of each goal card. 12 built-in code-drawn landscapes (Mountain path, Sunrise, First sprout, River valley, Starry night, Paper leaves, Quiet dunes, Pine mist, Still lake, Terraces, Above the clouds, Open sea) that follow light/dark and the accent colour. A goal with no chosen cover gets one picked from its id. "Cover" button on the header opens a picker: presets, "Upload your own image" (resized to at most 1600x900 and compressed to WebP/JPEG of 200 KB or less in the renderer; non-images and anything still too big get a gentle toast), focal-point slider, "Remove cover".
+- **Files:** database.cjs (**schema**), sync/coerce.cjs and sync/cloud.cjs (**sync**), docs/phase-one/migrations/2026-12-10_goal_covers.sql + SUPABASE_SETUP.md (cloud), src/data/goalCovers.js, src/utils/coverImage.js, src/components/goals/GoalCover.jsx, CoverPicker.jsx, GoalCard.jsx, goals.css (`gl-cover-art`, `gl-hero-scrim`, `gl-cp-`, `--cv-*` tokens), src/pages/GoalDetails.jsx, scripts/check-sync-engine.mjs, tests/smoke/flows/f05-goals.mjs
+- **Portable:** all of the React, CSS and utils (no Electron calls; saved through the existing `goalService.updateGoal`).
+- **Desktop-only (repeat in src/platform/web/):** `database.cjs` adds `goals.cover TEXT` and `goals.cover_pos INTEGER` to the goals migration list (backups use SELECT *, so they follow). `sync/coerce.cjs` adds `cover_pos` to the goals BIGINT list. `sync/cloud.cjs` push: if the cloud rejects a goals push naming `cover`/`cover_pos`, retry without those two columns and remember it until restart.
+- **Web notes:** the cloud columns need the one-time SQL in `docs/phase-one/migrations/2026-12-10_goal_covers.sql` (not applied by the developer; the owner runs it in the Supabase SQL editor). Until it runs, covers stay on the device and nothing else is affected. Uploaded covers are data URLs (200 KB cap) inside the goals row.
+
+### 2026-12-10 · WELL-6 · Natural read-aloud voice (Wellness articles)
+- **What:** "Read aloud" now plays pre-rendered narration (Kokoro voice `af_heart`) for the 20 fixed articles, block by block with the same highlight. Any block without a clip, or with the system voice chosen, uses a tuned Windows voice: voices ranked (natural/neural, local, en-IN/US/GB first), read sentence by sentence, 250 ms paragraph pauses, rate x0.95. New setting Settings > Focus > "Read-aloud voice" (Natural | System). Resolves PLAN Q-5.
+- **Files:** src/components/wellness/ArticleReader.jsx, src/services/narration.js (new), src/data/narration.js (generated manifest), public/narration/*.ogg (generated clips), scripts/render-narration.mjs (new, dev-only), src/context/SettingsContext.jsx, src/components/settings/settingsRows.jsx
+- **Portable:** all of it (clips are static files, one `<audio>` element, no Electron).
+- **Desktop-only:** none.
+- **Web notes:** new setting `wellness.voice` ('natural' | 'system', default 'natural'; synced like the rest of `wellness`). Copy `public/narration/` and `src/data/narration.js` as is; the clip URL uses `import.meta.env.BASE_URL`. Re-run `node scripts/render-narration.mjs` (see its header) after editing an article; a clip whose text length no longer matches is ignored and the system voice reads that block.
+
+### 2026-12-10 · GAME-5 · Pressed-flower album (Cozy garden) (replaced by GAME-6)
+- **What:** a bloomed flower can be pressed into a keepsake album: toolbar tool "Press" (key 4, click a bloom) or the new Album tab ("Ready to press" list, "Press this flower"). The plant stays in the garden; pressing pays no coins and gives no seeds; one press per plant (`garden_plants.gathered`). Album pages are code-drawn pressed flowers per species (rare colour, about 1 in 10 by plant-id hash, gets a warm shift and sparkle). Soft `goalStep` sound.
+- **Files:** src/utils/gardenAlbum.js (new), src/components/garden/Album.jsx + PressedFlower.jsx (new), src/components/garden/garden.css (`gd-album-`, `gd-pressed`), src/services/gardenService.js (`getAlbum`, `press`), src/services/syncedStore.js (`garden_album` key + union merger), src/pages/CozyGarden.jsx, tests/smoke/flows/f11-momentum.mjs
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** album lives in syncedStore key `garden_album` (`app_meta` row `state:garden_album`, union by page id on conflict, cap 300). Uses the existing `garden_plants.gathered` column, already synced (coerce.cjs); no schema change. Rare colour is not yet shown on the 3D plants, only in the album.
+
+### 2026-12-10 · MOM-8 · "Since last time" reveal on Momentum
+- **What:** opening Momentum can play a calm, skippable queue: the streak lights and counts up (first view of the day), the level ring fills with a "+N XP" chip (level-up holds a bell), and each new badge comes out of a code-drawn crate (lid lifts, glow, the card rises and flips by rarity; max 3 crates, then an "and N more" grid). Click, Esc, Enter or "Skip all" skips; reduced motion gets one static summary. Waits while Arrival, the Welcome/tour or the Session End card is open. Plays on the Momentum page only. Presentational: no coins.
+- **Files:** src/components/momentum/Reveal.jsx (new), src/utils/revealRules.js (new), src/pages/Momentum.jsx (plans once on load; replaces the 2.5 s mark-seen when reveals are on), src/components/momentum/momentum.css (`mo-reveal-`, `mo-crate-`), src/data/soundKit.js (chestOpen, cardReveal, xpFill, levelUp, streakIgnite, all category wins), src/services/rewardService.js (`markBadgesSeen(ids?)`), src/context/SettingsContext.jsx (`momentum.reveals`, default true), src/components/settings/settingsRows.jsx (row "Reveal moments"), tests/smoke/lib.mjs + flows/f11-momentum.mjs
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** device-only "seen" markers in localStorage `momentum_streak_seen_day` and `momentum_xp_seen` (first ever look sets the XP baseline silently). Badge seen flag still lives in `reward_badges.seen`. Sounds only through services/sound.js. No schema change.
+
+### 2026-12-10 · MOM-8 · The streak card comes alive
+- **What:** on Momentum the streak card has a slow flame flicker and a soft amber glow that grows with the streak length, plus a 7-day ember row (shown-up days warm dots, frozen days ice, today ringed and breathing until you show up). A one-time 600 ms ignite plays when today flips to shown up, or when the `ignite` prop goes true (for the later "since last time" reveal). Static under reduced motion, paused while the tab is hidden.
+- **Files:** src/components/momentum/MomentumParts.jsx (`StreakCard`: new props `activeDays`, `frozenDays`, `ignite`, `displayStreak`), src/components/momentum/momentum.css, src/pages/Momentum.jsx
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** CSS animation only; uses `useTabVisible` from components/game/GameShell. No schema or setting change.
+
+### 2026-12-10 · GAME-4 · The garden and room remember the camera
+- **What:** in the Cozy garden and Cozy room the zoom and camera position are saved, so returning to the page (or restarting the app) shows the same view. Reset view goes home and saves home. A bad or out-of-range save is clamped to the current limits and bounds, or ignored, so it can never hide the scene.
+- **Files:** src/components/game/scene/CameraRig.jsx (`persistKey` prop, `fitSavedView`), src/components/garden/GardenScene.jsx, src/components/room/RoomScene.jsx, tests/smoke/flows/f11-momentum.mjs
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** stored in localStorage `game_camera_garden` / `game_camera_room` ({v:1,pos,target}), device-only on purpose (the right zoom depends on the screen, so not syncedStore). No schema or setting change.
+
+### 2026-12-10 · NOTE-13 · Spellcheck setting (off by default)
+- **What:** red spelling underlines in Notes and Diary are now off by default. One switch, Settings > General > "Underline spelling mistakes" (`writing.spellcheck`), turns them on, and it changes live with no reload. It covers the note and diary editor bodies, note and entry titles, the check-in box, label and task inputs in Notes, and the quick-capture window. No right-click suggestions.
+- **Files:** src/utils/spellcheck.js (new: `readSpellcheck`, `useSpellcheck`), src/context/SettingsContext.jsx (default, merge, `shuuchuu:settings` event after each save), src/components/settings/settingsRows.jsx, src/components/notes/NoteEditor.jsx, src/components/notes/CaptureBox.jsx, src/components/notes/SortInbox.jsx, src/pages/Notes.jsx, src/pages/Diary.jsx
+- **Portable:** all of it.
+- **Desktop-only:** the capture window has no providers, so it reads `app-settings` from localStorage; leave it out on the web.
+- **Web notes:** new setting key `writing.spellcheck` (synced with the other settings, not device-only). Browsers draw their own squiggles; the `spellcheck` attribute is what turns them off.
+
+### 2026-12-10 · GOAL-4 · Goals use the app's date and estimate controls
+- **What:** Goals no longer use plain browser controls. The goal target date, milestone start and due dates, and a step's due date use the shared date picker (month grid, shortcuts). A step's estimate is a chip that opens the shared "..." menu (15m to 1 day, Custom..., Not sure). Dates are still saved as the same calendar day (goal 12:00, milestone 12:00, step 17:00 local), so existing data reads back unchanged.
+- **Files:** src/components/goals/EstimateChip.jsx (new), GoalWizard.jsx, MilestoneModal.jsx, MilestonePanel.jsx, goals.css, src/components/tasks/EstimatePicker.jsx (exports `ESTIMATE_PRESETS`, `formatEstimate`)
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** none; no schema or setting change.
+
+### 2026-12-10 · TASK-11 · Category chooser (no sideways scroll)
+- **What:** picking a category in New task (and in "Create a task from this note") no longer scrolls sideways. Categories sit in a wrapping grid capped at about three rows with vertical scroll, a "Find a category" filter appears above 8 categories, arrow keys move the choice (radiogroup), "New" is the last cell, and the selected chip is kept in view.
+- **Files:** src/components/tasks/CategoryChooser.jsx (new), src/components/tasks/tasks.css (`tk-cat-*`; `.tk-chips-scroll` removed), src/components/tasks/NewTaskModal.jsx, src/components/notes/NoteTasksPanel.jsx
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** one extra 480px rule narrows the grid cells for phones.
+
+### 2026-12-10 · WELL-5 · Evening routine remembers its progress
+- **What:** the Wellness evening routine no longer restarts. Progress is kept per day (`evening_routine` via syncedStore): tomorrow's top 3 show as a saved list with Edit (renames the same tasks, no duplicates; removed lines go back to the list), the review and breathing steps tick when done (review is read from today's evening diary entry, breathing from today's 4-7-8 log), and "Finish for tonight" shows a "Day closed. Tomorrow: ..." summary and calls `dayRitual.markDayClosed` (XP and badges only, no coins). Tasks keep the 'Inbox' category. Breathing returns to the routine. The Diary shows "Back to evening routine" when opened from it, and `/diary?new=evening` opens today's existing evening entry instead of creating another. The next morning's Arrival (begin mode) says "You picked these last night".
+- **Files:** src/utils/eveningRoutine.js (new), src/services/eveningRoutine.js (new), src/services/syncedStore.js (`evening_routine` added to SYNCED_KEYS), src/components/wellness/EveningRoutine.jsx, src/components/wellness/wellness.css, src/pages/Wellness.jsx, src/pages/Diary.jsx, src/components/diary/diary.css, src/components/arrival/Arrival.jsx, src/components/arrival/ArrivalBeats.jsx, tests/smoke/flows/f10-wellness.mjs
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** no schema change. New synced key `evening_routine` (app_meta row `state:evening_routine`); add it to the web SYNCED_KEYS too. Builds on the DIARY-8 changes to Diary.jsx.
+
+### 2026-12-10 · FOCUS-8 · Session-end card shows on every page
+- **What:** the session-end card is now portalled to `document.body` and sits above every modal, task window and sheet (z-index 4600), so it is no longer hidden behind them or by the wind-down filter. Esc and Tab go to the card, not an underlying modal. The 10-minute auto-fold only counts while the window is visible and focused. Ending a session on /focus and then leaving the page folds the card to the header chip instead of losing it.
+- **Files:** src/components/focus/SessionEnd.jsx, src/components/focus/focus.css, src/components/Modal.jsx (new `pushLayer`/`popLayer` exports), src/layouts/Layout.jsx, tests/smoke/flows/f04-focus.mjs
+- **Portable:** all of it.
+- **Desktop-only:** none (the focus check uses `document.hasFocus()`, which also works in a browser).
+- **Web notes:** no schema or setting change.
 
 ### 2026-12-08 · MOM-7 · 55 achievement cards with code-drawn emblems
 - **What:** badges grew from 23 to 55 in 9 groups (Focus, Tasks, Habits, Goals, Notes and Diary, Wellness, Consistency, Explorer, Seasonal). Each card has a code-drawn monoline SVG emblem (no emoji), a one-line "how", and a progress bar with "x of y" while locked. Collection view: status tabs, group chips, sort (Nearly done, Rarity) and a "Next up" row of the 3 closest badges. The Profile shelf shows emblems too. XP only. Stats are computed in one pass (`computeAll`, about 130 ms for a very heavy history).
@@ -87,6 +232,13 @@ Web app layout, for the porting session: `src/platform/index.js` is the web buil
 - **Portable:** all of it.
 - **Desktop-only:** none.
 - **Web notes:** stored formats are unchanged. Under 640 px it is still a bottom sheet.
+
+### 2026-12-10 · DIARY-8 · Diary blank entries: data-loss guard and sync recovery
+- **What:** An entry this PC cannot open (locked with another PIN, or its key has not arrived) now opens a read-only "Can't open this entry on this PC" panel instead of a blank editor, shows a lock and "Locked with another PIN" in the timeline, and is never saved over or deleted by clicking away (it used to look empty and get erased, and the delete synced everywhere). If sync replaces the diary vault while the diary is unlocked, the diary locks and asks for the new PIN ("Your diary PIN changed on another device"). Encrypted entries with no vault yet show a banner with Sync now (and hide Protect). The "Enter the PIN from your other device" form is now in a top banner and on the panel, not only behind the gear. Release note: entries that were edited while they showed blank (before this fix) cannot be recovered without a backup.
+- **Files:** src/services/diaryService.js (`assertOpenable`, guarded `save`/`delete`, error code `DIARY_LOCKED_ENTRY`), src/services/diaryVault.js (`vaultPrint`, `unlockedFor`, `useKey(key, record)`), src/pages/Diary.jsx, src/components/diary/LockScreen.jsx, VaultModal.jsx (`SyncedPinForm`), diary.css, **database.cjs** (SYNC_TABLES: `diary_vault` now listed before `diary_entries`), **sync/pull.cjs** (a vault delete is applied after the page's entries), scripts/check-sync-engine.mjs, tests/smoke/flows/f09-diary.mjs
+- **Portable:** all of the renderer files above.
+- **Desktop-only:** none.
+- **Web notes:** **sync/database change, repeat it by hand in `src/platform/web/`:** (1) in the web `database.js` SYNC_TABLES put `diary_vault` before `diary_entries`; (2) in the web `sync/pull.js` apply live `diary_vault` rows first, then the other tables, and apply `diary_vault` rows with `deleted_at` only after the entries of the same page (otherwise a vault delete is skipped while entries are still encrypted). No schema change.
 
 ### 2026-12-08 · DIARY-7 · Diary as a real journal (PDF)
 - **What:** Diary "Export" gains a Journal (.pdf) format (now the default) with scopes This entry, This month, This year, Everything and a Date range, plus a "Print-friendly" toggle (white paper, no ruled lines). Cover (title, name, date range, drawn illustration), then one entry per page on cream ruled paper with a red margin line, a handwritten date (Caveat), the drawn mood face, title, feelings and tags, the text on the lines, stickers where they sit (rotated, white die-cut edge), page numbers; long entries flow on. Only while unlocked; locked entries are never exported; text goes to the hidden PDF window over IPC and only the saved file is written (no temp file, no network).

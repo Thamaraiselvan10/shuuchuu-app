@@ -32,6 +32,7 @@ Make progress **visible and a little delightful**, without turning work into a s
 ## Page layout (/momentum)
 
 1. Hero: **Level card** (hex emblem + XP ring, title, XP to next title) · **Coins** (balance, today vs cap) · **Show-up streak** (freezes as ice cubes, buy one).
+   MOM-9: the three cards are one flat row (1.35fr / 1fr / 1.15fr) with footer chips: Level ("Today +N XP", "Next badge: name n/m"), Coins ("Saving for: item · ~N days"). At 1180 px or less the Level card takes the full row; at 700 px or less one column.
 2. Welcome-back banner (only on the day it applies).
 3. **Today's quests** (3) + **This week** (1), claim buttons · **Activity log** grouped by day, integrity badge.
 4. **Reward timeline** across Momentum, Diary stickers, Cozy room and Garden; non-live items marked Soon.
@@ -39,3 +40,7 @@ Make progress **visible and a little delightful**, without turning work into a s
 6. **How rewards work** (folded).
 
 Elsewhere: coin + level pill in the header, Momentum in the sidebar (with a dot count of new badges), Profile achievements shelf shows collected cards, Dashboard "Close your day" counts toward the Clean Close badge.
+
+## Places: Room note (GAME-6)
+
+Flowers picked in the garden arrive in the Cozy room as vases ("From your garden" in Your things). They cost and earn nothing, so they never touch the coin economy; the Room never prices or sells them.

@@ -28,6 +28,28 @@ export async function run({ runFlow }) {
         await page.getByRole('button', { name: /Resume|Play/ }).first().waitFor();
         await page.getByRole('button', { name: 'Close', exact: true }).click();
         await pause.waitFor({ state: 'detached' });
+
+        // WELL-5: evening routine keeps its progress across a trip to the Diary, and never duplicates tasks
+        await c.go('/wellness?winddown=1');
+        const dlg = page.getByRole('dialog');
+        await dlg.getByLabel('Top 1 for tomorrow').waitFor();
+        await dlg.getByLabel('Top 1 for tomorrow').fill('Smoke top one');
+        await dlg.getByLabel('Top 2 for tomorrow').fill('Smoke top two');
+        await dlg.getByRole('button', { name: 'Save for tomorrow' }).click();
+        await dlg.getByTestId('evening-saved').waitFor();
+        await dlg.getByRole('button', { name: /Open in Diary/ }).click();
+        await page.getByTestId('diary-back-routine').waitFor();
+        await page.getByTestId('diary-back-routine').click();
+        await page.getByRole('dialog').getByTestId('evening-saved').waitFor({ timeout: 8000 });
+        await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
+        await page.getByRole('dialog').getByLabel('Top 2 for tomorrow').fill('Smoke top two edited');
+        await page.getByRole('dialog').getByRole('button', { name: 'Update the list' }).click();
+        await page.getByRole('dialog').getByTestId('evening-saved').waitFor();
+        await sleep(400);
+        const tk = await c.sql("SELECT title, category FROM tasks WHERE title LIKE 'Smoke top%'");
+        expect(tk.length === 2 && tk.every(t => t.category === 'Inbox') && tk.some(t => t.title === 'Smoke top two edited'), `top 3 saved once and edited in place (got ${JSON.stringify(tk)})`);
+        const ev = await c.sql("SELECT id FROM diary_entries WHERE entry_type = 'evening'");
+        expect(ev.length === 1, `one evening entry (got ${ev.length})`);
         await c.assertClean('wellness');
     });
 }

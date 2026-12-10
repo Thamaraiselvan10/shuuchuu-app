@@ -33,6 +33,21 @@ export async function run({ runFlow }) {
         const pdf = await waitForPdf(c.tmp, 'Meeting notes.pdf');
         expect(pdf.size > 2000, `note PDF has content (${pdf.size} bytes)`);
 
+        // NOTE-14: a very long title truncates and never makes the list scroll sideways
+        const LONG = 'recovery code : M767-LDWZ-AB12-CD34-EF56-GH78-JK90-LM12-NP34-QR56';
+        await page.getByPlaceholder('Title').fill(LONG);
+        await page.locator('.ProseMirror').click();
+        await page.keyboard.press('Control+End');
+        await page.keyboard.type(' AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA https://example.com/some/very/long/path/that/keeps/going/and/going?x=1234567890123456789012345678901234567890');
+        await sleep(1200);
+        const fit = await page.evaluate(() => {
+            const b = document.querySelector('.nt-list-body');
+            const t = [...document.querySelectorAll('.nt-row-title')].find((e) => e.textContent.startsWith('recovery code'));
+            return { over: b.scrollWidth - b.clientWidth, cut: t ? t.scrollWidth > t.clientWidth : null };
+        });
+        expect(fit.over <= 1, `notes list does not scroll sideways (overflow ${fit.over}px)`);
+        expect(fit.cut === true, 'long note title is truncated with an ellipsis');
+
         // Quick capture window (opened through the test hook instead of the global hotkey)
         await page.evaluate(() => window.electronAPI.invoke('test-show-capture'));
         let cap;

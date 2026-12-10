@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { startOfWeek, format, getDay } from 'date-fns';
+import { startOfWeek, format, getDay, addDays } from 'date-fns';
 import { Plus, BookOpen, ChevronDown, Play, RotateCcw, X } from 'lucide-react';
 import { useHabits } from '../context/HabitsContext';
 import { useToast } from '../context/ToastContext';
@@ -9,7 +9,7 @@ import { useSettings } from '../context/SettingsContext';
 import HabitRow from '../components/habits/HabitRow';
 import HabitBuilder from '../components/habits/HabitBuilder';
 import { HabitIdeasRow, HabitIdeaReader } from '../components/habits/HabitIdeas';
-import { TIME_OF_DAY, dayKey, milestoneFor, scheduleLabel, strugglingHabits } from '../utils/habitInsights';
+import { TIME_OF_DAY, dayKey, milestoneFor, scheduleLabel, scheduleOf, strugglingHabits } from '../utils/habitInsights';
 import '../components/tasks/tasks.css';
 import '../components/goals/goals.css';
 import '../components/wellness/wellness.css';
@@ -25,6 +25,16 @@ import SproutIcon, { HabitGlyph } from '../components/SproutIcon';
  */
 
 // SYNC-2: habits_intro_seen, habits_ideas_collapsed and habits_cards_hidden follow the person (syncedStore); open lists stay local.
+// HABIT-8: "Next: Thu" for a habit that is not due today.
+const nextDueLabel = (h) => {
+    const s = scheduleOf(h);
+    if (s.type === 'weekly') return null;
+    for (let i = 1; i <= 7; i++) {
+        const d = addDays(new Date(), i);
+        if (s.days.has(getDay(d))) return `Next: ${format(d, 'EEE')}`;
+    }
+    return null;
+};
 const read = readPref;
 const write = (key, value) => writePref(key, value, key === 'habits_cards_hidden' ? {} : undefined);
 
@@ -272,8 +282,8 @@ const Habits = () => {
                         {groups.length > 0 && !hidden.actionsTip && (
                             <div className="hb-tip" role="note">
                                 <span>
-                                    <strong>Check in</strong> when you did the two-minute version. That's enough, and it keeps your streak.{' '}
-                                    <strong>Did more</strong> is for good days when you did the full version. Both count; Did more just shows you went further.
+                                    Press <strong>Check in</strong> (or tap the circle) when you did the tiny version. That's enough, and it keeps your streak. The ring around the circle shows how strong the habit is getting.{' '}
+                                    <strong>Did more</strong> is for good days when you went further. Both count.
                                 </span>
                                 <button type="button" className="tk-icon-btn" onClick={() => setHidden(p => ({ ...p, actionsTip: true }))} aria-label="Got it"><X size={15} /></button>
                             </div>
@@ -310,8 +320,9 @@ const Habits = () => {
                                     <li key={h.id} className={`hb-mini gl-c-${h.color || 'teal'}`}>
                                         <button type="button" onClick={() => open(h)}>
                                             <span><HabitGlyph emoji={h.emoji} size={15} /></span> {h.title}
-                                            <em>{h.stats.unit === 'week' ? `${h.stats.week.done}/${h.stats.week.target} this week ✓` : scheduleLabel(h)}</em>
+                                            <em>{h.stats.unit === 'week' ? `${h.stats.week.done}/${h.stats.week.target} this week ✓` : (nextDueLabel(h) || scheduleLabel(h))}</em>
                                         </button>
+                                        <button type="button" className="hb-mini-check" onClick={() => check(h)} aria-label={`Check in ${h.title} anyway`}>Check in</button>
                                     </li>
                                 ))}
                             </Collapsible>

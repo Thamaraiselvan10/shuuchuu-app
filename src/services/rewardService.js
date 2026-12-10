@@ -456,7 +456,10 @@ export const rewardService = {
         return rows.map(r => ({ ...BADGES.find(b => b.id === r.badge_id), unlocked_at: r.unlocked_at })).filter(b => b.id);
     },
 
-    markBadgesSeen: () => dbQuery('UPDATE reward_badges SET seen = 1 WHERE seen = 0'),
+    /** No ids: every unseen badge. With ids (the reveal, MOM-8): just those. */
+    markBadgesSeen: (ids) => (Array.isArray(ids) && ids.length
+        ? dbQuery(`UPDATE reward_badges SET seen = 1 WHERE seen = 0 AND badge_id IN (${ids.map(() => '?').join(',')})`, ids)
+        : dbQuery('UPDATE reward_badges SET seen = 1 WHERE seen = 0')),
 
     /** ANTI-5: recompute every device's chain. Returns { ok, rows, brokenAt }. */
     verify: async () => {

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Circle, Plus, X, Search, ArrowLeft, ListPlus } from 'lucide-react';
 import DateTimePicker from '../DateTimePicker';
 import EstimatePicker, { resolveEstimate } from '../tasks/EstimatePicker';
-import CategoryIcon from '../CategoryIcon';
+import CategoryChooser from '../tasks/CategoryChooser';
 import { iconForName, DEFAULT_CATEGORY_ICON } from '../../data/categoryIcons';
 import { syncedStore } from '../../services/syncedStore';
 
@@ -138,14 +138,7 @@ const NoteTasksPanel = ({ note, tasks, selectionText, onClose, onLink, onUnlink,
                     <input className="gl-input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} aria-label="Task title"
                         placeholder="What is the task?" autoFocus onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); create(); } }} />
                     <div className="tk-field-label">Category</div>
-                    <div className="tk-chips tk-chips-scroll" role="radiogroup" aria-label="Category">
-                        {categories.map((c) => (
-                            <button key={c.name} type="button" role="radio" aria-checked={category === c.name}
-                                className={`tk-chip tk-chip-cat ${category === c.name ? 'is-selected' : ''}`} onClick={() => setCategory(c.name)}>
-                                <CategoryIcon value={c.icon} category={c} size={18} /> {c.name}
-                            </button>
-                        ))}
-                    </div>
+                    <CategoryChooser categories={categories} value={category} onChange={setCategory} iconSize={18} />
                     <div className="nt-tp-newcat">
                         <input className="gl-input" value={newCat} onChange={(e) => setNewCat(e.target.value)} maxLength={30}
                             placeholder={categories.length ? 'Or a new category' : 'Name a category first'} aria-label="New category name"

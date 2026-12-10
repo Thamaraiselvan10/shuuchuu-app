@@ -4,7 +4,7 @@ import { differenceInCalendarDays, format, formatDistanceToNowStrict, isToday, p
 import {
     Inbox, FileText, PenTool, Archive, Trash2, Tag, Plus, Search, LayoutList, LayoutGrid, Pin, PinOff, Palette, Link2,
     Maximize2, Minimize2, ArchiveRestore, RotateCcw, ArrowLeft, X, Keyboard, Mic, Sparkles, ChevronDown, Pencil, Check,
-    Target, CheckSquare, CalendarDays, CornerDownLeft, FileDown,
+    Target, CheckSquare, CalendarDays, FileDown,
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -127,6 +127,7 @@ const Notes = () => {
     const { tasks, addTask } = useTasks();
     const { goals } = useGoals();
     const { settings, updateSettings } = useSettings();
+    const spell = settings.writing?.spellcheck === true; // NOTE-13
     const hotkey = settings.notes?.captureHotkey || DEFAULT_CAPTURE_HOTKEY;
 
     const [notes, setNotes] = useState([]);
@@ -511,9 +512,9 @@ const Notes = () => {
             <li>
                 <button type="button" className={`nt-row ${selectedId === n.id ? 'is-on' : ''} ${n.color ? `nt-c gl-c-${n.color}` : ''}`} onClick={() => select(n.id)}>
                     <span className="nt-row-top">
-                        {n.pinned ? <Pin size={12} className="nt-row-pin" /> : null}
-                        {n.kind === 'sketch' && <PenTool size={12} className="nt-row-kind" />}
-                        <span className="nt-row-title"><Highlight text={n.title || 'Untitled'} q={search.trim()} /></span>
+                        <span className="nt-row-title" title={n.title || 'Untitled'}><Highlight text={n.title || 'Untitled'} q={search.trim()} /></span>
+                        {n.kind === 'sketch' && <PenTool size={12} className="nt-row-kind" aria-hidden="true" />}
+                        {n.pinned ? <Pin size={12} className="nt-row-pin" aria-label="Pinned" /> : null}
                         <span className="nt-row-date">{ago(n.updated_at)}</span>
                     </span>
                     {n.plain_text ? <span className="nt-row-snip"><Preview text={snippet(n.plain_text, search.trim())} q={search.trim()} /></span>
@@ -545,7 +546,7 @@ const Notes = () => {
     /* ---------- Render ---------- */
 
     return (
-        <div className={`gl-page nt-page ${focusMode ? 'is-focus' : ''} layout-${layout} ${selected ? 'has-sel' : ''}`}>
+        <div spellCheck={spell} className={`gl-page nt-page ${focusMode ? 'is-focus' : ''} layout-${layout} ${selected ? 'has-sel' : ''}`}>
             {/* Left: navigation */}
             <nav className="nt-nav" aria-label="Notes">
                 <NavItem id="inbox" icon={<Inbox size={16} />} label="Inbox" count={counts.inbox}
@@ -634,10 +635,10 @@ const Notes = () => {
                                 value={capture}
                                 onChange={(e) => setCapture(e.target.value)}
                                 onKeyDown={(e) => { if (e.key === 'Enter') submitCapture(); }}
-                                placeholder="Quick capture to Inbox… press Enter"
+                                placeholder="Quick capture to Inbox"
                                 aria-label="Quick capture"
                             />
-                            {capture.trim() && <CornerDownLeft size={13} />}
+                            {capture.trim() && <kbd>Enter</kbd>}
                         </div>
                     )}
                 </header>
@@ -699,6 +700,7 @@ const Notes = () => {
                             <input
                                 key={selected.id}
                                 className="nt-title"
+                                spellCheck={spell}
                                 defaultValue={selected.title}
                                 placeholder="Untitled"
                                 onChange={(e) => {

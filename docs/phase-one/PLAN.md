@@ -185,6 +185,9 @@ Tasks stays a **simple to-do list with a kanban view**. AI-generated subtasks fr
 | TASK-8 | **Task windows stay grabbable** (clamp under the header, reset per launch). | `Done` | `clampPosition` in `Tasks.jsx`. |
 | TASK-9 | **Quick capture on Tasks** (one-line field, parser, Shift+Enter to today). | `Done` | `QuickCapture.jsx`. |
 | TASK-10 | **Date-and-time picker** replacing the native input. | `Done` | `DateTimePicker.jsx`, `dtp-`. |
+| TASK-11 | **Category chooser.** Wrapping grid (about three rows, vertical scroll), filter above 8 categories, arrow-key radiogroup, replaces the sideways chip scroll in New task and the note task panel. | `Done` | `tasks/CategoryChooser.jsx`, `tk-cat-`. |
+| FOCUS-9 | **Built-in focus soundscapes.** A default focus sound (Soft rain) plus Brown noise, Warm drone and Lo-fi pad, generated in WebAudio and offline; user MP3s stay as extra choices; music volume. Part 1 is the engine, part 2 the picker UI. | `Done` | `services/sound.js` (player), `services/soundscapes.js`, `data/soundscapes.js`, `utils/focusMusic.js`. |
+| UI-6 | **One themed scrollbar** for the whole app, plus goal journey strip edge fades, arrows and centring on the current milestone. | `Done` | `index.css`, `goals/JourneyPath.jsx`, `goals.css` |
 | UI-5 | **App sounds** (one kit made in code, per-category settings, notification sound). Includes FOCUS-7, the new timer-end sound. | `Done` | `services/sound.js`, `data/soundKit.js`. Brief: `briefs/delight-round.md`. |
 | FOCUS-6 | **Focus line as a card under the dial**, with new warmer lines. | `Done` | `FocusLine.jsx` (`card`), `data/focusLines.js`. |
 | PROF-1 | **12 code-drawn animated mascot avatars**, one `Avatar` component everywhere. | `Done` | `components/Avatar.jsx`, `components/profile/mascots/`. |
@@ -205,6 +208,8 @@ Goals is where the **intelligent AI planner** lives.
 |---|---|---|---|
 | GOAL-1 | AI planner: describe goal, answer questions, get schedule and subtasks. | `Not started` (planner). | Redesigned pages exist (GOAL-3). "Plan with AI" buttons are in place (disabled) in the new-goal flow and empty state. Output should create milestones and steps. |
 | GOAL-2 | AI sends subtasks to Tasks and tracks progress. | `Partial` | Manual "→ Tasks" per step and done-sync work (`GoalDetails.jsx`, `goal_steps.task_id`). AI sending waits for GOAL-1. |
+| GOAL-5 | Goal covers: 12 code-drawn landscapes as the background of the goal header card, a slim crop on goal cards, a default per goal, "Upload your own image" (resized in the renderer, 200 KB cap), focal point, remove. | `Done` (cloud columns pending the owner's SQL) | `GoalCover.jsx`, `CoverPicker.jsx`, `goals.cover` / `goals.cover_pos`; SQL in `docs/phase-one/migrations/2026-12-10_goal_covers.sql`. |
+| GOAL-4 | Goals date and estimate controls: shared DateTimePicker for goal, milestone and step dates; step estimate is a chip with the shared ActionMenu. | `Done` | `src/components/goals/EstimateChip.jsx`; no native date input or select left in `components/goals`. |
 | GOAL-3 | **Goals & Projects redesign.** Milestones with steps, journey path, Active / Someday / Achieved, timeline, pace, logbook. UI is team-ready (members, assignees) for phase two. | `Done` | Brief: `briefs/goals.md`. `src/components/goals/`, `src/utils/goalInsights.js`, tables `goal_steps`, `goal_activity`. |
 
 ### FOCUS: Focus Time
@@ -240,6 +245,8 @@ Creating a habit goes **beyond a name and daily check-in**.
 | HABIT-5 | **Habits redesign.** Forgiving streaks (never miss twice), habit strength, rest days, pause, heatmap, insights, weekly review, goal links. | `Done` | Brief: `briefs/habits.md`. Rules in `src/utils/habitInsights.js`. |
 | FOCUS-5 | **Focus companion lines.** Situational, quiet lines replace the typed quotes on Focus and the hype in the mini timer (setup, start, middle, deep, end, parked, paused, break); calm one-at-a-time nudges without emoji. Setting: Show focus lines. | `Done` | Brief: `briefs/focus-words.md`. `data/focusLines.js`, `utils/focusLines.js`, `FocusLine.jsx`; `Quote.jsx` removed. |
 | HABIT-7 | **Habit suggestions refresh.** 18 grouped identity chips, matching ones first with "More ideas"; 19 starter habits; new bad-habit replacements. Saved habits keep their own text. | `Done` | Brief: `briefs/focus-words.md`. `data/habitLibrary.js` (`identitySuggestions`), `HabitBuilder.jsx`. |
+| HABIT-8 | **Calmer habit check-in.** One 48 px check ring with a strength arc replaces the two pills; quiet "Did more" chip; identity line when done; muted missed-yesterday line; rest-day moon. Habit colour only on the ring, reduced chroma. | `Done` | Brief: `briefs/habits.md` (row section). No data model change. |
+| HABIT-9 | **Clear "Check in" button.** Habit rows get a bigger "Check in" button (Done, hover shows Undo) next to a smaller "Did more"; the ring still works but is aria-hidden; "Not today" rows get a small Check in. | `Done` | Brief: `briefs/habits.md`. No data model change. |
 | HABIT-6 | **Habit idea cards.** "How habits work" is four code-illustrated cards on the Habits page (Calm toolkit look) with a reader; replaces the emoji slides of HABIT-1. | `Done` | Brief: `briefs/celebrations.md`. `HabitIdeas.jsx`, `HabitIdeaArt.jsx`, `data/habitIdeas.js`. |
 
 ### CAL: Calendar
@@ -272,6 +279,8 @@ Redesign as a **minimal interface** that feels familiar, like Google Docs or Wor
 | NOTE-10 | **Note colour picker fix.** | `Done` | `NoteColorPicker.jsx`. |
 | NOTE-11 | **Notes and tasks, linked** (Tasks panel, create task from a note, note count on tasks). | `Done` | Reuses `note_links`. `NoteTasksPanel.jsx`, `TaskNoteBadge.jsx`. |
 | NOTE-12 | **Export a note to PDF** (shared PDF engine). | `Done` | `pdf.cjs`, `utils/notePdf.js`. |
+| NOTE-13 | **Spellcheck setting.** Red underlines in Notes and Diary are off by default; one Settings switch turns them on, live. | `Done` | `writing.spellcheck`, `utils/spellcheck.js`. |
+| NOTE-14 | **Notes list polish.** No sideways scroll (long titles and links), truncated titles with tooltip, aligned rows (title, pin, date, preview, tags), one colour bar on rows and cards, calmer search and quick-capture fields. | `Done` | `Notes.jsx` (NoteRow), `notes.css`; smoke f08 checks the overflow. |
 
 ### DIARY: Diary
 
@@ -284,6 +293,8 @@ Redesign as a **minimal interface** that feels familiar, like Google Docs or Wor
 | DIARY-5 | **Diary redesign.** Formats, mood + emotions + tags, insights, On this day, support card, export. | `Done` | Brief: `briefs/diary.md`. `src/utils/diaryInsights.js`, `diaryExport.js`. |
 | DIARY-6 | **More stickers** (48 drawn, 6 groups, tabs and search). | `Done` | `data/stickerArt*.js`, `Stickers.jsx`. |
 | DIARY-7 | **Diary as a real journal (PDF).** | `Done` | `utils/diaryPdf.js`, shared engine `pdf.cjs`. |
+| DIARY-8 | **Blank entries: data-loss guard and sync recovery.** A locked or unopenable entry is read-only and never saved over or deleted; stale key after a vault change locks the diary; vault syncs before entries. | `Done` | `diaryService.assertOpenable`, `diaryVault.unlockedFor`, `sync/pull.cjs`. Release note: entries that were edited while they showed blank (before this fix) cannot be recovered without a backup. |
+| DIARY-9 | **Diary PIN offers between PCs.** A PC in a vault conflict publishes its PIN vault as a sealed offer (app_meta `diary_vault_offer:<device>`, passphrase envelope, rule 9); the other PC adopts it by entering that PIN (re-locks its entries, local-wins override so its vault replaces the older cloud one). Fixes "Can't open this entry on this PC" with only Sync now. Decision: the second PC adopts the main PC's PIN. | `Done` | `sync/diary.cjs`, `sync/index.cjs`, `src/pages/Diary.jsx`, `scripts/check-sync-engine.mjs` (5c). Needs the new build on BOTH PCs. |
 
 ### WELL: Wellness
 
@@ -293,6 +304,8 @@ Redesign as a **minimal interface** that feels familiar, like Google Docs or Wor
 | WELL-2 | **Bookmark / read-later** option for articles. | `Not started` | — |
 | WELL-3 | **Eye rest engine.** Prompts a **two to three minute rest** after long focus sessions. | `Partial` | Focus Time suggests a 2-minute rest after sessions of 45+ minutes (`focusMath.js`). Wellness-side reminders still to do. |
 | WELL-4 | **Wind-down mode**, like the iPhone's. **Off by default**, enabled in Settings. | `Not started` | — |
+| WELL-5 | **Evening routine remembers its progress.** Per-day state, saved top 3 with Edit (no duplicates), review and breathing ticks, "Day closed" summary, Back to evening routine from the Diary, "You picked these last night" in Arrival. | `Done` | `EveningRoutine.jsx`, `services/eveningRoutine.js`, `utils/eveningRoutine.js`. Finishing calls `dayRitual.markDayClosed` (no coins). |
+| WELL-6 | **Natural read-aloud voice.** Pre-rendered Kokoro narration for the 20 articles (per-block highlight), tuned system voice as fallback, Settings row "Read-aloud voice". | `Done` | `ArticleReader.jsx`, `services/narration.js`, `data/narration.js`, `public/narration/`, `scripts/render-narration.mjs`. Resolves Q-5 for read-aloud. |
 
 ### ALARM: Alarms (removed)
 
@@ -316,7 +329,12 @@ A progress dashboard that shows logs and a reward timeline.
 
 | MOM-6 | **More daily quests and weekly missions.** About 20 daily, 9 weekly. | `Done` | `utils/rewardRules.js`, `utils/rewardStats.js`. Same rewards and cap. |
 | MOM-7 | **More achievement cards.** 55 badges in 9 groups with code-drawn emblems, filters and next-up row. | `Done` | XP only (D-25). |
+| MOM-8 | **Streak card comes alive.** Slow flame flicker, glow that grows with the streak, 7-day ember row, one-time ignite. Calm, static under reduced motion. The "since last time" reveal (streak count-up, XP ring fill, badge crates; setting `momentum.reveals`) reuses this ID. | `Done` | `StreakCard` in `MomentumParts.jsx` (`ignite` prop), `Reveal.jsx`, `utils/revealRules.js`, `momentum.css`. |
+| MOM-9 | **Tighter top cards.** Level, Coins and Streak cards sit in one three-column row with footers (today's XP, next badge, next shop item), so no card has empty space. Responsive: Level card full row at 1180 px or less, one column at 700 px or less. Display only, no reward change. | Done 2026-12-10 |
 | GAME-3 | **Camera you can move** in the garden and room: rotate 360 degrees, pan, zoom, camera pill. | `Done` | `components/game/scene/CameraRig.jsx`, `CameraPill.jsx`. |
+| GAME-4 | **Garden and room remember the camera.** Zoom and camera position are saved per game (device-only) and restored on return and after a restart; Reset goes home. | `Done` | `CameraRig` `persistKey`, localStorage `game_camera_<garden|room>`, validated and clamped. |
+| GAME-5 | **Pressed-flower album (garden).** "Press this flower" on a bloom keeps the plant, adds a page to an album (synced, cap 300), one press per plant. No coins, no seeds, no Room bouquet. | `Replaced` | Replaced by GAME-6 (no album). Legacy: syncedStore `garden_album` is read only to migrate pages into the basket. |
+| GAME-6 | **Pick a flower into a basket, vase in the room.** "I don't want the album. I just need to pick the flower in the garden and save it somewhere." Pick tool and Basket tab; the plant regrows to Leafy and blooms again after 35% of its grow time; the pick becomes a vase (`vase:<species>[:rare]` in `room_items`) placed on the floor of the Cozy room, can be put away, no basket cap. Old album pages migrate. No coins, no seeds. | `Done` | `utils/gardenPick.js`, `gardenService.pick/basket/migrateAlbum`, `roomItem()`, `Furniture.jsx` Vase, `CozyRoom` `?place=`. |
 
 **Also built** (2026-12-01): daily and weekly quests, surprise bonus coins ("lucky find"), XP levels with titles. All coins pass the daily cap.
 
@@ -441,7 +459,7 @@ Parked on 2026-11-30. **Do not decide these yet.** Items that depend on them sta
 | Q-2 | **Llama 3.1 or 3.2** as the default model? | `AI-1` | Plan says test both for tool calling. Decide after the test. |
 | Q-3 | ~~**Cozy room: 2D or 3D?**~~ | `GAME-1` | **Resolved 2026-12-01: 3D low-poly**, see D-24. |
 | Q-4 | ~~**Which AI features are free, and which sit behind the subscription?**~~ | `REL-4` | **Resolved 2026-12-04: everything is free in phase one**, see D-27. |
-| Q-5 | **Is the AI assistant's voice output required in phase one?** Read-aloud (`WELL-1`) and voice capture (`NOTE-6`) need text-to-speech and speech-to-text. | `VA-1`, `WELL-1`, `NOTE-6` | Plan implies yes; confirm the speech engine. |
+| Q-5 | **Is the AI assistant's voice output required in phase one?** Read-aloud (`WELL-1`) and voice capture (`NOTE-6`) need text-to-speech and speech-to-text. | `VA-1`, `WELL-1`, `NOTE-6` | Plan implies yes; confirm the speech engine. **Decided (WELL-6):** read-aloud uses offline pre-rendered Kokoro narration for the fixed articles plus a tuned system-voice fallback; no AI/network voice. Voice capture (`NOTE-6`) still open. |
 
 ---
 

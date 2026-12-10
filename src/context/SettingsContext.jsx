@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { migrateStartup } from '../utils/arrivalRules';
 import { sync, onSyncSettings, onSyncStatus } from '../platform';
 import { configureSound } from '../services/sound';
+import { defaultTrackRef, migrateMusic } from '../utils/focusMusic';
 import { syncableSettings, mergeRemoteSettings } from '../utils/settingsSync';
 
 const SettingsContext = createContext();
@@ -24,7 +25,10 @@ export const DEFAULT_SETTINGS = {
     notificationsEnabled: true,
     // Music Settings
     isMusicEnabled: true,
-    currentTrack: null, // { name: 'Default Lofi', src: '...' }
+    // FOCUS-9: currentTrack is a reference { id, name, type } (never a src). Default is the built-in Soft rain.
+    // playlist holds only the user's own MP3s (with src). Built-in sounds come from data/soundscapes.js.
+    currentTrack: defaultTrackRef(),
+    musicVolume: 0.5,
     playlist: [],
     // Shortcuts
     shortcuts: {
@@ -53,7 +57,7 @@ export const DEFAULT_SETTINGS = {
     // showExtensions: the Extensions page (EXT-1), shown by default.
     sidebar: { showExtensions: true, mode: 'rail', showCounts: false, pinned: false },
     // Momentum (MOM-1): rewards can be turned off entirely; toasts are the small "+5 coins" notes
-    momentum: { enabled: true, toasts: true },
+    momentum: { enabled: true, toasts: true, reveals: true },
     // Focus companion lines under the Focus title and in the mini timer (FOCUS-5)
     focusLines: true,
     // Motivational Notifications
@@ -77,9 +81,12 @@ export const DEFAULT_SETTINGS = {
     wellness: {
         breaks: { enabled: true, everyMin: 50 },
         windDown: { enabled: false, bedtime: '23:00', leadMin: 45 },
+        voice: 'natural', // WELL-6: 'natural' = pre-rendered narration, 'system' = the Windows voice
     },
     // Notes quick capture (NOTE-5): Electron accelerator for the global hotkey
     notes: { captureHotkey: 'CommandOrControl+Shift+Space' },
+    // Writing (NOTE-13): red spelling underlines in Notes and Diary, off by default
+    writing: { spellcheck: false },
     // Calendar (brief: docs/phase-one/briefs/calendar.md)
     calendar: {
         workStart: '09:00',
@@ -117,7 +124,7 @@ const load = () => {
             const { whoAmI, briefing, focusRules, ...rest } = p.startup;
             p.startup = migrated ? { ...rest, arrival: migrated } : rest;
         }
-        return {
+        const merged = {
             ...d,
             ...p,
             shortcuts,
@@ -125,16 +132,20 @@ const load = () => {
             momentum: { ...d.momentum, ...p.momentum },
             soundCategories: { ...d.soundCategories, ...p.soundCategories },
             notes: { ...d.notes, ...p.notes },
+            writing: { ...d.writing, ...p.writing },
             general: { ...d.general, ...p.general },
             startup: { ...d.startup, ...p.startup },
             sidebar: normalizeSidebar({ ...d.sidebar, ...p.sidebar }),
             notifications: { quiet: { ...d.notifications.quiet, ...p.notifications?.quiet } },
             wellness: {
+                voice: p.wellness?.voice === 'system' ? 'system' : d.wellness.voice,
                 breaks: { ...d.wellness.breaks, ...p.wellness?.breaks },
                 windDown: { ...d.wellness.windDown, ...p.wellness?.windDown },
             },
             calendar: { ...d.calendar, ...p.calendar, layers: { ...d.calendar.layers, ...p.calendar?.layers } },
         };
+        // FOCUS-9: no track or an old one with a src becomes a reference; no track means Soft rain.
+        return { ...merged, ...migrateMusic(merged) };
     } catch (e) {
         console.error('Failed to parse settings', e);
         return d;
@@ -153,6 +164,7 @@ export const SettingsProvider = ({ children }) => {
     useEffect(() => {
         configureSound(settings); // UI-5: the sound engine reads the latest settings
         localStorage.setItem('app-settings', JSON.stringify(settings));
+        window.dispatchEvent(new Event('shuuchuu:settings')); // NOTE-13: same-window listeners (utils/spellcheck.js)
         if (fromCloud.current) { fromCloud.current = false; return; }
         if (!changedHere.current) return; // first render: nothing was changed yet
         const at = new Date().toISOString();
@@ -206,8 +218,8 @@ export const SettingsProvider = ({ children }) => {
         setSettingsHere(prev => ({
             ...prev,
             playlist: prev.playlist.filter(t => t.id !== trackId),
-            // Reset current track if it was the one deleted
-            currentTrack: prev.currentTrack?.id === trackId ? prev.playlist[0] : prev.currentTrack
+            // FOCUS-9: if it was the one deleted, fall back to the default built-in (never another removed track)
+            currentTrack: prev.currentTrack?.id === trackId ? defaultTrackRef() : prev.currentTrack
         }));
     };
 

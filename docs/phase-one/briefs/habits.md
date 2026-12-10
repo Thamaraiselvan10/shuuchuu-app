@@ -27,7 +27,7 @@ Help the user **start small, show up on the right days, and keep going after a s
 ### Habits home (`/habits`)
 - Header: title, "How habits work" link (reopens slides), "New habit".
 - Today ring ("3 of 5 today"), and a fresh-start / weekly-review card when relevant.
-- **Today** grouped by Morning / Afternoon / Evening / Anytime. Row: emoji, title, cue line, strength, streak; check (tiny), "+ more", skip (rest day). Habits not due today collapse into "Not today".
+- **Today** grouped by Morning / Afternoon / Evening / Anytime. Row (HABIT-8): a clear "Check in" button (HABIT-9; becomes a tinted "Done", hover shows "Undo") and a 48 px check ring (tap = the same, aria-hidden; outer arc = habit strength in the habit colour at reduced chroma; a drawn check when done), title, a wrapping "Tiny: ... · After I <cue>" line (when done: "+1 vote · someone who <identity>"), muted streak (week dots for weekly habits), a small quiet "Did more" chip next to the button, and the menu (rest day, clear, pause). Missed yesterday: dashed ring and a muted "Missed last time. Today's tiny version keeps it going." Rest day: moon in the ring. Habits not due today collapse into "Not today" with "Next: Thu" and a small "Check in" button.
 - **Paused** and **Archived** lists at the bottom (collapsed).
 - First visit: intro slides (skippable).
 

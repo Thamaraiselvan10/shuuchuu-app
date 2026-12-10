@@ -61,6 +61,20 @@ export async function run({ runFlow }) {
         await page.getByRole('dialog').getByRole('button', { name: 'Save PDF' }).click();
         const pdf = await waitForPdf(c.tmp, /^My diary .*\.pdf$/);
         expect(pdf.size > 5000, `diary PDF has content (${pdf.size} bytes)`);
+
+        // DIARY-8: an entry this PC cannot open (another PIN) gets no editor and is never erased by clicking away
+        const FOREIGN = 'AAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+        await c.sql("INSERT INTO diary_entries (id, encrypted, cipher, entry_type, entry_date, word_count, created_at, updated_at) VALUES ('foreign-1', 1, ?, 'free', '2026-01-02', 42, '2026-01-02T08:00:00.000Z', '2026-01-02T08:00:00.000Z')", [FOREIGN]);
+        await c.go('/wellness');
+        await c.go('/diary');
+        await page.getByRole('button', { name: /Export/ }).waitFor({ timeout: 15000 });
+        await page.getByText('Locked with another PIN').first().click();
+        await page.getByTestId('diary-cant-open').waitFor({ timeout: 8000 });
+        expect(await page.locator('.dy-entry .ProseMirror').count() === 0, 'a locked entry opens without an editor');
+        await page.getByText('A calm day').first().click();
+        await sleep(600);
+        rows = await c.sql("SELECT cipher, updated_at FROM diary_entries WHERE id = 'foreign-1'");
+        expect(rows.length === 1 && rows[0].cipher === FOREIGN && rows[0].updated_at === '2026-01-02T08:00:00.000Z', 'clicking away leaves the locked entry untouched');
         await c.assertClean('diary');
     });
 }

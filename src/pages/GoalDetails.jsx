@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Pencil, Moon, Sun, Trophy, RotateCcw, Trash2, Plus } from 'lucide-react';
+import { ArrowLeft, Pencil, Moon, Sun, Trophy, RotateCcw, Trash2, Plus, Image as ImageIcon } from 'lucide-react';
 import { useGoals } from '../context/GoalsContext';
 import { useTasks } from '../context/TasksContext';
 import { useHabits } from '../context/HabitsContext';
@@ -15,6 +15,8 @@ import JourneyPath from '../components/goals/JourneyPath';
 import MilestonePanel from '../components/goals/MilestonePanel';
 import MilestoneModal from '../components/goals/MilestoneModal';
 import GoalSidePanel from '../components/goals/GoalSidePanel';
+import GoalCover from '../components/goals/GoalCover';
+import CoverPicker from '../components/goals/CoverPicker';
 import { useSendStepToTasks } from '../components/goals/useSendStepToTasks';
 import { noteService } from '../services/noteService';
 import Menu from '../components/goals/Menu';
@@ -54,6 +56,7 @@ const GoalDetails = () => {
     const [activity, setActivity] = useState([]);
     const [selectedId, setSelectedId] = useState(null);
     const [editOpen, setEditOpen] = useState(false);
+    const [coverOpen, setCoverOpen] = useState(false);
     const [msModal, setMsModal] = useState({ open: false, data: null });
     const [finishing, setFinishing] = useState(null);
     const [note, setNote] = useState('');
@@ -141,6 +144,11 @@ const GoalDetails = () => {
     const saveEdit = async (data) => {
         const dateChanged = (data.deadline || null) !== (goal.deadline || null);
         await updateGoal(goal.id, data, dateChanged ? { type: 'date_changed', payload: { deadline: data.deadline } } : undefined);
+        await load();
+    };
+
+    const saveCover = async (data) => {
+        await updateGoal(goal.id, data);
         await load();
     };
 
@@ -279,7 +287,9 @@ const GoalDetails = () => {
                     <ArrowLeft size={15} /> Goals &amp; Projects
                 </button>
 
-                <header className={`gl-hero is-${status}`}>
+                <header className={`gl-hero has-cover is-${status}`}>
+                    <GoalCover goal={goal} />
+                    <div className="gl-hero-scrim" aria-hidden="true" />
                     <span className="gl-hero-emoji" aria-hidden="true">{achieved ? '🏆' : (goal.emoji || '🎯')}</span>
                     <div className="gl-hero-main">
                         <div className="gl-hero-top">
@@ -317,6 +327,7 @@ const GoalDetails = () => {
                         </div>
                     </div>
                     <div className="gl-hero-actions">
+                        <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setCoverOpen(true)} aria-label="Change cover" title="Change cover"><ImageIcon size={14} /> Cover</button>
                         <button type="button" className="tk-btn tk-btn-ghost" onClick={() => setEditOpen(true)}><Pencil size={14} /> Edit</button>
                         <Menu items={goalMenu} label="Goal actions" />
                     </div>
@@ -399,6 +410,8 @@ const GoalDetails = () => {
 
             <GoalWizard isOpen={editOpen} onClose={() => setEditOpen(false)} onSave={saveEdit} initialData={goal}
                 areas={[...new Set(goals.map(g => g.category).filter(Boolean))]} />
+
+            <CoverPicker isOpen={coverOpen} onClose={() => setCoverOpen(false)} goal={goal} onSave={saveCover} />
 
             <MilestoneModal
                 isOpen={msModal.open}
