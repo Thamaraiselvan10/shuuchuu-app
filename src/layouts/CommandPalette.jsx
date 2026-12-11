@@ -10,6 +10,7 @@ import { useGrove } from '../context/GroveContext';
 import { FOOTER_ITEMS, flatItems } from './navItems';
 import { GROUPS as SETTING_GROUPS, buildRows } from '../components/settings/settingsRows';
 import { startTour } from '../components/onboarding/onboardingEvents';
+import { Emoji } from '../components/icons/Emoji';
 
 /*
  * Command palette (NAV-2). Ctrl+K opens a centred sheet that jumps to a section, runs a quick action
@@ -201,7 +202,7 @@ const CommandPalette = ({ open, onClose }) => {
                     ))}
                 </div>
                 <div className="hd-cp-foot" aria-hidden="true">
-                    <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+                    <span><kbd><Emoji e="↑" /></kbd><kbd><Emoji e="↓" /></kbd> move</span>
                     <span><kbd><CornerDownLeft size={11} /></kbd> open</span>
                     {!q && <span className="hd-cp-tip">Type to find a setting</span>}
                 </div>

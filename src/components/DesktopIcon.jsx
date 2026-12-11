@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { Emoji } from './icons/Emoji';
+
 
 const DesktopIcon = ({
     icon = '📁',
@@ -33,7 +35,7 @@ const DesktopIcon = ({
             title={`${name} (${taskCount} tasks)`}
         >
             <div className="desktop-icon-image">
-                <span className="desktop-icon-emoji">{icon}</span>
+                <span className="desktop-icon-emoji"><Emoji e={icon} /></span>
                 {taskCount > 0 && (
                     <span className="desktop-icon-badge">{taskCount}</span>
                 )}
