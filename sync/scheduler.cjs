@@ -14,14 +14,16 @@ const BACKOFF_CAP_MS = 5 * 60 * 1000;
 const backoff = (fails) => Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** Math.max(0, fails - 1));
 
 /** run() -> Promise (never rejects; resolves { ok }). isOnline(), isVisible() are plain getters. */
-const createScheduler = ({ run, isOnline = () => true, isVisible = () => true, timers = { setTimeout, clearTimeout, setInterval, clearInterval } }) => {
+const createScheduler = ({ run, isOnline = () => true, isVisible = () => true, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, intervals = {} }) => {
+    // SOC-2: optional { active, idle, nudge } in ms (Grove polls about every 90 s / 10 min). Defaults are sync's.
+    const activeMs = intervals.active || ACTIVE_MS, idleMs = intervals.idle || IDLE_MS, nudgeMs = intervals.nudge || NUDGE_MS;
     let running = false, active = false, again = false;
     let fails = 0;
     let timer = null, netTimer = null, wasOnline = true;
 
     const clear = () => { if (timer) { timers.clearTimeout(timer); timer = null; } };
     const arm = (ms) => { clear(); if (active) timer = timers.setTimeout(tick, ms); };
-    const normalDelay = () => (isVisible() && isOnline() ? ACTIVE_MS : IDLE_MS);
+    const normalDelay = () => (isVisible() && isOnline() ? activeMs : idleMs);
 
     const tick = async () => {
         timer = null;
@@ -32,7 +34,7 @@ const createScheduler = ({ run, isOnline = () => true, isVisible = () => true, t
         try { ok = (await run()).ok !== false; } catch { ok = false; }
         running = false;
         fails = ok ? 0 : fails + 1;
-        if (again && ok) { again = false; arm(NUDGE_MS); } else { again = false; arm(ok ? normalDelay() : backoff(fails)); }
+        if (again && ok) { again = false; arm(nudgeMs); } else { again = false; arm(ok ? normalDelay() : backoff(fails)); }
     };
 
     return {
@@ -54,7 +56,7 @@ const createScheduler = ({ run, isOnline = () => true, isVisible = () => true, t
         nudge() {
             if (!active) return;
             if (running) { again = true; return; }
-            if (fails === 0) arm(NUDGE_MS);
+            if (fails === 0) arm(nudgeMs);
         },
         /** Run now (sync:now / sign-in). Resets back-off. */
         now() {

@@ -60,13 +60,22 @@ export async function launchApp({ tmp, prodOnboarding = false, offline = false, 
     app.windows().forEach(watch);
     app.on('window', watch);
     if (offline) {
-        await app.evaluate(({ session }) => {
-            session.defaultSession.webRequest.onBeforeRequest((details, cb) => {
-                const u = details.url;
-                const local = /^(https?|ws)s?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(u) || /^(file|data|blob|devtools|chrome-extension|chrome|about):/i.test(u);
-                if (!local) { (globalThis.__blockedRequests ||= []).push(u); cb({ cancel: true }); } else cb({});
-            });
-        });
+        // On a cold start Playwright can lose this first evaluate ("Resulting promise was garbage collected"); retry that error only.
+        for (let attempt = 1; ; attempt++) {
+            try {
+                await app.evaluate(({ session }) => {
+                    session.defaultSession.webRequest.onBeforeRequest((details, cb) => {
+                        const u = details.url;
+                        const local = /^(https?|ws)s?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(u) || /^(file|data|blob|devtools|chrome-extension|chrome|about):/i.test(u);
+                        if (!local) { (globalThis.__blockedRequests ||= []).push(u); cb({ cancel: true }); } else cb({});
+                    });
+                });
+                break;
+            } catch (err) {
+                if (attempt >= 5 || !/garbage collected/i.test(String(err?.message))) throw err;
+                await sleep(200);
+            }
+        }
         // Anything blocked counts as a failure (the app must not need the network).
         const origCheck = async () => {
             const urls = await app.evaluate(() => globalThis.__blockedRequests || []);

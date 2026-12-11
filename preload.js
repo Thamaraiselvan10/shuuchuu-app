@@ -1,6 +1,22 @@
 console.log("PRELOAD SCRIPT LOADED");
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Grove (SOC-2): one invoke per social:<name> channel (see social/index.cjs). The engine runs in the main process.
+const SOCIAL_CALLS = ['status', 'refresh', 'setEnabled', 'getMe', 'saveMe', 'startGrove', 'rotateCode', 'findByCode', 'growWith', 'stopGrowingWith', 'respond',
+    'removeFollower', 'block', 'unblock', 'grove', 'person', 'inbox', 'markSeen', 'sendLeaf', 'publishSnapshot', 'shareGoal', 'shareHabit',
+    'invite', 'respondInvite', 'leave', 'removeMember', 'endShare', 'members', 'checkins', 'endedChoice', 'sharedGoals', 'forgetMe', 'pause'];
+const socialEvent = (channel) => (callback) => {
+    const handler = (event, payload) => callback(payload);
+    ipcRenderer.on(channel, handler);
+    return () => ipcRenderer.removeListener(channel, handler);
+};
+const social = {
+    ...Object.fromEntries(SOCIAL_CALLS.map((name) => [name, (payload) => ipcRenderer.invoke(`social:${name}`, payload)])),
+    onStatus: socialEvent('social:status'),
+    onChanged: socialEvent('social:changed'),
+    onApplied: socialEvent('social:applied'),
+};
+
 contextBridge.exposeInMainWorld('electronAPI', {
     // TEST-ONLY flags (always false outside SHUUCHUU_TEST=1)
     testFlags: ipcRenderer.sendSync('get-test-flags'),
@@ -89,6 +105,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
             return () => ipcRenderer.removeListener('auth:changed', handler);
         },
     },
+
+    // Grove (SOC-2). Same rule as sync: this only asks and listens.
+    social,
 
     // Cloud sync (SYNC-1). The engine runs in the main process; this only asks and listens.
     sync: {

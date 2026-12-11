@@ -68,8 +68,38 @@ export async function run({ runFlow }) {
         const rain = page.getByRole('radio', { name: /Soft rain/ });
         await rain.waitFor();
         expect(await rain.getAttribute('aria-checked') === 'true', 'Soft rain is the checked focus sound by default');
-        expect(await page.getByRole('radiogroup', { name: 'Focus sound' }).getByText('Built-in', { exact: true }).count() === 4, 'four built-in sounds are tagged Built-in');
+        expect(await page.getByRole('radiogroup', { name: 'Focus sound' }).getByText('Built-in', { exact: true }).count() === 12, 'twelve built-in sounds (8 lo-fi beats, 4 ambient) are tagged Built-in');
         expect(await page.getByRole('button', { name: 'Remove Soft rain' }).count() === 0, 'a built-in sound has no remove button');
+        const picker = page.getByRole('radiogroup', { name: 'Focus sound' });
+        expect(await picker.getByText('Lo-fi beats', { exact: true }).count() === 1 && await picker.getByText('Ambient', { exact: true }).count() === 1, 'the list has Lo-fi beats and Ambient headings');
+        await page.getByRole('radio', { name: /Morning dew/ }).click();
+        await sleep(300);
+        const dew = await page.evaluate(() => JSON.parse(localStorage.getItem('app-settings') || '{}'));
+        expect(dew.currentTrack?.id === 'builtin:lofi-dew' && !('src' in dew.currentTrack), 'Morning dew is stored as a reference, never the file');
+        // FOCUS-10: every built-in renders offline; lo-fi sits near Soft rain in loudness and never peaks high
+        const levels = await page.evaluate(async () => {
+            let m;
+            if (location.protocol === 'file:') return { skipped: true }; try { m = await import('/src/services/sound.js'); } catch { return { skipped: true }; }
+            const ids = ['builtin:rain', 'builtin:brown', 'builtin:lofi', 'builtin:drone', 'builtin:lofi-dew', 'builtin:lofi-moss', 'builtin:lofi-window', 'builtin:lofi-lanterns', 'builtin:lofi-orchard', 'builtin:lofi-night', 'builtin:lofi-desk', 'builtin:lofi-lastlight'];
+            const out = {};
+            for (const id of ids) {
+                const buf = await m.renderSoundscapeBuffer(id, 10);
+                let sum = 0; let n = 0; let peak = 0;
+                for (let ch = 0; ch < buf.numberOfChannels; ch += 1) {
+                    const d = buf.getChannelData(ch);
+                    for (let i = Math.floor(3 * buf.sampleRate); i < d.length; i += 1) { sum += d[i] * d[i]; n += 1; }
+                    for (let i = 0; i < d.length; i += 1) peak = Math.max(peak, Math.abs(d[i]));
+                }
+                out[id] = { db: 20 * Math.log10(Math.sqrt(sum / n) || 1e-9), peak };
+            }
+            return out;
+        });
+        if (!levels.skipped) {
+            const base = levels['builtin:rain'].db;
+            const bad = Object.entries(levels).filter(([id, v]) => id.startsWith('builtin:lofi-') && (Math.abs(v.db - base) > 3 || v.peak > 0.4));
+            expect(bad.length === 0, `lo-fi tracks are within 3 dB of Soft rain (${base.toFixed(1)} dB) and peak at most 0.4 (got ${JSON.stringify(bad)})`);
+            expect(Object.values(levels).every((v) => v.peak > 0), 'every built-in sound renders audio');
+        }
         await page.getByRole('radio', { name: /Brown noise/ }).click();
         await sleep(300);
         expect(await page.getByRole('radio', { name: /Brown noise/ }).getAttribute('aria-checked') === 'true', 'picking Brown noise checks it');

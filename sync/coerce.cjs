@@ -25,6 +25,14 @@ const BIGINT = {
 };
 const DOUBLE = { article_state: ['progress'] };
 const CLOUD_ONLY = ['user_id', 'synced_at', 'deleted_at'];
+// SOC-9: columns that exist only on this PC (shared-goal bookkeeping, Grove). Never sent to the personal cloud; personal rows always
+// hold NULL there, so nothing is lost and the personal cloud needs no new columns.
+const LOCAL_ONLY = {
+    goals: ['shared_id'],
+    goal_phases: ['shared_id'],
+    goal_steps: ['shared_id', 'done_by'],
+    goal_activity: ['shared_id'],
+};
 
 const has = (map, tbl, col) => Boolean(map[tbl] && map[tbl].includes(col));
 
@@ -48,7 +56,7 @@ const valueToCloud = (tbl, col, v) => {
 const rowToCloud = (tbl, row) => {
     const out = {};
     for (const [k, v] of Object.entries(row || {})) {
-        if (CLOUD_ONLY.includes(k)) continue;
+        if (CLOUD_ONLY.includes(k) || has(LOCAL_ONLY, tbl, k)) continue;
         out[k] = valueToCloud(tbl, k, v);
     }
     return out;
@@ -58,10 +66,10 @@ const rowToCloud = (tbl, row) => {
 const rowFromCloud = (tbl, row) => {
     const out = {};
     for (const [k, v] of Object.entries(row || {})) {
-        if (CLOUD_ONLY.includes(k)) continue;
+        if (CLOUD_ONLY.includes(k) || has(LOCAL_ONLY, tbl, k)) continue; // a cloud row can never set shared_id / done_by
         out[k] = v === undefined ? null : v;
     }
     return out;
 };
 
-module.exports = { rowToCloud, rowFromCloud, valueToCloud, CLOUD_ONLY };
+module.exports = { rowToCloud, rowFromCloud, valueToCloud, CLOUD_ONLY, LOCAL_ONLY };

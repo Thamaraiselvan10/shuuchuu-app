@@ -16,8 +16,11 @@ import * as f15 from './flows/f15-offline.mjs';
 import * as f16 from './flows/f16-persist.mjs';
 import * as f17 from './flows/f17-account.mjs';
 import * as f18 from './flows/f18-sync.mjs';
+import * as f19 from './flows/f19-grove.mjs';
+import * as f20 from './flows/f20-habit-buddies.mjs';
+import * as f21 from './flows/f21-shared-goals.mjs';
 
 const first14 = [f01, f02, f03, f04, f05, f06, f07, f08, f09, f10, f11, f12, f13, f14];
 f15.others.push(...first14);
 
-export const FLOWS = [...first14, f15, f16, f17, f18].map((m) => ({ id: m.id, title: m.title, run: m.run }));
+export const FLOWS = [...first14, f15, f16, f17, f18, f19, f20, f21].map((m) => ({ id: m.id, title: m.title, run: m.run }));

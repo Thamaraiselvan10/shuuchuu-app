@@ -209,3 +209,25 @@ The goals table gets two optional columns, `cover` (text) and `cover_pos` (bigin
 3. Restart the app once. Covers set before this step upload the next time that goal changes.
 
 Until then nothing breaks: if the cloud refuses a push because of these columns, `sync/cloud.cjs` retries without them (covers stay on that PC) and remembers that until the app restarts. Pulls from the cloud without the columns never wipe a local cover (`applyRemote` only writes the columns it receives). Covers travel inside the `goals` row, so they are in backups and in sync once the columns exist. Pictures are kept at 200 KB or less.
+
+## Grove (SOC-1, 2026-12-11): one SQL step for you, and a test
+
+Grove (friends, habit buddies, shared goals; brief `docs/phase-one/briefs/friends.md`) needs 13 new tables and about 25 functions. **Not applied yet.** The SQL is in `docs/phase-one/migrations/2026-12-11_grove.sql`. It is safe to run twice. Run it only in the **shuuchuu** project (ref `jmplqgwojpnszvpslshd`), never in the old one.
+
+**Tables (all with RLS on, anon has no access, clients cannot write across users directly):**
+- People: `social_profiles` (name, avatar, about, privacy flags), `social_codes` (the grove code), `social_follows` (pending or accepted), `social_blocks`, `social_snapshots` (what a friend may see), `social_leaves` (kudos), `social_rate` (rate limits, functions only).
+- Shared things: `shared_items` (a goal or a habit), `shared_members`, `shared_goal_phases`, `shared_goal_steps`, `shared_goal_activity`, `shared_habit_checkins`.
+- One personal column: `habits.shared_habit_id` (text). It syncs with the habit like any column; `sync/cloud.cjs` (`NEW_COLUMNS`) retries a push without it if the cloud does not have it yet.
+
+**Functions (security definer, `set search_path = ''`, only for signed-in users):** `social_ensure_me`, `social_rotate_code`, `social_find_by_code`, `social_request_follow`, `social_respond_follow`, `social_block`, `social_send_leaf`, `social_grove`, `social_person`, `social_inbox`, `social_forget_me`, `shared_create`, `shared_invite`, `shared_respond`, `shared_leave`, `shared_remove_member`, `shared_end`, `shared_pull`, `shared_push`, `shared_delete`. Helpers used inside policies are callable; internal helpers (`social_card`, `social_rate_ok`, `social_new_code`, `social_blocked`, `social_mutual`, `shared_stamp`) are not.
+
+**Owner steps:**
+1. Open the SQL editor of the shuuchuu project, paste the whole file and press Run. Run it a second time to confirm it does not error.
+2. Read the checks at the end: 13 tables all with `rowsecurity = true`; policies only for `authenticated`; one row for `shared_habit_id`; no table privileges for `anon`; and the `sync_push` text must not name the habits columns one by one (if it does, tell the developer: the function must learn `shared_habit_id`).
+3. Run the Supabase security advisor (Advisors, Security). It must show nothing new.
+4. Test with three throwaway users (the same way as the sync test: insert into `auth.users` and `auth.identities` with SQL, emails `grove-test-<id>@shuuchuu.test`, confirmed, never `signUp`). Then:
+   `GROVE_TEST_EMAIL1=... GROVE_TEST_PASSWORD1=... (and 2, 3) node scripts/check-social-cloud.mjs`
+   It proves, as real users A, B and C: A cannot read B's snapshot until B accepts; `find_by_code` hides blocked and non-findable people; C (not a member) reads nothing of A's shared goal; B cannot push into an item after being removed; last write wins; the leaf limit works; anon reads nothing. Use fresh users each run (the leaf limit is per day). The script removes their Grove data at the end; then run `delete from auth.users where email like 'grove-test-%@shuuchuu.test';`.
+5. Fixes made to the draft in the brief while writing the file: the check query column is `schemaname` (not `schema_name`); avatar `initials:` accepts upper case; `social_rotate_code` fails clearly when there is no code row; `shared_create` does not count the item being retried against the 30-item limit; `shared_pull` with `p_item` also reads the item row from the start; table privileges for `authenticated` are cut to what the policies allow; policies use `(select auth.uid())`.
+
+Until this is applied nothing in the app changes (no Grove code exists in the app yet).

@@ -27,6 +27,19 @@ export async function run({ runFlow }) {
         expect(await page.getByLabel('Track').inputValue() === 'builtin:rain', 'Soft rain is the default focus track');
         expect(await musicCard.getByText('Playing').count() === 1, 'the music card says Playing');
 
+        // FOCUS-10: the picker is grouped; a lo-fi track plays, pauses and resumes while the session runs
+        expect(await page.locator('select[aria-label="Track"] optgroup[label="Lo-fi beats"] option').count() === 8, 'the picker has 8 Lo-fi beats');
+        expect(await page.locator('select[aria-label="Track"] optgroup[label="Ambient"] option').count() === 4, 'the picker has 4 Ambient sounds');
+        await page.getByLabel('Track').selectOption('builtin:lofi-dew');
+        await page.locator('.fx-music[data-music-state="playing"]').waitFor({ timeout: 6000 });
+        expect(await page.getByLabel('Track').inputValue() === 'builtin:lofi-dew', 'Morning dew is picked');
+        await page.getByRole('button', { name: 'Pause' }).click();
+        await page.locator('.fx-music[data-music-state="paused"]').waitFor({ timeout: 4000 });
+        await page.getByRole('button', { name: 'Resume' }).click();
+        await page.locator('.fx-music[data-music-state="playing"]').waitFor({ timeout: 4000 });
+        await page.getByLabel('Track').selectOption('builtin:rain');
+        await page.locator('.fx-music[data-music-state="playing"]').waitFor({ timeout: 6000 });
+
         // Parking lot while running
         await page.getByLabel('Park a thought').fill('Email Sam about lunch');
         await page.getByRole('button', { name: 'Park it' }).click();

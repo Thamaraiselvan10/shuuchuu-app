@@ -124,3 +124,10 @@ Installed-app checks: first run and Welcome, tasks, focus, goals, habits, calend
 - **An older `Shuuchuu 1.0.0` (all users) was already installed in `C:\Program Files\Shuuchuu`.** It was left alone (removing it needs admin). The new build installed per user next to it, in `%LOCALAPPDATA%\Programs\Shuuchuu`. Uninstall the old one from Windows Settings, Apps when you like. Both use the same data folder (`%APPDATA%\focus-bro`), which was not touched.
 - The remaining large files are Electron's own (`LICENSES.chromium.html` 9 MB, `icudtl.dat` 11 MB, software GL files): not trimmed, to avoid breaking Chromium.
 - `uninstall` deletes app data (`deleteAppDataOnUninstall: true`, unchanged); INSTALL.txt tells friends to back up first.
+
+## Grove (SOC-2 to SOC-11) notes
+
+- **How it was tested:** only against the fake auth backend and the in-memory fake Grove world (`SHUUCHUU_FAKE_AUTH=1`, `SHUUCHUU_FAKE_SOCIAL=1`); the smoke suite never talks to a cloud. Flows: `grove` (f19), `habit-buddies` (f20), `shared-goals` (f21, which also covers the SOC-11 exits), and `offline` (f15, now with a Grove part: Grove page, a person card and a shared goal read from the cache with the network blocked and the cloud unreachable, no errors). `node scripts/check-social-engine.mjs` covers delete-my-data, pause and account switching at engine level. The real cloud was checked once by the owner with `scripts/check-social-cloud.mjs` (3 throwaway users).
+- **Exits covered:** Leave a shared goal (keep a copy, or remove from this PC), the ended banner "Remove from this PC", the sign-out warning "N shared changes are not sent yet", Delete my Grove data (typed word; "Pause Grove instead" first), and signing in as a second account on the same PC.
+- **Not tested by a person yet:** the real cloud from the app (delete my Grove data against Supabase, hand-over of an owned goal), two real PCs at once.
+- **Known gaps:** Delete is disabled while Use Grove is off (turn it on first). Pause is best effort offline (the cloud card is not changed until the next time Grove is on and online). Dashboard "Team activity" stays "Soon".

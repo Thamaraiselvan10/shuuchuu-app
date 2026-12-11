@@ -99,6 +99,7 @@
             "auth.cjs",
             "pdf.cjs",
             "sync/**/*.cjs",
+            "social/**/*.cjs",
             "config/cloud.json",
             "assets/**/*",
             "package.json",

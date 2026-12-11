@@ -365,6 +365,7 @@ const api = {
     /** Local data always stays on this PC for now (removing it is Step 4's job). */
     async signOut() {
         if (!backend) return fail('unavailable');
+        for (const fn of beforeSignOut) { try { await fn(); } catch (e) { /* best effort */ } }
         try { await backend.signOut(); } catch (e) { console.warn('[auth] sign out:', e.message); }
         // Offline the server call can fail; the person still asked to leave, so always clear what is stored here.
         recoveryPending = false;
@@ -394,6 +395,17 @@ const getSyncSession = () => {
     if (!snapshot.signedIn || recoveryPending || !snapshot.userId) return null;
     return { client: backend.client, userId: snapshot.userId, email: snapshot.email };
 };
+/** Main process only (SOC-2). Like getSyncSession but also answers for the fake backend: { userId, email, client | null, fake }.
+ *  client is null for the fake backend (Grove then uses its own fake cloud, SHUUCHUU_FAKE_SOCIAL=1). getSyncSession is unchanged. */
+const getSocialSession = () => {
+    if (!backend || !snapshot.signedIn || recoveryPending || !snapshot.userId) return null;
+    const fake = Boolean(backend.isFake);
+    if (!fake && !backend.client) return null;
+    return { userId: snapshot.userId, email: snapshot.email, client: fake ? null : backend.client, fake };
+};
+const beforeSignOut = new Set();
+/** SOC-10: hooks run (awaited, errors ignored) just before a sign-out clears the session, e.g. Grove's last push. */
+const onBeforeSignOut = (fn) => { beforeSignOut.add(fn); return () => beforeSignOut.delete(fn); };
 const onSessionChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
-module.exports = { register, api, mapError, getSyncSession, onSessionChange };
+module.exports = { register, api, mapError, getSyncSession, getSocialSession, onSessionChange, onBeforeSignOut };

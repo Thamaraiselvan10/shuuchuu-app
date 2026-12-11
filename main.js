@@ -5,6 +5,7 @@ const dbManager = require('./database.cjs');
 const accounts = require('./auth.cjs');
 const pdfEngine = require('./pdf.cjs'); // NOTE-12 / DIARY-7: shared PDF export
 let cloudSync = null; // SYNC-1: sync engine, main process only (sync/index.cjs)
+let grove = null; // SOC-2: Grove (friends) engine, main process only (social/index.cjs)
 
 // TEST-ONLY (tests/smoke): run against a throwaway data folder so tests never touch real data.
 // Must run before anything reads userData (database, localStorage, caches).
@@ -281,6 +282,10 @@ app.whenReady().then(async () => {
     try {
         cloudSync = require('./sync/index.cjs').register({ db: dbManager, auth: accounts, electron: require('electron') });
     } catch (err) { console.error('Sync could not start (the app works without it):', err); }
+    // Grove (SOC-2): friends, runs here beside sync. Does nothing until someone signs in. If it throws, the app starts anyway.
+    try {
+        grove = require('./social/index.cjs').register({ db: dbManager, auth: accounts, electron: require('electron') });
+    } catch (err) { console.error('Grove could not start (the app works without it):', err); grove = null; }
 
     createWindow();
     createTray();
@@ -331,10 +336,12 @@ ipcMain.handle('toggle-always-on-top', (event, shouldBeOnTop) => {
 
 // SQLite Query Handler
 ipcMain.handle('db-query', async (event, sql, params) => {
-    // The sync queue and sync state belong to the main process (SYNC-1). The renderer must not read or write them.
-    if (/\bsync_(outbox|state)\b/i.test(String(sql))) throw new Error('That table is not available to the app screens.');
+    // The sync queue and sync state (SYNC-1) and Grove's cache and queue (SOC-2) belong to the main process. The renderer must not read or write them.
+    if (dbManager.isPrivateSql(sql)) throw new Error('That table is not available to the app screens.');
     const result = await dbManager.query(sql, params);
     if (cloudSync && /^\s*(insert|update|delete|replace|commit)\b/i.test(String(sql))) cloudSync.nudge(); // SYNC-1: sync soon after a write
+    // SOC-10: a write that touches a shared goal reaches partners soon (a sign-out in the poll gap would lose it). Cheap when signed out or not shared.
+    if (grove && /^\s*(insert|update|delete|replace)\b[\s\S]*\b(goals|goal_phases|goal_steps|goal_activity)\b/i.test(String(sql))) grove.nudge();
     return result;
 });
 

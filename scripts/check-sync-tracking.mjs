@@ -187,6 +187,179 @@ console.log('Fresh database');
     eq(q(m, 'SELECT COUNT(*) AS n FROM sqlite_master')[0].n, before, 'migrating twice is idempotent');
 }
 
+// ---------- 1b. shared goals (SOC-9) ----------
+console.log('Shared goals (SOC-9)');
+{
+    const m = await open(dbFile, path.join(tmpRoot, 'shared'));
+    const cols = (t) => q(m, `PRAGMA table_info(${t})`).map(c => c.name);
+    ok(['goals', 'goal_phases', 'goal_steps', 'goal_activity'].every(t => cols(t).includes('shared_id')) && cols('goal_steps').includes('done_by'), 'shared_id on 4 goal tables, done_by on goal_steps');
+    ok(q(m, "SELECT name FROM sqlite_master WHERE name = 'shared_outbox'").length === 1, 'shared_outbox exists');
+    ok(m.isPrivateSql('SELECT * FROM shared_outbox') && m.isPrivateSql('delete from SHARED_OUTBOX'), 'shared_outbox is refused to the renderer');
+    const names = new Set(q(m, "SELECT name FROM sqlite_master WHERE type = 'trigger'").map(r => r.name));
+    ok(['goals', 'goal_phases', 'goal_steps', 'goal_activity'].every(t => ['ai', 'au', 'ad'].every(x => names.has(`social_${t}_${x}`))), 'social triggers on the 4 goal tables');
+    const sOut = () => q(m, 'SELECT tbl, pk, op FROM shared_outbox ORDER BY id').map(r => ({ tbl: r.tbl, pk: JSON.parse(r.pk), op: r.op }));
+    const wipeS = () => m.db.run('DELETE FROM shared_outbox');
+    const T0 = '2026-01-01T00:00:00.000Z';
+
+    m.setSyncState('enabled', '1');
+    // personal goal: personal outbox only
+    m.db.run(`INSERT INTO goals (id, title, created_at) VALUES ('g1', 'Mine', '${T0}')`);
+    eq(outbox(m).map(o => o.tbl + ':' + o.op), ['goals:upsert'], 'personal goal -> personal outbox');
+    eq(sOut(), [], 'personal goal -> nothing in shared_outbox');
+    wipe(m);
+
+    // shared row, Grove signed OUT (social_user_id unset)
+    m.db.run(`INSERT INTO goals (id, title, shared_id, created_at) VALUES ('sg0', 'Shared', 'sg0', '${T0}')`);
+    eq(outbox(m), [], 'shared row never reaches sync_outbox');
+    eq(sOut(), [], 'shared row, Grove signed out -> not in shared_outbox');
+    ok(iso.test(q(m, "SELECT updated_at FROM goals WHERE id = 'sg0'")[0].updated_at), 'updated_at still filled on a shared row');
+    m.db.run("DELETE FROM goals WHERE id = 'sg0'");
+    eq(outbox(m), [], 'shared delete never reaches sync_outbox (also with sync on)');
+    wipe(m);
+
+    // signed in to Grove
+    m.setSyncState('social_user_id', 'u-me');
+    m.db.run(`INSERT INTO goals (id, title, shared_id, created_at) VALUES ('sg1', 'Run', 'sg1', '${T0}')`);
+    m.db.run(`INSERT INTO goal_phases (id, goal_id, title, shared_id, created_at) VALUES ('sp1', 'sg1', 'Base', 'sg1', '${T0}')`);
+    m.db.run(`INSERT INTO goal_steps (id, goal_id, phase_id, title, shared_id, created_at) VALUES ('ss1', 'sg1', 'sp1', 'Walk', 'sg1', '${T0}')`);
+    m.db.run(`INSERT INTO goal_activity (id, goal_id, actor_id, type, payload, created_at, shared_id) VALUES ('sa1', 'sg1', NULL, 'step_done', '{}', '${T0}', 'sg1')`);
+    eq(outbox(m), [], 'signed in: shared inserts still never reach sync_outbox');
+    eq(sOut().map(o => o.tbl + ':' + o.op + ':' + o.pk.id), ['goals:upsert:sg1', 'goal_phases:upsert:sp1', 'goal_steps:upsert:ss1', 'goal_activity:upsert:sa1'], 'signed in: shared inserts -> shared_outbox upserts');
+    wipeS();
+    await new Promise(r => setTimeout(r, 5));
+    const u0 = q(m, "SELECT updated_at FROM goal_steps WHERE id = 'ss1'")[0].updated_at;
+    m.db.run("UPDATE goal_steps SET done = 1 WHERE id = 'ss1'");
+    ok(q(m, "SELECT updated_at FROM goal_steps WHERE id = 'ss1'")[0].updated_at > u0, 'shared update bumps updated_at (last write wins needs it)');
+    eq(outbox(m), [], 'shared update never reaches sync_outbox');
+    ok(sOut().length >= 1 && sOut().every(o => o.tbl === 'goal_steps' && o.op === 'upsert' && o.pk.id === 'ss1'), 'shared update -> shared_outbox upsert');
+    wipeS();
+    m.db.run("DELETE FROM goal_steps WHERE id = 'ss1'");
+    eq(sOut(), [{ tbl: 'goal_steps', pk: { id: 'ss1' }, op: 'delete' }], 'shared delete -> shared_outbox delete');
+    eq(outbox(m), [], 'shared delete never reaches sync_outbox');
+    wipeS();
+    m.db.run(`INSERT INTO goal_steps (id, goal_id, phase_id, title, shared_id, created_at) VALUES ('ss1', 'sg1', 'sp1', 'Walk', 'sg1', '${T0}')`);
+    wipeS();
+
+    // allRows, pending map, helpers
+    ok(!m.allRows('goals').some(r => r.id === 'sg1') && m.allRows('goals').some(r => r.id === 'g1'), 'allRows(goals) leaves shared rows out');
+    for (const t of ['goal_phases', 'goal_steps', 'goal_activity']) ok(m.allRows(t).every(r => !r.shared_id), `allRows(${t}) leaves shared rows out`);
+    eq(m.requeueShared('sg1'), 4, 'requeueShared queues every row of the item');
+    eq(m.sharedPending().size, 4, 'sharedPending collapses to one entry per key');
+    const so = m.getSharedOutbox(10);
+    eq(m.sharedOutboxCount(), 4, 'sharedOutboxCount');
+    m.clearSharedOutbox(so.map(x => x.id));
+    eq(m.sharedOutboxCount(), 0, 'clearSharedOutbox');
+
+    // the coerce strip and pull guard (sync/)
+    const { rowToCloud, rowFromCloud } = require(path.join(root, 'sync/coerce.cjs'));
+    const stepRow = m.getSharedRow('goal_steps', 'ss1');
+    const up = rowToCloud('goal_steps', { ...stepRow, done_by: 'u-ben' });
+    ok(!('shared_id' in up) && !('done_by' in up), 'rowToCloud strips shared_id and done_by from goal_steps');
+    ok(!('shared_id' in rowToCloud('goals', m.getSharedRow('goals', 'sg1'))), 'rowToCloud strips shared_id from goals');
+    ok(!('shared_id' in rowFromCloud('goals', { id: 'x', shared_id: 'evil' })) && !('done_by' in rowFromCloud('goal_steps', { id: 'x', done_by: 'u' })), 'rowFromCloud ignores local-only columns');
+    const { decide } = require(path.join(root, 'sync/pull.cjs'));
+    eq(decide(m, 'goals', { id: 'sg1', title: 'x', updated_at: '2999-01-01T00:00:00.000Z' }, new Set()), null, 'pull guard: a newer personal-cloud row never overwrites a shared row');
+    eq(decide(m, 'goals', { id: 'sg1', deleted_at: '2999-01-01T00:00:00.000Z', updated_at: '2999-01-01T00:00:00.000Z' }, new Set()), null, 'pull guard: a personal-cloud tombstone never deletes a shared row');
+    eq(decide(m, 'goals', { id: 'g1', title: 'x', updated_at: '2999-01-01T00:00:00.000Z' }, new Set()), 'upsert', 'pull guard: personal rows still sync');
+    // personal push refuses a shared row even if a stale outbox entry names it
+    const { pushOutbox } = require(path.join(root, 'sync/push.cjs'));
+    m.db.run("INSERT INTO sync_outbox (tbl, pk, op, at) VALUES ('goals', '{\"id\":\"sg1\"}', 'upsert', '2026-01-01T00:00:00.000Z')");
+    const sent = []; await pushOutbox(m, { push: async (t, rows) => sent.push(...rows.map(r => t + ':' + r.id)), del: async () => {} }, {});
+    eq(sent, [], 'pushOutbox never uploads a shared row, even from a stale outbox entry');
+    eq(m.outboxCount(), 0, 'the stale entry is cleared');
+
+    // applyShared: silent, keeps updated_at, last write wins, keeps task_id, never touches personal rows
+    wipe(m); wipeS();
+    const FUT = '2030-01-01T00:00:00.000Z';
+    let r1 = m.applyShared('goal_steps', [{ id: 'ss1', goal_id: 'sg1', title: 'Walk far', done: 1, done_by: 'u-ben', updated_at: FUT, created_at: T0 }]);
+    eq(r1, { upserted: 1, deleted: 0 }, 'applyShared upserts a newer row');
+    eq(q(m, "SELECT title, done_by, updated_at, shared_id FROM goal_steps WHERE id = 'ss1'")[0], { title: 'Walk far', done_by: 'u-ben', updated_at: FUT, shared_id: 'sg1' }, 'applyShared keeps updated_at and forces shared_id');
+    eq([outbox(m).length, sOut().length], [0, 0], 'applyShared echoes into neither outbox');
+    eq(m.getSyncState('applying'), '0', 'applying reset after applyShared');
+    m.db.run("UPDATE goal_steps SET task_id = 'task-local' WHERE id = 'ss1'"); wipeS();
+    r1 = m.applyShared('goal_steps', [{ id: 'ss1', goal_id: 'sg1', title: 'Older', updated_at: '2020-01-01T00:00:00.000Z' }]);
+    eq(r1.upserted, 0, 'applyShared: an older row loses (last write wins)');
+    m.applyShared('goal_steps', [{ id: 'ss1', goal_id: 'sg1', title: 'Newest', updated_at: '2031-01-01T00:00:00.000Z' }]);
+    eq(q(m, "SELECT title, task_id FROM goal_steps WHERE id = 'ss1'")[0], { title: 'Newest', task_id: 'task-local' }, 'applyShared keeps the local-only task_id');
+    eq(m.applyShared('goals', [{ id: 'g1', title: 'hijack', updated_at: '2040-01-01T00:00:00.000Z' }]).upserted, 0, 'applyShared never overwrites a personal row');
+    eq(q(m, "SELECT title FROM goals WHERE id = 'g1'")[0].title, 'Mine', 'personal goal untouched');
+    eq(m.applyShared('goal_steps', [], [{ id: 'ss1', at: '2030-06-01T00:00:00.000Z' }]).deleted, 0, 'applyShared: a delete older than a local edit loses (edit wins)');
+    eq(m.applyShared('goal_steps', [], [{ id: 'ss1', at: '2032-01-01T00:00:00.000Z' }]).deleted, 1, 'applyShared: a newer delete wins');
+    eq(m.applyShared('goals', [], ['g1']).deleted, 0, 'applyShared never deletes a personal row');
+    eq([outbox(m).length, sOut().length], [0, 0], 'applyShared deletes echo into neither outbox');
+    try { m.applyShared('tasks', []); ok(false, 'applyShared rejects other tables'); } catch { ok(true, 'applyShared rejects other tables'); }
+
+    // shareGoalLocal: personal goal -> fresh ids, old personal deleted the normal way, shared rows reach shared_outbox
+    wipe(m); wipeS();
+    m.db.run(`INSERT INTO goals (id, title, created_at) VALUES ('pg', 'Plan', '${T0}')`);
+    m.db.run(`INSERT INTO goal_phases (id, goal_id, title, created_at) VALUES ('pp', 'pg', 'Phase', '${T0}')`);
+    m.db.run(`INSERT INTO goal_steps (id, goal_id, phase_id, title, done, done_at, created_at) VALUES ('ps', 'pg', 'pp', 'Step', 1, '${T0}', '${T0}')`);
+    m.db.run(`INSERT INTO goal_activity (id, goal_id, actor_id, type, payload, created_at) VALUES ('pa', 'pg', NULL, 'goal_created', '{}', '${T0}')`);
+    m.db.run("INSERT INTO habits (id, title, goal_id, created_at) VALUES ('hg', 'Habit', 'pg', '" + T0 + "')");
+    wipe(m); wipeS();
+    const sh = m.shareGoalLocal('pg', { goalId: 'shared-pg-0001' });
+    eq(sh.goalId, 'shared-pg-0001', 'shareGoalLocal uses the given goal id');
+    ok(sh.phases.pp && sh.phases.pp !== 'pp' && sh.steps.ps !== 'ps' && sh.activity.pa !== 'pa', 'phases, steps and activity get fresh ids');
+    eq(q(m, "SELECT id FROM goals WHERE id = 'pg'"), [], 'old personal goal removed');
+    eq(q(m, "SELECT COUNT(*) AS n FROM goal_steps WHERE goal_id = 'pg'")[0].n, 0, 'old personal steps removed');
+    const newStep = q(m, `SELECT * FROM goal_steps WHERE id = '${sh.steps.ps}'`)[0];
+    eq([newStep.goal_id, newStep.phase_id, newStep.shared_id, newStep.done], ['shared-pg-0001', sh.phases.pp, 'shared-pg-0001', 1], 'new step links to the new goal and phase, keeps done');
+    eq(newStep.assignee_id, null, 'SOC-10: a step assigned to me (NULL) stays NULL when the goal is shared');
+    eq(q(m, "SELECT goal_id FROM habits WHERE id = 'hg'")[0].goal_id, 'shared-pg-0001', 'habits.goal_id follows the new id');
+    const pOps = outbox(m).filter(o => o.tbl.startsWith('goal')).map(o => o.tbl + ':' + o.op + ':' + o.pk.id).sort();
+    eq(pOps, ['goal_activity:delete:pa', 'goal_phases:delete:pp', 'goal_steps:delete:ps', 'goals:delete:pg'], 'personal outbox: only deletes of the old rows (no shared row)');
+    eq(sOut().map(o => o.tbl + ':' + o.op).filter((v, i, a) => a.indexOf(v) === i).sort(), ['goal_activity:upsert', 'goal_phases:upsert', 'goal_steps:upsert', 'goals:upsert'], 'shared_outbox: upserts of the new rows');
+    ok(!sOut().some(o => o.op === 'delete'), 'shared_outbox: no deletes for a share');
+    eq(m.shareGoalLocal('shared-pg-0001', {}), null, 'a shared goal cannot be shared again');
+
+    // keepSharedCopy: shared rows go silently, copies are personal with NEW ids and personal upserts
+    wipe(m); wipeS();
+    m.applyShared('goal_steps', [{ id: 'partner-step', goal_id: 'shared-pg-0001', phase_id: sh.phases.pp, title: 'Ben did', done: 1, done_by: 'u-ben', done_at: T0, assignee_id: 'u-ben', updated_at: FUT }]);
+    wipe(m); wipeS();
+    const kc = m.keepSharedCopy('shared-pg-0001');
+    ok(kc && kc.goalId !== 'shared-pg-0001', 'keepSharedCopy gives the goal a new id');
+    eq(q(m, "SELECT COUNT(*) AS n FROM goals WHERE shared_id = 'shared-pg-0001'")[0].n, 0, 'no shared rows left');
+    ok(['goals', 'goal_phases', 'goal_steps', 'goal_activity'].every(t => q(m, `SELECT COUNT(*) AS n FROM ${t} WHERE shared_id IS NOT NULL AND shared_id = 'shared-pg-0001'`)[0].n === 0), 'no shared rows left in any table');
+    eq(sOut(), [], 'keepSharedCopy deletes nothing in the shared cloud (no shared_outbox rows)');
+    const cOps = outbox(m).map(o => o.tbl + ':' + o.op);
+    ok(cOps.includes('goals:upsert') && cOps.includes('goal_steps:upsert') && cOps.includes('goal_phases:upsert') && cOps.includes('goal_activity:upsert') && !cOps.some(o => o.endsWith(':delete')), 'keepSharedCopy -> personal outbox upserts only');
+    // SOC-11 (rule 5): done_by is local only, so a partner's step must not stay done on the copy (other PCs would count it as mine)
+    eq(q(m, `SELECT shared_id, done, done_at, done_by, assignee_id FROM goal_steps WHERE id = '${kc.steps['partner-step']}'`)[0], { shared_id: null, done: 0, done_at: null, done_by: null, assignee_id: null }, 'copy: partner-done step comes back open, shared_id cleared, assignee cleared');
+    eq(q(m, `SELECT done FROM goal_steps WHERE id = '${kc.steps[sh.steps.ps]}'`)[0].done, 1, 'copy: my own done step stays done');
+    // SOC-10 goals badges: shared goals are not counted (the query the reward engine and the profile use)
+    m.db.run(`INSERT INTO goals (id, title, status, shared_id, created_at) VALUES ('sgA', 'Sh', 'achieved', 'sgA', '${T0}')`);
+    m.db.run(`INSERT INTO goals (id, title, status, created_at) VALUES ('pgA', 'Pe', 'achieved', '${T0}')`);
+    eq(q(m, "SELECT COUNT(*) AS n FROM goals WHERE shared_id IS NULL AND status IN ('achieved','completed')")[0].n, 1, 'goal-level counts skip shared goals');
+    m.db.run("DELETE FROM goals WHERE id IN ('sgA','pgA')"); wipe(m); wipeS();
+    eq(q(m, "SELECT goal_id FROM habits WHERE id = 'hg'")[0].goal_id, kc.goalId, 'habits.goal_id follows the copy');
+    ok(m.allRows('goals').some(r => r.id === kc.goalId), 'the copy is a personal row (in allRows)');
+
+    // dropShared: silent removal
+    m.db.run(`INSERT INTO goals (id, title, shared_id, created_at) VALUES ('sg9', 'Drop', 'sg9', '${T0}')`);
+    m.db.run(`INSERT INTO goal_steps (id, goal_id, title, shared_id, created_at) VALUES ('ss9', 'sg9', 'x', 'sg9', '${T0}')`);
+    wipe(m);
+    const dropped = m.dropShared('sg9');
+    eq(dropped, 2, 'dropShared removes the item rows');
+    eq([outbox(m).length, sOut().length], [0, 0], 'dropShared deletes in neither the personal nor the shared cloud');
+
+    // sign-out forgets unsent shared changes; partner done_by never counts
+    m.db.run(`INSERT INTO goals (id, title, shared_id, created_at) VALUES ('sg8', 'Out', 'sg8', '${T0}')`);
+    ok(m.sharedOutboxCount() > 0, 'a shared edit is queued while signed in');
+    m.clearSocial();
+    eq(m.sharedOutboxCount(), 0, 'clearSocial (sign-out) forgets unsent shared changes');
+    m.db.run(`INSERT INTO goals (id, title, shared_id, created_at) VALUES ('sg7', 'Out', 'sg7', '${T0}')`);
+    eq(m.sharedOutboxCount(), 0, 'after sign-out, shared edits are not queued');
+    // wipeSynced keeps Grove's rows
+    m.wipeSynced();
+    ok(q(m, "SELECT id FROM goals WHERE shared_id IS NOT NULL").length === 3 && q(m, "SELECT id FROM goals WHERE shared_id IS NULL").length === 0, 'wipeSynced removes personal goals but keeps shared ones');
+    // reward / profile filters (queries as written in the services)
+    const SQL_R = "SELECT done_at FROM goal_steps WHERE done = 1 AND done_by IS NULL";
+    const svc = fs.readFileSync(path.join(root, 'src/services/rewardService.js'), 'utf8') + fs.readFileSync(path.join(root, 'src/services/profileService.js'), 'utf8');
+    ok(svc.includes("'" + SQL_R + "'") && svc.includes('done = 1 AND done_by IS NULL AND done_at IS NOT NULL'), 'rewardService and profileService filter done_by IS NULL');
+    m.db.run(`INSERT INTO goal_steps (id, goal_id, title, done, done_at, done_by, shared_id, created_at) VALUES ('c1', 'sg7', 'mine', 1, '${T0}', NULL, 'sg7', '${T0}'), ('c2', 'sg7', 'partner', 1, '${T0}', 'u-ben', 'sg7', '${T0}')`);
+    eq(q(m, SQL_R).length, 1, 'partner-done steps do not count in stats');
+}
+
 // ---------- 2. old-schema database ----------
 console.log('Old-schema database');
 {
@@ -211,6 +384,8 @@ console.log('Old-schema database');
     old.db.run("INSERT INTO habits (id, title, created_at) VALUES ('oh1', 'old habit', '2026-01-01T00:00:00.000Z')");
     old.db.run("INSERT INTO habit_logs (id, habit_id, completed_at) VALUES ('ol1', 'oh1', '2026-01-05T07:00:00.000Z')");
     old.db.run("INSERT INTO app_meta (key, value) VALUES ('onboarding', '{}')");
+    old.db.run("INSERT INTO goals (id, title, created_at) VALUES ('og1', 'old goal', '2026-01-01T00:00:00.000Z')");
+    old.db.run("INSERT INTO goal_steps (id, goal_id, title, done, done_at, created_at) VALUES ('os1', 'og1', 'old step', 1, '2026-01-02T00:00:00.000Z', '2026-01-01T00:00:00.000Z')");
     old.save();
 
     const m = await open(dbFile, oldDir);
@@ -224,6 +399,11 @@ console.log('Old-schema database');
     let p = '', good = true;
     for (const r of rows) { if (r.prev_hash !== p || sha(rowText(r, p)) !== r.hash) good = false; p = r.hash; }
     ok(good && rows.length === 4, 'reward ledger chain verifies after migration');
+    // SOC-9: goal tables gain shared_id / done_by with NULL, nothing queued, personal rows stay in allRows
+    eq(q(m, "SELECT shared_id FROM goals WHERE id = 'og1'")[0].shared_id, null, 'old goal migrates with shared_id NULL');
+    eq(q(m, "SELECT shared_id, done_by FROM goal_steps WHERE id = 'os1'")[0], { shared_id: null, done_by: null }, 'old step migrates with shared_id/done_by NULL');
+    eq(m.allRows('goals').length, 1, 'old goal is still a personal row');
+    ok(q(m, "SELECT name FROM sqlite_master WHERE name = 'shared_outbox'").length === 1, 'old database gets shared_outbox');
     // old tables still readable the old way
     eq(q(m, 'SELECT id FROM tasks').length, 1, 'existing data intact');
 }

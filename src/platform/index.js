@@ -383,3 +383,99 @@ export const onSyncNeedsDecision = (callback) => {
     const api = bridge();
     return api?.sync?.onNeedsDecision ? api.sync.onNeedsDecision(callback) : noop;
 };
+
+/* ---------- Grove: friends (SOC-2) ----------
+ * The engine runs in the Electron main process (social/). Every call resolves { ok: true, ... } or
+ * { ok: false, error: { code, message } } and never throws. Codes: offline, auth, not_signed_in, needs_profile, not_found,
+ * not_allowed, rate_limited, limit, unavailable, unknown. On the web (no desktop shell) Grove is off. */
+
+const SOCIAL_UNAVAILABLE = { ok: false, error: { code: 'unavailable', message: 'Grove works in the desktop app.' } };
+const SOCIAL_OFF = { state: 'off', me: null, counts: { requests: 0, invites: 0, leaves: 0 }, pendingShared: 0, queued: 0, lastRefreshedAt: null, error: null };
+const socialCall = async (name, payload) => {
+    const fn = bridge()?.social?.[name];
+    if (typeof fn !== 'function') return SOCIAL_UNAVAILABLE;
+    try { return await fn(payload); } catch { return SOCIAL_UNAVAILABLE; }
+};
+
+/** True when Grove can work here (desktop shell). */
+export const socialAvailable = () => typeof bridge()?.social?.status === 'function';
+
+export const social = {
+    /** { state: 'off'|'signedOut'|'needsProfile'|'ready'|'offline'|'error', me, counts: { requests, invites, leaves }, pendingShared, queued, lastRefreshedAt, error } */
+    status: async () => {
+        const fn = bridge()?.social?.status;
+        if (typeof fn !== 'function') return SOCIAL_OFF;
+        try { return await fn(); } catch { return SOCIAL_OFF; }
+    },
+    /** Run a cycle now; resolves the status. */
+    refresh: async () => {
+        const fn = bridge()?.social?.refresh;
+        if (typeof fn !== 'function') return SOCIAL_OFF;
+        try { return await fn(); } catch { return SOCIAL_OFF; }
+    },
+    /** "Use Grove" (per PC): false stops polling and every action; true resumes. Resolves the status. */
+    setEnabled: async (on) => {
+        const fn = bridge()?.social?.setEnabled;
+        if (typeof fn !== 'function') return SOCIAL_OFF;
+        try { return await fn(Boolean(on)); } catch { return SOCIAL_OFF; }
+    },
+    getMe: () => socialCall('getMe'),
+    /** { displayName, avatar, about, approveFollowers, findable, leavesFrom } (any of them) -> { ok, me } */
+    saveMe: (patch) => socialCall('saveMe', patch),
+    /** { displayName, avatar } -> { ok, me } (creates the Grove card and the grove code) */
+    startGrove: (p) => socialCall('startGrove', p),
+    rotateCode: () => socialCall('rotateCode'),
+    findByCode: (code) => socialCall('findByCode', { code }),
+    growWith: (userId) => socialCall('growWith', { userId }),
+    stopGrowingWith: (userId) => socialCall('stopGrowingWith', { userId }),
+    respond: (userId, accept) => socialCall('respond', { userId, accept }),
+    removeFollower: (userId) => socialCall('removeFollower', { userId }),
+    block: (userId) => socialCall('block', { userId }),
+    unblock: (userId) => socialCall('unblock', { userId }),
+    grove: (opts) => socialCall('grove', opts),
+    person: (userId) => socialCall('person', { userId }),
+    /** -> { ok, items, counts, cachedAt } (cached: works offline) */
+    inbox: () => socialCall('inbox'),
+    /** { leafIds, eventIds } -> { ok, counts } */
+    markSeen: (p) => socialCall('markSeen', p),
+    /** { to, kind, targetId, word } -> { ok, queued, sent } (queued while offline) */
+    sendLeaf: (p) => socialCall('sendLeaf', p),
+    /** { data } -> { ok, data } (cached here, uploaded in a cycle) */
+    publishSnapshot: (data) => socialCall('publishSnapshot', { data }),
+    /** SOC-10: share a personal goal (online + Grove ready) -> { goalId: newId, oldId }; the goal has new ids, navigate with replace. */
+    shareGoal: (goalId) => socialCall('shareGoal', { goalId }),
+    shareHabit: (habitId) => socialCall('shareHabit', { habitId }),
+    invite: (itemId, userIds) => socialCall('invite', { itemId, userIds }),
+    respondInvite: (itemId, accept, habitId) => socialCall('respondInvite', { itemId, accept, habitId }),
+    /** A habit stays mine. A goal (SOC-10): keepCopy true = a personal copy with new ids ({ goalId }), else it leaves this PC. */
+    leave: (itemId, keepCopy) => socialCall('leave', { itemId, keepCopy }),
+    removeMember: (itemId, userId) => socialCall('removeMember', { itemId, userId }),
+    /** Owner stops sharing. Goal: keepCopy defaults to true (the owner keeps a personal copy, { goalId }); members get an 'ended' notice. */
+    endShare: (itemId, keepCopy) => socialCall('endShare', { itemId, keepCopy }),
+    /** A member's answer to an ended goal: keep true -> { goalId } (personal copy), false -> removed from this PC. Local only. */
+    endedChoice: (itemId, keep) => socialCall('endedChoice', { itemId, keep }),
+    /** The shared goals on this PC from the cache: { items: [{ id, title, ownerId, amOwner, ended: { at, by, byName } | null, members, room, cap }], pendingShared, stale } */
+    sharedGoals: () => socialCall('sharedGoals'),
+    members: (itemId) => socialCall('members', { itemId }),
+    checkins: (itemId) => socialCall('checkins', { itemId }),
+    /** SOC-11: delete my Grove data (online). The cloud forgets me, then cache, queue, shared goals and habit links leave this PC -> { ok }. */
+    forgetMe: () => socialCall('forgetMe'),
+    /** SOC-11: "Pause Grove": findable off and the snapshot emptied in the cloud (best effort) -> { ok, findable, snapshot }. */
+    pause: () => socialCall('pause'),
+};
+
+/** Grove status changed. Returns an unsubscribe. */
+export const onSocialStatus = (callback) => {
+    const api = bridge();
+    return api?.social?.onStatus ? api.social.onStatus(callback) : noop;
+};
+/** Something Grove shows changed: callback({ parts: ['me'|'inbox'|'queue'|...] }). Returns an unsubscribe. */
+export const onSocialChanged = (callback) => {
+    const api = bridge();
+    return api?.social?.onChanged ? api.social.onChanged(callback) : noop;
+};
+/** Shared rows were applied to the local tables (SOC-9 onward): callback(tableNames). Returns an unsubscribe. */
+export const onSocialApplied = (callback) => {
+    const api = bridge();
+    return api?.social?.onApplied ? api.social.onApplied(callback) : noop;
+};
