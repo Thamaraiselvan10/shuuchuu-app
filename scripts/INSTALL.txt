@@ -19,13 +19,19 @@ This is an early test version (0.9.0 beta). Thank you for trying it.
 
 If your antivirus asks about it, it is the same reason: new, unsigned program.
 
+To check the file is the real one, compare its SHA-256 checksum. In PowerShell run:
+  Get-FileHash .\Shuuchuu-Setup-0.9.0-beta.1.exe
+It should match this:
+  SHA-256: @@SHA256@@
+
 
 2. Your data stays on your computer
 
   - No account. No sign-in. Nothing to register.
   - It works without internet. Your tasks, notes and diary are saved only on this PC.
-  - Nothing is sent anywhere. (Some future features, such as AI help, will say clearly
-    when they need a connection.)
+  - Nothing leaves this PC unless you choose to sign in and turn on sync. Your diary is
+    only ever uploaded encrypted, with its own passphrase. (Some future features, such as
+    AI help, will say clearly when they need a connection.)
   - To keep a copy: Settings, then Privacy & data, then "Back up to a file".
 
 
