@@ -4,7 +4,7 @@ import Modal from '../Modal';
 import DateTimePicker from '../DateTimePicker';
 import ActionMenu from '../ActionMenu';
 import CategoryIcon from '../CategoryIcon';
-import { AlignLeft, Bell, Tag, Check, ChevronDown, ChevronUp, Clock, Flag, Hourglass, Plus, Trash2, X } from '../icons';
+import { AlignLeft, Bell, CalendarDays, Tag, Check, ChevronDown, ChevronUp, Clock, Flag, Hourglass, Plus, Trash2, X } from '../icons';
 import { useTasks } from '../../context/TasksContext';
 import { useToast } from '../../context/ToastContext';
 import { subtaskService, refreshSubtaskCounts } from '../../services/subtaskService';
@@ -28,6 +28,9 @@ const TaskDetail = ({ taskId, categories = [], onClose }) => {
     const [desc, setDesc] = useState('');
     const [subs, setSubs] = useState([]);
     const [newSub, setNewSub] = useState('');
+    const [ghostA, setGhostA] = useState('');
+    const [ghostB, setGhostB] = useState('');
+    const ghostBRef = useRef(null);
     const [editing, setEditing] = useState(null); // subtask id being renamed
     const [editText, setEditText] = useState('');
     const subInput = useRef(null);
@@ -55,6 +58,20 @@ const TaskDetail = ({ taskId, categories = [], onClose }) => {
     };
     const saveDesc = () => { if (desc !== (task.description || '')) save({ description: desc }); };
 
+    // "Do it on": planned_start + planned_minutes is what puts the task on the Calendar.
+    const planValue = task.planned_start ? format(new Date(task.planned_start), FORM) : '';
+    const setPlan = (v) => {
+        if (!v) { save({ planned_start: null, planned_minutes: null }); return; }
+        const mins = Number(task.planned_minutes) || Number(task.estimated_minutes) || 30;
+        save({ planned_start: new Date(v).toISOString(), planned_minutes: mins });
+        showToast?.('Planned in your Calendar.', 'success');
+    };
+    const setEstimate = (value) => {
+        const patch = { estimated_minutes: value };
+        if (task.planned_start && value) patch.planned_minutes = value;
+        save(patch);
+    };
+
     const hasDue = Boolean(task.due_at);
     const dueValue = hasDue ? format(new Date(task.due_at), FORM) : '';
     const setDue = (v) => {
@@ -76,14 +93,14 @@ const TaskDetail = ({ taskId, categories = [], onClose }) => {
 
     /* ---- subtasks ---- */
     const sync = (next) => { setSubs(next); refreshSubtaskCounts(); };
-    const addSub = async () => {
-        const v = newSub.trim();
+    const addSub = async (text = newSub, clear = () => setNewSub(''), refocus) => {
+        const v = String(text || '').trim();
         if (!v) return;
         try {
             const row = await subtaskService.create(task.id, v, subs.length);
-            setNewSub('');
+            clear();
             sync([...subs, row]);
-            subInput.current?.focus();
+            setTimeout(() => (refocus ? refocus() : subInput.current?.focus()), 0);
         } catch (err) {
             console.error('Subtask create failed:', err);
             showToast?.('Could not add the subtask. Restart Shuuchuu once so it can update its data, then try again.', 'error');
@@ -154,9 +171,11 @@ const TaskDetail = ({ taskId, categories = [], onClose }) => {
                 </label>
 
                 <dl className="tk-dt-grid">
-                    <dt><Clock size={14} /> Deadline</dt>
-                    <dd>
-                        <DateTimePicker value={dueValue} onChange={setDue} ariaLabel="Deadline" placeholder="No deadline" />
+                    <dt><CalendarDays size={14} /> Do it on</dt>
+                    <dd className="tk-dt-pair">
+                        <DateTimePicker compact clearLabel="Inbox" value={planValue} onChange={setPlan} ariaLabel="When will you do it" placeholder="Not planned yet" />
+                        <span className="tk-dt-sub"><Clock size={13} /> Deadline</span>
+                        <DateTimePicker compact value={dueValue} onChange={setDue} ariaLabel="Deadline" placeholder="No deadline" />
                     </dd>
 
                     <dt><Hourglass size={14} /> Duration</dt>
@@ -166,7 +185,7 @@ const TaskDetail = ({ taskId, categories = [], onClose }) => {
                                 <button
                                     key={o.value} type="button" role="radio" aria-checked={(Number(task.estimated_minutes) || 0) === o.value}
                                     className={`tk-dt-chip ${(Number(task.estimated_minutes) || 0) === o.value ? 'is-on' : ''}`}
-                                    onClick={() => save({ estimated_minutes: o.value })}
+                                    onClick={() => setEstimate(o.value)}
                                 >{o.label}</button>
                             ))}
                         </div>
@@ -186,7 +205,7 @@ const TaskDetail = ({ taskId, categories = [], onClose }) => {
                     </dd>
 
                     <dt><Tag size={14} /> Category</dt>
-                    <dd>
+                    <dd className="tk-dt-pair">
                         {(() => {
                             const c = categories.find((x) => x.name === task.category);
                             return (
@@ -196,14 +215,10 @@ const TaskDetail = ({ taskId, categories = [], onClose }) => {
                                 </button>
                             );
                         })()}
-                    </dd>
-
-                    <dt><Bell size={14} /> Reminder</dt>
-                    <dd>
+                        <span className="tk-dt-sub"><Bell size={13} /> Reminder</span>
                         <button type="button" className="tk-dt-menu" aria-haspopup="menu" onClick={openMenu('reminder')}>
                             {reminderLabel(task.remind_before)} <ChevronDown size={14} />
                         </button>
-                        {!hasDue && <span className="tk-dt-hint">Also sets a deadline.</span>}
                     </dd>
                 </dl>
 
@@ -211,36 +226,56 @@ const TaskDetail = ({ taskId, categories = [], onClose }) => {
                     <h3 className="tk-dt-subhead">
                         Subtasks {subs.length > 0 && <span>{doneCount} of {subs.length}</span>}
                     </h3>
-                    {subs.length > 0 && (
-                        <ul className="tk-branch">
-                            {subs.map((s, i) => (
-                                <li key={s.id} className={`tk-branch-item ${Number(s.is_done) ? 'is-done' : ''}`}>
-                                    <button
-                                        type="button" className={`tk-check ${Number(s.is_done) ? 'is-on' : ''}`} aria-pressed={Boolean(Number(s.is_done))}
-                                        aria-label={`Mark "${s.title}" ${Number(s.is_done) ? 'not done' : 'done'}`} onClick={() => toggleSub(s)}
-                                    >{Number(s.is_done) ? <Check size={12} strokeWidth={3} /> : null}</button>
-                                    {editing === s.id ? (
-                                        <input
-                                            className="tk-branch-edit" autoFocus value={editText} onChange={(e) => setEditText(e.target.value)}
-                                            onBlur={() => renameSub(s)} aria-label="Subtask name"
-                                            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); } }}
-                                        />
-                                    ) : (
-                                        <button type="button" className="tk-branch-title" title="Click to rename" onClick={() => { setEditing(s.id); setEditText(s.title); }}>{s.title}</button>
-                                    )}
-                                    <span className="tk-branch-actions">
-                                        <button type="button" className="tk-icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ChevronUp size={14} /></button>
-                                        <button type="button" className="tk-icon-btn" aria-label="Move down" disabled={i === subs.length - 1} onClick={() => move(i, 1)}><ChevronDown size={14} /></button>
-                                        <button type="button" className="tk-icon-btn" aria-label={`Remove "${s.title}"`} onClick={() => removeSub(s)}><Trash2 size={14} /></button>
-                                    </span>
+                    <ul className="tk-branch">
+                        {subs.map((s, i) => (
+                            <li key={s.id} className={`tk-branch-item ${Number(s.is_done) ? 'is-done' : ''}`}>
+                                <button
+                                    type="button" className={`tk-check ${Number(s.is_done) ? 'is-on' : ''}`} aria-pressed={Boolean(Number(s.is_done))}
+                                    aria-label={`Mark "${s.title}" ${Number(s.is_done) ? 'not done' : 'done'}`} onClick={() => toggleSub(s)}
+                                >{Number(s.is_done) ? <Check size={12} strokeWidth={3} /> : null}</button>
+                                {editing === s.id ? (
+                                    <input
+                                        className="tk-branch-edit" autoFocus value={editText} onChange={(e) => setEditText(e.target.value)}
+                                        onBlur={() => renameSub(s)} aria-label="Subtask name"
+                                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); } }}
+                                    />
+                                ) : (
+                                    <button type="button" className="tk-branch-title" title="Click to rename" onClick={() => { setEditing(s.id); setEditText(s.title); }}>{s.title}</button>
+                                )}
+                                <span className="tk-branch-actions">
+                                    <button type="button" className="tk-icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ChevronUp size={14} /></button>
+                                    <button type="button" className="tk-icon-btn" aria-label="Move down" disabled={i === subs.length - 1} onClick={() => move(i, 1)}><ChevronDown size={14} /></button>
+                                    <button type="button" className="tk-icon-btn" aria-label={`Remove "${s.title}"`} onClick={() => removeSub(s)}><Trash2 size={14} /></button>
+                                </span>
+                            </li>
+                        ))}
+                        {subs.length === 0 ? (
+                            <>
+                                <li className="tk-branch-item is-ghost">
+                                    <span className="tk-check is-ghost" aria-hidden="true" />
+                                    <input
+                                        className="tk-branch-ghost" value={ghostA} onChange={(e) => setGhostA(e.target.value)} placeholder="Subtask 1" aria-label="First subtask" maxLength={200}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (ghostA.trim()) addSub(ghostA, () => setGhostA(''), () => ghostBRef.current?.focus()); else ghostBRef.current?.focus(); } }}
+                                    />
                                 </li>
-                            ))}
-                        </ul>
-                    )}
-                    <form className="tk-branch-add" onSubmit={(e) => { e.preventDefault(); addSub(); }}>
-                        <Plus size={14} aria-hidden="true" />
-                        <input ref={subInput} value={newSub} onChange={(e) => setNewSub(e.target.value)} placeholder="Add a subtask and press Enter" aria-label="New subtask" maxLength={200} />
-                    </form>
+                                <li className="tk-branch-item is-ghost">
+                                    <span className="tk-check is-ghost" aria-hidden="true" />
+                                    <input
+                                        ref={ghostBRef} className="tk-branch-ghost" value={ghostB} onChange={(e) => setGhostB(e.target.value)} placeholder="Subtask 2" aria-label="Second subtask" maxLength={200}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSub(ghostB, () => setGhostB('')); } }}
+                                    />
+                                </li>
+                            </>
+                        ) : (
+                            <li className="tk-branch-item is-ghost">
+                                <span className="tk-check is-ghost" aria-hidden="true" />
+                                <input
+                                    ref={subInput} className="tk-branch-ghost" value={newSub} onChange={(e) => setNewSub(e.target.value)} placeholder="Add another subtask, press Enter" aria-label="New subtask" maxLength={200}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSub(); } }}
+                                />
+                            </li>
+                        )}
+                    </ul>
                 </section>
 
                 <div className="tk-dt-foot">

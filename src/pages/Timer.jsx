@@ -13,6 +13,7 @@ import { useTasks } from '../context/TasksContext';
 import { useToast } from '../context/ToastContext';
 import Modal from '../components/Modal';
 import FocusLine from '../components/focus/FocusLine';
+import FocusMeteors from '../components/focus/FocusMeteors';
 import FocusDial from '../components/focus/FocusDial';
 import FocusTaskPicker from '../components/focus/FocusTaskPicker';
 import SessionEnd from '../components/focus/SessionEnd';
@@ -279,13 +280,14 @@ const FocusTime = () => {
 
     return (
         <div className={`fx-page type-${sessionType} mode-${mode}`}>
+            {settings.focusMeteors !== false && <FocusMeteors />}
             <header className="fx-header">
                 <h1 className="fx-title is-sr">Focus Time</h1>
             </header>
 
             <div className={`fx-layout ${flash ? 'is-flash' : ''}`}>
                 {/* ---------- Left: the timer ---------- */}
-                <main className="fx-center" aria-label="Timer">
+                <main className={`fx-center ${mode === 'completed' ? 'is-ended' : ''} ${showRules ? 'is-rules' : ''}`} aria-label="Timer">
                 <div className="fx-types" role="tablist" aria-label="Timer type">
                     {TABS.map(({ id, label, icon: Icon }) => (
                         <button
@@ -300,6 +302,29 @@ const FocusTime = () => {
                         </button>
                     ))}
                 </div>
+                {showRules ? (
+                    <section className="fx-rules-card" aria-label={rules.title}>
+                        <h2 className="fx-rules-title">{rules.title}</h2>
+                        <div className="fx-rules">
+                            {task && isFocus && <p className="fx-rules-task"><Target size={14} /> {task.title}</p>}
+                            <p className="fx-rules-intro">{rules.intro}</p>
+                            <ul>
+                                {rules.items.map(([icon, strong, rest]) => (
+                                    <li key={strong}><span aria-hidden="true"><Emoji e={icon} /></span> <span><strong>{strong}</strong> {rest}</span></li>
+                                ))}
+                            </ul>
+                            <div className="fx-rules-foot">
+                                <span className="fx-rules-len">{formatMinutes(duration)}</span>
+                                <button type="button" className="fx-btn fx-btn-ghost" onClick={() => setShowRules(false)}>Back</button>
+                                <button type="button" className="fx-btn fx-btn-primary fx-btn-lg" onClick={confirmStart} autoFocus>
+                                    <Play size={16} fill="currentColor" /> {rules.cta}
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+                ) : mode === 'completed' ? (
+                    <div className="fx-end-wrap"><SessionEnd variant="inline" /></div>
+                ) : (<>
                 <div className="fx-dial-col">
                     <FocusDial
                         mode={mode}
@@ -316,6 +341,8 @@ const FocusTime = () => {
                         {statusText}
                     </div>
                 </div>
+
+                </>)}
 
                 {mode === 'setup' && tab === 'focus' && (
                     <div className="fx-presets" role="group" aria-label="Quick durations">
@@ -416,8 +443,6 @@ const FocusTime = () => {
                     lastParkedAt={lastParkedAt}
                 />
 
-                {/* Session end (FOCUS-4): the same card the rest of the app shows as an overlay */}
-                {mode === 'completed' && <div className="fx-end-wrap"><SessionEnd variant="inline" /></div>}
                 </main>
 
                 {/* ---------- Right: task, parked thoughts, minutes focused, music ---------- */}
@@ -519,7 +544,7 @@ const FocusTime = () => {
                             )}
                         </div>
                         {isMusicEnabled && (
-                            <>
+                            <div className="fx-music-drop">
                                 <select className="fx-select" value={currentTrack?.id === SHUFFLE_ID ? SHUFFLE_ID : track.id} onChange={changeTrack} aria-label="Track">
                                     {trackGroups(playlist).map((g) => (
                                         <optgroup key={g.key} label={g.label}>
@@ -533,34 +558,15 @@ const FocusTime = () => {
                                 </p>
                                 <label className="fx-music-volrow">
                                     <Volume2 size={15} aria-hidden="true" />
-                                    <input type="range" className="fx-music-vol" min="0" max="1" step="0.05" value={musicVolume} aria-label="Music volume"
+                                    <input type="range" className="fx-music-vol" min="0" max="1" step="0.05" value={musicVolume} aria-label="Music volume" style={{ '--pct': `${Math.round(musicVolume * 100)}%` }}
                                         onChange={(e) => updateSettings({ musicVolume: Number(e.target.value) })} />
                                     <span className="fx-music-pct">{Math.round(musicVolume * 100)}%</span>
                                 </label>
-                            </>
+                            </div>
                         )}
                     </section>
                 </aside>
             </div>
-
-            {/* Rules before starting */}
-            <Modal isOpen={showRules} onClose={() => setShowRules(false)} title={rules.title} maxWidth="460px">
-                <div className="fx-rules">
-                    {task && isFocus && <p className="fx-rules-task"><Target size={14} /> {task.title}</p>}
-                    <p className="fx-rules-intro">{rules.intro}</p>
-                    <ul>
-                        {rules.items.map(([icon, strong, rest]) => (
-                            <li key={strong}><span aria-hidden="true"><Emoji e={icon} /></span> <span><strong>{strong}</strong> {rest}</span></li>
-                        ))}
-                    </ul>
-                    <div className="fx-rules-foot">
-                        <span className="fx-rules-len">{formatMinutes(duration)}</span>
-                        <button type="button" className="fx-btn fx-btn-primary fx-btn-lg" onClick={confirmStart} autoFocus>
-                            <Play size={16} fill="currentColor" /> {rules.cta}
-                        </button>
-                    </div>
-                </div>
-            </Modal>
 
             {/* Switch type while running */}
             <Modal isOpen={Boolean(pendingTab)} onClose={() => setPendingTab(null)} title="End this session?" maxWidth="440px">

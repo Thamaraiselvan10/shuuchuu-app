@@ -129,7 +129,7 @@ const TaskComposer = ({ defaults, categories, onSubmit, onClose, onNewCategory }
             </div>
             {dateKind === 'pick' && (
                 <div className="tk-comp-pick">
-                    <DateTimePicker value={pickValue} onChange={setPickValue} ariaLabel="Due date and time" />
+                    <DateTimePicker autoOpen value={pickValue} onChange={setPickValue} ariaLabel="Due date and time" />
                 </div>
             )}
             {menu && <ActionMenu items={items[menu.name]} anchor={{ rect: menu.rect }} onClose={() => setMenu(null)} caption={{ date: 'Date', priority: 'Priority', time: 'How long will it take?', category: 'Category' }[menu.name]} />}

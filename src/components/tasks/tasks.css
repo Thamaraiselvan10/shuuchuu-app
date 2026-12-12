@@ -18,7 +18,7 @@
     --tk-hover: rgba(255, 255, 255, 0.04);
     --tk-line-strong: rgba(255, 255, 255, 0.12);
     --tk-track: rgba(255, 255, 255, 0.07);
-    --tk-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 14px 34px -20px rgba(0, 0, 0, 0.7);
+    --tk-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 28px -20px rgba(0, 0, 0, 0.4);
     --tk-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -35,7 +35,7 @@
     --tk-hover: rgba(15, 23, 42, 0.035);
     --tk-line-strong: rgba(15, 23, 42, 0.12);
     --tk-track: rgba(15, 23, 42, 0.07);
-    --tk-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 14px 34px -22px rgba(16, 24, 40, 0.22);
+    --tk-shadow: 0 1px 2px rgba(16, 24, 40, 0.025), 0 10px 28px -20px rgba(16, 24, 40, 0.10);
 }
 
 /* ---------- Page frame ---------- */
@@ -1841,3 +1841,21 @@
 .tk-row::before, .tk-pick .tk-pick-title::after { display: none !important; }
 .tk-fchip.is-danger { color: var(--warn); border-color: var(--warn); }
 .tk-fchip.is-danger:hover { background: var(--warn-soft); color: var(--warn); }
+.tk-li.is-openable { cursor: pointer; }
+.tk-dt-pair { gap: 8px !important; }
+.tk-dt-sub { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+/* Two date pickers on one row: compact triggers (no icon) so Deadline never wraps below. */
+.tk-dt-pair { flex-wrap: nowrap !important; }
+.tk-dt-pair .dtp-trigger { min-height: 30px; padding: 0 10px; font-size: 12.5px; white-space: nowrap; }
+.tk-dt-pair .dtp-trigger > svg { display: none; }
+
+/* Subtasks as a branch with empty slots: the empty inputs are nodes on the tree, so it is obvious what they are for. */
+.tk-branch-item.is-ghost { min-height: 40px; }
+.tk-branch-item.is-ghost:hover { background: transparent; }
+.tk-check.is-ghost { border-style: dashed; cursor: default; pointer-events: none; opacity: 0.7; }
+.tk-branch-ghost, .tk-branch-ghost:focus, .tk-branch-ghost:focus-visible {
+    flex: 1; min-width: 0; padding: 7px 12px; border: 1px solid var(--tk-line-strong); border-radius: 10px; background: transparent;
+    color: var(--text-color); font: inherit; font-size: 14px; outline: none; box-shadow: none;
+}
+.tk-branch-ghost:focus, .tk-branch-ghost:focus-visible { border-color: var(--primary-color); background: var(--card-bg); }
+.tk-branch-ghost::placeholder { color: var(--text-muted); opacity: 0.8; }

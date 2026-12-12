@@ -29,6 +29,57 @@ Web app layout, for the porting session: `src/platform/index.js` is the web buil
 
 ## Entries
 
+### 2026-12-13 · WELL-9 · More Calm toolkit practices with a spoken guide; goal card redesign
+
+- **Portable:** 7 new practices in `data/practices.js` (Slow breathing, Body scan, Tense and release, Mindful minute, Worry sorter, Safe place, Kind words) with cover art in `PracticeArt.jsx`; the suggestion engine uses them. Every practice is now guided by voice: Kokoro af_heart clips (same as Wellness articles and habit stories) rendered by `scripts/render-practice-voice.mjs` into `public/narration/pr-<id>-*.ogg` + `data/practiceNarration.js`: an intro, one line per step or breath phase (short cues on later breath rounds), a closing line. `PracticePlayer.jsx` plays them through `services/narration.js`, with a voice toggle (`localStorage` `wellness_practice_voice`, on by default) and Skip on the intro. Re-run the script after editing a practice.
+- **Also:** the Wellness suggestion card is one grid (icon | text | Start). Goal card (`GoalCard.jsx`): slim cover, one progress line (bar and n/N), a plain "Next up" row, quiet footer (time left and people only).
+
+### 2026-12-13 · WELL-8 · Wellness: today's numbers by the title, a suggestion that explains itself
+
+- **Portable:** the four "today" tiles are now small chips at the right of the Wellness title (`.wl-hstats`); the Today card and its note are gone. `data/practices.js` `suggestWithContext(energy, stress, { focusMinutes, breaks, by, hour })` replaces `suggestFor` on the Wellness page (the Dashboard still uses `suggestFor`): it reads the day so far (long focus with no break, late hour, practices already done) and returns `id`, `why`, `because` (a sentence on what it is based on) and two `alts`. The check-in card shows "Why this?" and "Or try" chips that swap the suggestion until the next check-in.
+- **Desktop-only:** none.
+
+### 2026-12-13 · HABIT-8 · Tamil for the habit stories (language switch)
+
+- **Portable:** an "English | தமிழ்" switch on the story cover (remembered in `localStorage` key `habits_intro_lang`). Tamil text is `data/habitIdeasTa.js` (title, beats, body, tip), scene labels and button text are translated in `HabitScenes.jsx` / `HabitIdeas.jsx`. Tamil voice: Microsoft neural `ta-IN-PallaviNeural` pre-rendered by `scripts/render-habit-voice-ta.py` (edge-tts + truststore; needs network once, the text is only the fixed story lines) into `public/narration/habits-ta-<idea>-<beat>.ogg` + `data/habitNarrationTa.js`. No Tamil clip: falls back to a Tamil system voice if installed, else a timed chime. Re-run the script after editing Tamil beats.
+- **Desktop-only:** none. **Web notes:** Tamil glyphs use the OS font (Nirmala UI); the app bundles only Latin fonts.
+
+### 2026-12-13 · HABIT-7 · "How habits work" as animated Atomic Habits stories with sound
+
+- **Portable:** `data/habitIdeas.js` is now five ideas (compounding, identity votes, the habit loop, four laws, start tiny / never miss twice), each with `beats` (story lines). `components/habits/HabitScenes.jsx` draws one animated SVG scene per idea from the current beat (`hs-` CSS in `habits.css`); `HabitIdeas.jsx` (reader only; the card row and `HabitIdeaArt.jsx` are gone) runs the beat clock. Reduced motion shows the final frame.
+- **Audio:** a "Listen" toggle in the cover (off by default, remembered in `localStorage` key `habits_intro_sound`). On: a soft chime per beat (`sound.play('goalStep'|'habitCheck', { sample: true })`, so Settings > Sound master/volume still apply) and the human voice reads each beat: pre-rendered Kokoro clips (same af_heart voice as the Wellness articles) in `public/narration/habits-<idea>-<beat>.ogg`, manifest `data/habitNarration.js`, made by `scripts/render-habit-voice.mjs` (re-run after editing a beat); a beat without a clip falls back to `speechSynthesis`; the story waits for the voice and plays once, with Replay.
+- **Desktop-only:** none. **Web notes:** `speechSynthesis` voices vary by browser; the story falls back to a timed chime.
+
+### 2026-12-13 · GOAL-6 · Goal screen: map road, vehicle, progress in the cover card
+
+- **Portable:** `JourneyPath.jsx` is a winding road with pins and a Start flag; a vehicle (car, bike, on foot, plane, rocket) rides it by done milestones + share of steps done in the current one. Vehicle per goal is the synced key `goal_vehicles` (`syncedStore.js`, an app_meta `state:` row, no cloud SQL). Progress (%, bar, milestones, steps, pace) moved from the side panel into the bottom-right of the cover card (`GoalDetails.jsx`, `GoalSidePanel` `hideProgress`). Member avatar shows only on shared goals. Lighter scrim and more saturated cover. `MilestoneModal`: Enter adds a new milestone and keeps the box open. Boxed title and why fields. Goals list status tabs are minimal underline tabs.
+- **Desktop-only:** none.
+
+### 2026-12-13 · FOCUS-16 · Meteor shower theme on the Focus page
+
+- **Portable:** `components/focus/FocusMeteors.jsx` (9 CSS-only streaks, mostly idle, hidden for reduced motion) behind the Focus page; rules `.fx-meteor*` at the end of `focus.css`. New setting `focusMeteors` (default on) with a row in Settings > Focus & breaks ("Meteor shower").
+- **Desktop-only:** none.
+
+### 2026-12-13 · TASK · "Do it on" in the task details popup
+
+- **Portable:** `components/tasks/TaskDetail.jsx` has a "Do it on" row (DateTimePicker) that sets `planned_start` and `planned_minutes` (estimate, else 30), which puts the task on the Calendar. Clearing it unplans. Changing the duration of a planned task updates `planned_minutes`. No schema change.
+- **Desktop-only:** none.
+
+### 2026-12-13 · CAL · No permanent all-day row, habits as totals, flat Agenda
+
+- **Portable:** `TimeGrid.jsx` shows the all-day strip only when a day has a real all-day event, goal target or milestone (`laneItems`); due tasks and habits are no longer in it. Habits show as a sprout + total badge (`.cl-mhabit`) in each Day/Week header and Month cell, never "x of y done" (`pages/Calendar.jsx`, label "N habits to check in"). `AgendaList.jsx` is a flat list with hairline dividers, labels Due / Goal / Step / All day, habits only as one quiet line on today, habit-only days hidden.
+- **Desktop-only:** none.
+
+### 2026-12-13 · CAL · Month view: habits as a corner badge
+
+- **Portable:** in `components/calendar/MonthGrid.jsx` the habits item (`kind: 'habits'`) is no longer a row among the day's items; it is a small sprout + done/total pill (`.cl-mhabit`, end of `calendar.css`) in the day's top right corner. Click opens the same habits popover; the "+N more" count no longer includes it.
+- **Desktop-only:** none.
+
+### 2026-12-13 · CAL-? · Calendar: "Plan week" removed
+
+- **Portable:** the Plan week button, the "Plan your week" card in the side panel and the 3-step week planner (`WeekPlanner.jsx`, deleted) are gone, with their handlers in `pages/Calendar.jsx` (`openPlanner`, `plannerCandidates`, `placeAll`, `applyPlacements`) and the `calendar_plan_dismissed` key. "Find a time" on each task and dragging from "To plan" onto the grid stay. The Agenda empty text no longer mentions planning the week.
+- **Desktop-only:** none.
+
 ### 2026-12-13 · UI-8 · One styled tooltip for every `title`
 
 - **Portable:** `src/components/TooltipLayer.jsx` + `tooltip.css` (mounted once in `App.jsx`). It listens on the document and replaces the browser's plain `title` bubble everywhere: after 450 ms hover or on keyboard focus it shows a small card (above the element, below when there is no room, kept inside the window), moves the element's `title` aside meanwhile and puts it back on leave so the DOM and screen readers keep the text. Hides on click, scroll, key press. Skipped on touch. Opt out with `data-native-title`. No change needed in components: any new `title="..."` gets it.

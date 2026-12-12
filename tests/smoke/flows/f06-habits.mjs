@@ -8,10 +8,10 @@ export async function run({ runFlow }) {
         const { page } = c;
         await c.go('/habits');
         const dlg = page.getByRole('dialog');
-        // First visit: the reader opens at idea 1; the four idea cards sit on the page (HABIT-6).
-        await dlg.getByRole('heading', { name: 'A habit is a shortcut' }).waitFor();
-        for (let i = 0; i < 3; i++) await dlg.getByRole('button', { name: 'Next' }).click();
-        await dlg.getByRole('heading', { name: /replaced/ }).waitFor();
+        // First visit: the reader opens at idea 1; the five animated ideas play in it (HABIT-7).
+        await dlg.getByRole('heading', { name: 'Tiny changes, remarkable results' }).waitFor();
+        for (let i = 0; i < 4; i++) await dlg.getByRole('button', { name: 'Next' }).click();
+        await dlg.getByRole('heading', { name: /Start tiny/ }).waitFor();
         await page.getByRole('button', { name: 'Build a habit' }).click(); // the reader hands over to the builder
         await page.getByRole('button', { name: /Build a good habit/ }).click();
         await dlg.getByRole('button', { name: 'reads every day' }).click();

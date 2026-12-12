@@ -7,7 +7,7 @@ export async function run({ runFlow }) {
     await runFlow(async (c) => {
         const { page } = c;
         await c.go('/extensions');
-        await page.getByRole('heading', { name: 'Make Shuuchuu yours.' }).waitFor();
+        await page.getByRole('heading', { name: 'Extensions' }).waitFor();
         const sw = page.getByRole('switch', { name: "I'd use this" }).first();
         expect(await sw.getAttribute('aria-checked') !== 'true', 'starts off');
         await sw.click();
@@ -17,7 +17,7 @@ export async function run({ runFlow }) {
         expect(interest && Object.values(interest).some(Boolean), `interest saved in app_meta (got ${JSON.stringify(interest)})`);
 
         // From the detail sheet
-        await page.getByRole('button', { name: 'See what it adds' }).nth(1).click();
+        await page.getByRole('button', { name: 'Details' }).nth(1).click();
         const sheet = page.getByRole('dialog');
         await sheet.waitFor();
         await sheet.getByRole('switch', { name: "I'd use this" }).click();
@@ -35,7 +35,7 @@ export async function run({ runFlow }) {
 
         // Survives a reload
         await page.reload();
-        await page.getByRole('heading', { name: 'Make Shuuchuu yours.' }).waitFor();
+        await page.getByRole('heading', { name: 'Extensions' }).waitFor();
         await c.go('/extensions');
         expect(await page.getByRole('switch', { name: "I'd use this" }).first().getAttribute('aria-checked') === 'true', 'toggle persists after reload');
         await page.getByText('A plant watering tracker').first().waitFor();

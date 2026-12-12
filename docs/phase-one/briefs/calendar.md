@@ -13,7 +13,7 @@ Show **all your time in one place** and help you decide **when** you'll do thing
 |---|---|
 | **Implementation intention.** "Tuesday 10:00, write report" beats "this week". | Drag tasks and goal steps from *To plan* onto the time grid. |
 | **Planning fallacy.** People underestimate time. | Blocks are sized from estimates; day load bar (planned vs free); planned vs actual focus. |
-| **Big rocks first.** Important work gets crowded out by urgent small things. | Weekly planning ritual: pick up to 3 big rocks and place them first. |
+| **Big rocks first.** Important work gets crowded out by urgent small things. | (Removed 2026-12-13, the user did not understand it: the weekly planning wizard.) Weekly planning ritual: pick up to 3 big rocks and place them first. |
 | **Cognitive load.** Clutter hides what matters. | Layer toggles; habits collapse into one chip per day. |
 | **Ostrich effect.** | Late items say "Needs a new date" in amber, drag to fix. |
 | **Recovery / rest.** Planned rest keeps plans believable. | Rest blocks and rest days; Find a time never uses them. |
@@ -49,3 +49,9 @@ Events · Tasks (planned blocks and due dates) · Goals (milestones, target date
 
 ## Later
 Shared events and team blocks (phase two), Google Calendar sync (D-12), AI scheduling (CAL-2), reminders (NOTIF-1).
+
+## Update 2026-12-13: all-day, habits, Agenda
+
+- No permanent "all day" row in Day/Week. A slim strip appears only for real all-day events, goal targets and milestones. Due tasks stay in the side panel "To plan" and Month.
+- Habits are a sprout + total count badge (Day/Week header, Month cell). Never "x of y done".
+- Agenda is a flat list: hairline dividers, today's name in the accent colour, labels Due / Goal / Step / All day, habits one quiet line on today only, habit-only days hidden.

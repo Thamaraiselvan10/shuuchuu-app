@@ -728,17 +728,6 @@ const Tasks = () => {
                 : { label: 'Mark complete', icon: <CheckCircle2 size={15} />, onSelect: () => updateTaskStatus(task.id, 'completed') },
             { label: 'Move to tomorrow', icon: <CalendarPlus size={15} />, hidden: done || !hasDate, onSelect: () => handleMoveToTomorrow(task) },
             { label: 'Reschedule…', icon: <CalendarClock size={15} />, hidden: done || !task.due_at, onSelect: () => { setRescheduleOne(task); setIsRescheduleOpen(true); } },
-            {
-                type: 'segmented',
-                label: 'Priority',
-                value: Number(task.priority) || 0,
-                options: [
-                    { value: 2, label: 'High', color: 'var(--danger)' },
-                    { value: 1, label: 'Medium', color: '#e0a23a' },
-                    { value: 0, label: 'Low', color: '#43b86b' },
-                ],
-                onChange: (v) => updateTaskPriority(task.id, v),
-            },
             'divider',
             { label: 'Delete task', icon: <Trash2 size={15} />, danger: true, onSelect: () => handleDeleteTask(task.id) },
         ];

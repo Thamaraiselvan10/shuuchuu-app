@@ -25,7 +25,11 @@ export const TaskRow = ({ task, category, now, onComplete, onToday, onPlan, onMo
     const subs = useSubtaskCount(task.id);
     const p = Number(task.priority) || 0;
     return (
-        <li className={`tk-li ${p === 2 ? 'p2' : p === 1 ? 'p1' : ''}`} onContextMenu={(e) => onMore(e, task)}>
+        <li
+            className={`tk-li is-openable ${p === 2 ? 'p2' : p === 1 ? 'p1' : ''}`}
+            onContextMenu={(e) => onMore(e, task)}
+            onClick={(e) => { if (!e.target.closest('button, a, input, textarea')) onOpen?.(task); }}
+        >
             <button type="button" className="tk-check" onClick={() => onComplete(task)} aria-label={`Mark "${task.title}" done`} />
             <span
                 className="tk-li-main" role="button" tabIndex={0} aria-label={`Open details: ${task.title}`}

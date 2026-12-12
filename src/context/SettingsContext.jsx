@@ -64,6 +64,8 @@ export const DEFAULT_SETTINGS = {
     grove: { enabled: true, nativeNotify: false, visibility: { showUpWeek: true, shelf: true, since: true, focusWeekMinutes: false, level: false, identity: false, habitsWeek: false } },
     // Focus companion lines under the Focus title and in the mini timer (FOCUS-5)
     focusLines: true,
+    // Meteor shower behind the Focus page (FOCUS-16)
+    focusMeteors: true,
     // Motivational Notifications
     motivationalNotificationsEnabled: true,
     motivationalNotificationInterval: 60, // minutes
