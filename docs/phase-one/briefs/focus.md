@@ -37,3 +37,8 @@ Help the user start a focused block on **one specific task**, stay in it, and le
 ## Copy tone
 
 Calm and direct. "Stray thought? Park it here and keep going." Never guilt for stopping early.
+
+## FOCUS-12 (2026-12-13): centred stage
+
+- The Screen section above describes the first layout. Now: header (small title, then the tabs Focus, Pomodoro, Breaks), then one centred column with the dial as the only bold element: task line, dial, clock, status, presets (Focus) / cycle dots (Pomodoro) / break list (Breaks), Start, one quiet sentence. A dock under it holds Today (focused vs goal, sessions, streak), Music and Parking lot, each a button that opens a small panel. While a session runs, stray thoughts are typed in a single line under the controls.
+- Pomodoro: 25 min focus, 5 min break, a 15 min break after round 4, each phase starts by itself 5 seconds after the last. Breaks: choose Short break 5, Stretch 10, Long break 15, Walk 20 or Meal 30.

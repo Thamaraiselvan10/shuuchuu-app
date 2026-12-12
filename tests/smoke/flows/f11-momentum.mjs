@@ -10,7 +10,7 @@ export async function run({ runFlow }) {
         await c.go('/');
         await page.getByLabel('New task', { exact: true }).fill('Write the report');
         await page.getByRole('button', { name: 'Add', exact: true }).click();
-        const section = page.locator('[data-card]').filter({ has: page.getByRole('heading', { name: "Today's three" }) }).first();
+        const section = page.locator('[data-card]').filter({ has: page.getByRole('heading', { name: "What matters today" }) }).first();
         await section.getByRole('button', { name: /Write the report/ }).click();
         await page.getByRole('button', { name: 'Mark "Write the report" done' }).click();
         await sleep(2000);

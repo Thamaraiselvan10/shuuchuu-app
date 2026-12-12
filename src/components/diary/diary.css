@@ -469,7 +469,7 @@
 .dy-pin-dots { display: flex; gap: 10px; margin: 8px 0 2px; }
 .dy-pin-dots span { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--gl-line-strong); }
 .dy-pin-dots span.is-on { background: var(--dy-accent); border-color: var(--dy-accent); }
-.dy-lock-error { margin: 0; color: var(--gl-amber); font-size: 12.5px; }
+.dy-lock-error { margin: 0; color: var(--warn); font-size: 12.5px; }
 .dy-pad { display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; margin-top: 6px; }
 .dy-pad button {
     height: 52px;

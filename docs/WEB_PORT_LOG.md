@@ -29,6 +29,82 @@ Web app layout, for the porting session: `src/platform/index.js` is the web buil
 
 ## Entries
 
+### 2026-12-13 · UI-8 · One styled tooltip for every `title`
+
+- **Portable:** `src/components/TooltipLayer.jsx` + `tooltip.css` (mounted once in `App.jsx`). It listens on the document and replaces the browser's plain `title` bubble everywhere: after 450 ms hover or on keyboard focus it shows a small card (above the element, below when there is no room, kept inside the window), moves the element's `title` aside meanwhile and puts it back on leave so the DOM and screen readers keep the text. Hides on click, scroll, key press. Skipped on touch. Opt out with `data-native-title`. No change needed in components: any new `title="..."` gets it.
+- **Desktop-only:** none.
+
+### 2026-12-13 · FOCUS-15 · Focus page: two columns, tabs above the clock; no 5-minute pill
+
+- **Portable:** the Focus page is the timer on the left (tabs Focus / Pomodoro / Breaks now sit right above the dial) and one column of cards on the right (task, parking lot between sessions, minutes focused, music); the page title is screen-reader only. The "Stay focused! N minutes passed" pill that appeared every 5 minutes during a session is removed (`layouts/Layout.jsx` effect and state, `Header.jsx` props; `components/AppreciationMessage.jsx` is now unused). Quiet-session rule: no mid-session interruptions.
+- **Desktop-only:** none.
+
+### 2026-12-13 · FOCUS-14 · Default focus music: shuffled lo-fi beats
+
+- **Portable:** `utils/focusMusic.js` gains `SHUFFLE_ID` (`builtin:shuffle-lofi`, a choice, not a sound), `rollShuffle()` and `shuffledTrack()`; it is now `DEFAULT_TRACK_ID`, listed first under "Lo-fi beats" in every picker. `resolveTrack` turns it into one real beat (never the same twice in a row). `layouts/Layout.jsx` re-rolls whenever the timer is in setup or completed, so each session and each Pomodoro phase plays a different beat. `context/SettingsContext.jsx`: once (`localStorage music_default_shuffle`) an untouched Soft rain moves to the new default; people who picked another track keep it. Smoke f04 expects `builtin:shuffle-lofi` and 9 options in the Lo-fi group.
+- **Desktop-only:** none (WebAudio).
+
+### 2026-12-13 · FOCUS-13 · Focus Time fits one screen (three columns)
+
+- **Portable:** `pages/Timer.jsx` layout `fx-layout`: left rail = Task card + Parking lot, centre = tabs' timer (dial, clock, presets / Pomodoro dots / compact break grid, controls, stray-thought line, quiet sentence, session end), right rail = Today (minutes focused, goal, sessions, streak) + Music. Replaces the FOCUS-12 dock (its buttons and panels are gone; everything is always visible). The page is `height: 100%; overflow: hidden`, the dial shrinks with the window height; under 1180 px it stacks (timer first) and scrolls. CSS: FOCUS-13 block at the end of `focus.css`. Smoke flow f04 no longer opens panels.
+- **Desktop-only:** none.
+
+### 2026-12-13 · FOCUS-12 · Focus Time: centred stage and dock
+
+- **Portable:** `pages/Timer.jsx` markup and the FOCUS-12 block at the end of `focus.css`. One centred column (max 640 px): tabs, a one-line "Focusing on <task>" (Change / unlink, or a dashed "Choose a task (optional)" pill), task description and estimate bar, the dial with a soft glow (no box), clock, presets / Pomodoro dots / break list, Start, a stray-thought line while running, the quiet companion sentence, the session-end card. Today, music and the parking lot moved from side cards to a dock of three quiet buttons under the stage; each opens its own panel (independent, state `panels`). Nothing was removed. The smoke flow `f04-focus.mjs` opens the music and parking panels first.
+- **Desktop-only:** the Pin mini timer button (unchanged).
+
+### 2026-12-13 · FOCUS-11 · Focus Time tabs: Focus, Pomodoro, Breaks
+
+- **Portable:** the three tabs replace Focus / Short break / Long break (`pages/Timer.jsx`: `TABS`, `BREAKS`, `applyTab`). Pomodoro is an automatic cycle (25 min focus, 5 min break, a 15 min break after round 4; each phase starts 5 s after the last ends): state `cycle` ({ on, round }, localStorage `focus_cycle`) and `POMODORO` in `context/TimerContext.jsx`; while it is on the fixed 25 min is not written to the synced `focus_duration`. Breaks tab lists Short break 5, Stretch 10, Long break 15, Walk 20, Meal 30 (15+ min counts as the long-break session type; the session types themselves are unchanged, so Mini timer, Session end and sounds are untouched). The line under the dial is now one quiet centred sentence (no card, no icon). CSS: end of `focus.css` (fx-cycle, fx-breaks).
+- **Desktop-only:** none.
+
+### 2026-12-12 · TASK-16 · Sort control, no "Choose today's tasks" popup
+
+- **Portable:** the "Choose today's tasks" popup (FocusPicker) is no longer used on the Tasks page; add to Today with the pin, the Plan menu, or "Add task". A sort button on the tabs row (Due date default, Priority, Newest first, Name) orders every list; choice kept in localStorage `tasks_sort`. `sortTasks` and `SORT_OPTIONS` in `utils/taskPlan.js`, `SortContext` in `TaskLists.jsx`. Also: category filter chips show open-task counts and no longer have a "No category" chip; the task popup has a Category row.
+- **Desktop-only:** none.
+
+### 2026-12-12 · TASK-15 · Task details popup, subtasks, reminders (and Tasks/Dashboard polish)
+
+- **Portable:** `src/components/tasks/TaskDetail.jsx` (popup: name, description, deadline, duration, priority, reminder, subtask branch), `src/services/subtaskService.js`, `src/hooks/useSubtaskCount.js`, `src/utils/taskReminders.js`, `src/components/tasks/TaskReminders.jsx` (headless, mounted in App), TaskRow opens the popup and shows "done/total" subtasks; CSS block "TASK-15" in tasks.css. Also today: the done-today summary sits in the Tasks header on all three tabs, "Add task" is the top row of each list, Dashboard capture shows an Undo toast ("Added to Inbox ... Plan it later"), toasts are bottom-left (`context/toast.css`), Today's three is a thin bar with done tasks behind "Show N done".
+- **Schema (local and cloud):** `tasks.remind_before` (minutes before `due_at`, NULL = none) and `subtasks` gains `order_index`, `created_at`, `updated_at`; `subtasks` is now in `SYNC_TABLES`, `BACKUP_TABLES` and the integer map of `sync/coerce.cjs`. Cloud SQL: `docs/phase-one/migrations/2026-12-12_task_details.sql` (NOT applied; must run before a build with this change syncs).
+- **Desktop-only:** `sendNativeNotification` for the reminder (web: Notification API or in-page toast). Reminders fire only while the app runs.
+- **Web notes:** one level of subtasks only; deleting a task deletes its subtasks.
+
+### 2026-12-12 · TASK-14 · Inline task composer (Todoist-style)
+- **What:** adding a task opens an inline card in the list (name, Date, Priority, Time, Category, Cancel, Add) instead of the New task pop-up and the top quick-add bar. Enter adds and keeps it open; Esc closes. Undo toast on add. Tasks page also: Today uses the plain list design, only Today has the progress card.
+- **Files:** src/components/tasks/{TaskComposer.jsx,tasks.css,TodayFocusPanel.jsx}, src/pages/Tasks.jsx (QuickCapture and NewTaskModal are no longer rendered).
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** copy as is.
+
+### 2026-12-12 · UI-7 · Warnings are soft red
+- **What:** new tokens `--warn` / `--warn-soft` (src/index.css, dark and light). Warning styles that used amber (missed habit, quiet goal, late, over-limit, needs a new date, estimate hint, form and settings errors) now use them. Priority "medium" and decorative amber are unchanged.
+- **Files:** src/index.css and the warning rules in calendar, dashboard, diary, focus, goals, habits, momentum, notes, profile, settings, tasks and taskWindow CSS.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** copy the two tokens, then the same rule edits.
+
+### 2026-12-12 · TASK-13 · Tasks page: Inbox, Today, Planned later
+- **What:** Tasks page has three tabs (Inbox = tasks with no day, Today, Planned later = tasks by day) and optional category filter chips; no category cards or groups. A task may have no category (`taskService.create` no longer defaults to 'General'). D-19 changed in PLAN.md. Plan menu sets the due day; Undo on every change.
+- **Files:** src/pages/Tasks.jsx, src/components/tasks/{TaskLists.jsx,TasksNav.jsx,ProgressPanel.jsx,CategoryChooser.jsx,NewTaskModal.jsx,QuickCapture.jsx,tasks.css}, src/utils/taskPlan.js, src/services/taskService.js, src/pages/Dashboard.jsx (capture saves with no category).
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** copy as is. Existing 'General' tasks stay in a General category.
+### 2026-12-12 · DASH-3 · Today layout: Now card left, key cards beside it
+- **What:** Two independent columns (about 67 / 33). Left: Now card, Quick capture, Focus progress. Right: Today's three, Habits, Goals, Wellness. Page max width 1560 px with small side padding. Default `dashboardOrder` is tasks, habits, goals, dailyArticle, notes, dailyProgress (untouched old defaults are migrated in `normalizeOrder`). Move up/down works inside each column (`SIDE_CARDS` = right column).
+- **Files:** src/pages/Dashboard.jsx, src/components/dashboard/dashboard.css, src/utils/dashboardInsights.js, src/context/SettingsContext.jsx.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** copy as is.
+
+### 2026-12-12 · DASH-2 · Today page: calmer cards, labelled suggestions, shaded focus, foldable cards
+- **What:** Cards keep roomy padding (18 px; Now card 22 by 28 px) with a softer shadow. "Your why" wraps instead of being cut. Every Now suggestion carries a type tag (Task, Habit, Event, Focus session) and "Something else" is now "Next suggestion". Focus sessions in the day timeline are a shaded band behind the blocks, not a thin line. Cards fold to a one-line summary (new setting `dashboardCollapsed`, Goals and Wellness start folded); Customize gains layout presets Essentials, Balanced, Everything.
+- **Files:** src/pages/Dashboard.jsx, src/components/dashboard/{DashboardParts.jsx,dashboard.css}, src/utils/dashboardInsights.js (`PRESETS`, `presetSettings`), src/context/SettingsContext.jsx, src/components/settings/settingsRows.jsx.
+- **Portable:** all of it.
+- **Desktop-only:** none.
+- **Web notes:** copy as is.
+
 ### 2026-12-12 · D-33 · Shuuchuu Ember is the default accent
 - **Portable:** `src/data/themes.js` (Ember Forge renamed Shuuchuu Ember, first, `DEFAULT_ACCENT = 'ember-forge'`), `src/index.css` (fallback accent vars + `--primary-rgb` tints), `src/components/Button.css`, `Card.css`, `Input.css`, `notes/notes.css`, `garden/garden.css`, `src/pages/Tasks.jsx` (hard-coded blue -> theme vars).
 - **Desktop-only:** none.

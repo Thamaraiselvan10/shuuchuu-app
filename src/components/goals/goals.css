@@ -217,7 +217,7 @@
 }
 button.gl-horizon { cursor: pointer; }
 .gl-horizon.tone-soon { background: var(--gl-c-soft); color: var(--gl-c); }
-.gl-horizon.tone-late { background: var(--gl-amber-soft); color: var(--gl-amber); }
+.gl-horizon.tone-late { background: var(--warn-soft); color: var(--warn); }
 .gl-horizon.tone-done { background: var(--gl-good-soft); color: var(--gl-good); }
 
 /* Segmented milestone track */
@@ -405,7 +405,7 @@ button.gl-horizon { cursor: pointer; }
 .gl-next-title { font-size: 13px; font-weight: 600; color: var(--text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gl-next.is-empty { color: var(--text-muted); font-size: 12.5px; border-style: dashed; background: transparent; }
 
-.gl-quiet { font-size: 12px; color: var(--gl-amber); }
+.gl-quiet { font-size: 12px; color: var(--warn); }
 
 .gl-card-foot {
     display: flex;
@@ -502,7 +502,7 @@ button.gl-horizon { cursor: pointer; }
     min-width: 8px;
 }
 .gl-tl-bar.is-open { background: linear-gradient(90deg, var(--gl-c), transparent); opacity: 0.7; }
-.gl-tl-bar.is-late { box-shadow: 0 0 0 2px var(--gl-amber-soft); }
+.gl-tl-bar.is-late { box-shadow: 0 0 0 2px var(--warn-soft); }
 .gl-tl-ms {
     position: absolute;
     top: 50%;
@@ -1111,7 +1111,7 @@ button.dtp-trigger.gl-date { min-height: 30px; height: 30px; }
 .gl-prog-list dd { margin: 2px 0 0; font-size: 16px; font-weight: 700; color: var(--text-color); }
 .gl-pace { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
 .gl-pace.tone-good strong { color: var(--gl-good); }
-.gl-pace.tone-warn strong { color: var(--gl-amber); }
+.gl-pace.tone-warn strong { color: var(--warn); }
 
 /* Side: supporting habits */
 .gl-habits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -1310,7 +1310,7 @@ button.dtp-trigger.gl-date { min-height: 30px; height: 30px; }
 }
 .gl-share-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .gl-banner-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
-.gl-banner.gl-ended { background: var(--gl-amber-soft); }
+.gl-banner.gl-ended { background: var(--warn-soft); }
 .gl-assign {
     max-width: 130px; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--gl-line-strong);
     background: var(--card-bg); color: var(--text-color); font: inherit; font-size: 12px; font-weight: 600;

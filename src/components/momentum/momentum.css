@@ -175,7 +175,7 @@
 /* Activity log */
 .mo-integrity { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
 .mo-integrity.is-ok { color: var(--tk-success); }
-.mo-integrity.is-bad { color: var(--tk-amber); }
+.mo-integrity.is-bad { color: var(--warn); }
 .mo-log-scroll { max-height: 520px; overflow-y: auto; padding-right: 4px; }
 .mo-day h3 {
     position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 0 6px;

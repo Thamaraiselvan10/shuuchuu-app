@@ -520,7 +520,7 @@
 .hb-cell.s-done { background: var(--gl-c); opacity: 0.75; }
 .hb-cell.s-more { background: var(--gl-c); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45); }
 .hb-cell.s-skip { background: repeating-linear-gradient(45deg, var(--gl-track) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1px var(--gl-line-strong); }
-.hb-cell.s-miss { background: var(--gl-amber-soft); }
+.hb-cell.s-miss { background: var(--warn-soft); }
 .hb-cell.s-off { background: var(--gl-hover); }
 .hb-cell.s-before, .hb-cell.s-future { background: transparent; box-shadow: inset 0 0 0 1px var(--gl-line); }
 .hb-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-muted); }

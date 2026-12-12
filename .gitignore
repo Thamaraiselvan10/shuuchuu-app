@@ -137,3 +137,6 @@ dist-electron
 # OS
 .DS_Store
 Thumbs.db
+
+# Separate mock data for development (npm run electron:dev:mock)
+.dev-data/

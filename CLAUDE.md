@@ -66,6 +66,7 @@ src/
   components/tasks/  Tasks page redesign: TodayFocusPanel, FocusPicker, ProgressPanel,
                      CategoryCard, RescheduleModal, EstimatePicker, tasks.css (tk- prefix).
                      CategoryChooser.jsx (TASK-11): the one category picker (no sideways scroll)
+  components/TooltipLayer.jsx + tooltip.css (UI-8): the one tooltip; it restyles every `title="..."` app-wide (use a plain title, never a native-looking one)
   components/ActionMenu.jsx + actionMenu.css (am- prefix): the one "..." / right-click menu for the whole app
                      (items, dividers, inline segmented row, keyboard, edge-aware, portal). goals/Menu.jsx wraps it.
                      Brief: docs/phase-one/briefs/menus.md (UI-2)
@@ -130,7 +131,7 @@ src/
                      eveningRoutine.js (+ services/eveningRoutine.js): Evening routine progress that survives leaving the page (WELL-5)
                      spellcheck.js: Notes spellcheck setting, off by default (NOTE-13)
                      focusMath.js: dial angles, sand levels, eye-rest rule
-                     focusMusic.js (FOCUS-9): pure focus-music rules (default Soft rain, resolve/next track, settings migration; currentTrack is { id, name, type }, never a src). Catalog of the 4 built-in sounds: data/soundscapes.js. Hook: hooks/useMusicState.js
+                     focusMusic.js (FOCUS-9): pure focus-music rules (default Shuffle lo-fi beats: a random beat per session via rollShuffle, resolve/next track, settings migration; currentTrack is { id, name, type }, never a src). Catalog of the 4 built-in sounds: data/soundscapes.js. Hook: hooks/useMusicState.js
                      goalInsights.js: horizon, pace forecast, stall detection, goal-gradient copy
                      habitInsights.js: never-miss-twice streaks, habit strength, schedules, heatmap
                      calendarInsights.js: repeats, overlap layout, day load, Find a time, quick-add parser
@@ -186,6 +187,7 @@ docs/phase-one/      Plan and build checklist (see above)
 - ~~**Version mismatch.**~~ Fixed (REL-0 step 3): `package.json` and the README badge say `0.9.0-beta.1`; Settings, Help & about shows it (read through `platform/getAppVersion`).
 - **Only `sql.js` is a runtime dependency.** Everything the renderer uses (react, three, tiptap, ...) is in `devDependencies` because Vite bundles it into `dist/`. Put a new renderer package in `devDependencies`; only something `main.js`, `preload.js` or `database.cjs` `require()`s goes in `dependencies`. `build.files` is a short allow-list (dist, main.js, preload.js, database.cjs, assets, sql-wasm), so a new runtime file must be added there.
 - **Building the installer on Windows.** `electron-builder` needs the `winCodeSign` cache; if extraction fails with "Cannot create symbolic link" (no Developer Mode), extract `winCodeSign/<n>.7z` by hand into `%LOCALAPPDATA%\electron-builder\Cache\winCodeSign\winCodeSign-2.6.0` (the two macOS symlink errors are harmless). Run `npx vite build` from PowerShell, not Git Bash (drive-letter bug).
+- **Develop on mock data.** `npm run electron:dev` opens the real data in `%APPDATA%/focus-bro`. Use `npm run electron:dev:mock` for day-to-day UI work.
 - **Never launch the installed app without `SHUUCHUU_USER_DATA` + `SHUUCHUU_TEST=1`** when testing: it would open the real data in `%APPDATA%/focus-bro`.
 
 ## Commands
@@ -195,6 +197,7 @@ npm install             # install dependencies
 npm run dev             # Vite dev server only (web)
 npm run electron:dev    # Vite + Electron together (desktop, hot reload)
 npm run electron:build  # vite build + NSIS installer only (output in dist/: Shuuchuu-Setup-<version>.exe and INSTALL.txt from scripts/INSTALL.txt)
+npm run electron:dev:mock # desktop dev on SEPARATE mock data in .dev-data/ (seeded the first time; never your real data). npm run dev:data:reset starts it fresh. Seeder: scripts/seed-dev-data.cjs
 npm run icons           # rebuild assets/ icons from the brand SVG (uses the project's Electron)
 npm run lint            # ESLint (no ESLint config file found in the repo yet)
 npm run test:smoke      # Playwright smoke test of every section against the real Electron app (tests/smoke/). Fresh temp data folder each run, never your real data. Needs nothing running: it starts Vite on :5173 if it is not up. Optional: `-- 3 tasks` runs only those flows, `-- --offline` blocks the network, `-- --dist` tests the built dist/ over file:// (run `npx vite build` first), `-- --exe "<path to installed Shuuchuu.exe>"` tests the installed app (fresh temp data folder, NODE_ENV=production)
@@ -205,3 +208,4 @@ npm run test:smoke      # Playwright smoke test of every section against the rea
 - Prefer small, focused changes. Reference the item ID in the change.
 - When a plan decision is unclear, check PLAN.md Section 10 (deferred questions). Do not decide those without the user.
 - For a new section redesign, read its design brief in `docs/phase-one/briefs/` first (created by `F-5`).
+- For any UI work (new screen, component, dialog, copy), follow the `ux-principles` skill (`.claude/skills/ux-principles/SKILL.md`) and run its review checklist before calling it done. A section brief wins if it disagrees.

@@ -274,6 +274,12 @@ class DatabaseManager {
 
         // Calendar redesign (brief: docs/phase-one/briefs/calendar.md).
         // A task's due_at is its deadline; planned_start/planned_minutes is when it will be done.
+        // TASK-15: a reminder (minutes before the deadline) and one level of subtasks that sync like goal_steps.
+        ['tasks ADD COLUMN remind_before INTEGER', 'subtasks ADD COLUMN order_index INTEGER DEFAULT 0',
+            'subtasks ADD COLUMN created_at TEXT', 'subtasks ADD COLUMN updated_at TEXT'].forEach(stmt => {
+            try { this.db.run(`ALTER TABLE ${stmt}`); } catch (e) { /* column exists */ }
+        });
+
         ['planned_start TEXT', 'planned_minutes INTEGER'].forEach(col => {
             try {
                 this.db.run(`ALTER TABLE tasks ADD COLUMN ${col}`);
@@ -926,7 +932,7 @@ this.runOnce('calendar-events-from-tasks', () => {
 
     /** Synced tables and their natural key (cloud primary key minus user_id). Same list as BACKUP_TABLES. */
     static SYNC_TABLES = [
-        { table: 'tasks', key: ['id'] }, { table: 'task_completions', key: ['id'] },
+        { table: 'tasks', key: ['id'] }, { table: 'subtasks', key: ['id'] }, { table: 'task_completions', key: ['id'] },
         { table: 'pomodoro_sessions', key: ['id'] },
         { table: 'goals', key: ['id'] }, { table: 'goal_phases', key: ['id'] },
         { table: 'goal_steps', key: ['id'] }, { table: 'goal_activity', key: ['id'] },
@@ -1298,7 +1304,7 @@ this.runOnce('calendar-events-from-tasks', () => {
 
     /** Tables that belong in a backup. Anything else in a backup file is ignored (never interpolated into SQL). */
     static BACKUP_TABLES = [
-        'tasks', 'task_completions', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity',
+        'tasks', 'subtasks', 'task_completions', 'pomodoro_sessions', 'goals', 'goal_phases', 'goal_steps', 'goal_activity',
         'events', 'rest_blocks', 'labels', 'note_labels', 'note_links', 'stickers', 'diary_vault', 'wellness_log',
         'article_state', 'habits', 'habit_logs', 'notes', 'diary_entries',
         'reward_ledger', 'reward_badges', 'reward_meta', 'room_items', 'app_meta',

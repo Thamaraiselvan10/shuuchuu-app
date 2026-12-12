@@ -82,3 +82,25 @@ Calm, warm, short. Never shame. Suggest, never block. Example: "That's a full da
 - `tasks.focus_date` (YYYY-MM-DD): a task is in Today's Focus only when this equals today.
 - `task_completions` table: one row per completion, kept even when the task is auto-deleted. Also feeds Momentum (MOM-1) and Weekly Recap (RECAP-1) later.
 - `tasks.estimated_minutes` (existing column) is now asked for on every new task.
+
+## TASK-13 (2026-12-12): three places, no category cards (replaces TASK-12)
+
+- Quick add on top, then one tab bar with counts: **Inbox** (add now, plan later), **Today**, **Planned later**. Only Today has a small "done today" progress card on its right (on top under 980 px); Inbox and Planned later use the full width.
+- **Inbox:** open tasks with no day (no due date, no planned time, not in Today). Capture first, plan later. Each row has **Plan** (Today, Tomorrow, Next week, Pick a date, Remove the date) and a pin (do it today).
+- **Today:** the same plain list design as the other two (no card): picked tasks, nudges, carry-over, done today, plus "Also due today" for tasks due today that are not picked yet.
+- **Planned later:** open tasks with a day ahead, grouped by day (Tomorrow, then each date). "Needs a new date" (past days) comes first, kindly.
+- **Categories** are optional tags: a chip on each row and a filter row (Inbox and Planned later). No cards, no category groups. The chip row's "..." opens the board, adds a task or deletes the category. Rules in `utils/taskPlan.js`.
+- Ticking a row is small and reversible: toast with Undo. Planning a task also has Undo.
+
+## TASK-14 (2026-12-12): inline task composer
+
+- One way to add a task: an "Add task" row at the top of the list opens a small card in place (task name, then buttons for Date, Priority, Time, Category, then Cancel and Add). The header "New task" button, the category "Add task" and the Today picker open the same card. No pop-up, no separate quick-add bar.
+- Enter adds and keeps the card open for the next task; Esc closes it. Typed dates and "for 1h" fill the buttons. Date Today puts it in Today's tasks; no date waits in the Inbox; any later date shows in Planned later. The card opens with the date that fits the tab (Today, Tomorrow on Planned later, none in Inbox).
+- Time ("Not sure" by default) keeps the planning-fallacy question of D-18 visible without blocking.
+
+## TASK-15 (2026-12-12): task details popup
+
+- Clicking a task row (title area, Enter or Space) opens a popup. Everything saves as you go; no Save button. Fields: name, description, deadline (DateTimePicker), duration, priority, reminder, subtasks.
+- Reminder: a desktop notification at the deadline, 10 minutes, 1 hour or 1 day before. It needs a deadline (clearing the date clears the reminder). Fires while Shuuchuu runs, honours quiet hours, shows a missed one once unless the deadline passed over an hour ago.
+- Subtasks: one level only, drawn as a branch (trunk and elbows). Tick, click to rename, move up/down, remove (Undo toast). Rows show "done/total". They sync like goal_steps; the cloud needs `2026-12-12_task_details.sql`.
+- Delete task is in the popup footer (Undo toast, same as the row menu).

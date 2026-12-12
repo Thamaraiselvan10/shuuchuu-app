@@ -7,7 +7,7 @@ export async function run({ runFlow }) {
     await runFlow(async (c) => {
         const { page } = c;
         await c.go('/');
-        await page.getByRole('heading', { name: "Today's three" }).waitFor();
+        await page.getByRole('heading', { name: "What matters today" }).waitFor();
         for (const h of ['Focus progress', 'Wellness', 'Habits due today', 'Goal next steps']) {
             await page.getByRole('heading', { name: h }).waitFor();
         }
@@ -17,7 +17,7 @@ export async function run({ runFlow }) {
             await page.getByRole('button', { name: 'Add', exact: true }).click();
             await sleep(400);
         }
-        const section = page.locator('[data-card]').filter({ has: page.getByRole('heading', { name: "Today's three" }) }).first();
+        const section = page.locator('[data-card]').filter({ has: page.getByRole('heading', { name: "What matters today" }) }).first();
         const hasPicker = await section.getByText(/Pick up to 3 things/).count();
         expect(hasPicker > 0 || await section.getByRole('button', { name: /Add to today/ }).count() > 0, 'a way to pick appears');
         if (!hasPicker) await section.getByRole('button', { name: /Add to today/ }).click();

@@ -24,11 +24,11 @@ export async function run({ runFlow }) {
         // FOCUS-9: Soft rain is the default and starts with the session; the card shows live state
         const musicCard = page.locator('.fx-music');
         await page.locator('.fx-music[data-music-state="playing"]').waitFor({ timeout: 6000 });
-        expect(await page.getByLabel('Track').inputValue() === 'builtin:rain', 'Soft rain is the default focus track');
+        expect(await page.getByLabel('Track').inputValue() === 'builtin:shuffle-lofi', 'Shuffle lo-fi beats is the default focus track');
         expect(await musicCard.getByText('Playing').count() === 1, 'the music card says Playing');
 
         // FOCUS-10: the picker is grouped; a lo-fi track plays, pauses and resumes while the session runs
-        expect(await page.locator('select[aria-label="Track"] optgroup[label="Lo-fi beats"] option').count() === 8, 'the picker has 8 Lo-fi beats');
+        expect(await page.locator('select[aria-label="Track"] optgroup[label="Lo-fi beats"] option').count() === 9, 'the picker has Shuffle plus 8 Lo-fi beats');
         expect(await page.locator('select[aria-label="Track"] optgroup[label="Ambient"] option').count() === 4, 'the picker has 4 Ambient sounds');
         await page.getByLabel('Track').selectOption('builtin:lofi-dew');
         await page.locator('.fx-music[data-music-state="playing"]').waitFor({ timeout: 6000 });
@@ -71,7 +71,7 @@ export async function run({ runFlow }) {
         if (await done.count()) { await done.click(); await dismissCelebration(page); }
         await page.getByRole('button', { name: /Take a .*break|Rest your eyes/ }).first().click();
         await page.getByRole('button', { name: 'End' }).waitFor();
-        await page.getByRole('tab', { name: /Short break|Long break/, selected: true }).waitFor().catch(() => {});
+        await page.getByRole('tab', { name: /Breaks/, selected: true }).waitFor().catch(() => {});
         await page.getByRole('button', { name: 'End' }).click();
         await page.getByRole('tab', { name: 'Focus', exact: true }).click();
 

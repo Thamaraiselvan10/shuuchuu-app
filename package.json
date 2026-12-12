@@ -16,6 +16,8 @@
         "preview": "vite preview",
         "electron": "wait-on tcp:5173 && npx electron .",
         "electron:dev": "concurrently -k \"cross-env BROWSER=none npm run dev\" \"npm run electron\"",
+        "electron:dev:mock": "node scripts/dev-data.mjs run",
+        "dev:data:reset": "node scripts/dev-data.mjs reset",
         "electron:build": "vite build && electron-builder && node scripts/copy-install-note.mjs",
         "icons": "node scripts/make-icons.mjs",
         "test:smoke": "node tests/smoke/run.mjs"
