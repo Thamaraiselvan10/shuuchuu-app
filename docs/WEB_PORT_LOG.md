@@ -29,6 +29,10 @@ Web app layout, for the porting session: `src/platform/index.js` is the web buil
 
 ## Entries
 
+### 2026-12-13 · WELL-10 · Wind-down mode removed
+
+- **Portable:** the wind-down feature is gone: the app-wide warm/dim filter (`data-winddown` on `<html>`), its two notifications and quiet rule (`WellnessEngine.jsx`, `NotificationService.js`), the Settings rows (Wind-down, Bedtime, Start winding down), the Wellness page banner and settings block, and the `wellness.windDown` setting. `dayPhase` no longer takes `windDown` (evening starts at 18:00 or work end). The Evening routine stays, opened from Wellness ("Evening routine now") and the Close-your-day card. Old saved `windDown` values are simply ignored.
+
 ### 2026-12-13 · WELL-9 · More Calm toolkit practices with a spoken guide; goal card redesign
 
 - **Portable:** 7 new practices in `data/practices.js` (Slow breathing, Body scan, Tense and release, Mindful minute, Worry sorter, Safe place, Kind words) with cover art in `PracticeArt.jsx`; the suggestion engine uses them. Every practice is now guided by voice: Kokoro af_heart clips (same as Wellness articles and habit stories) rendered by `scripts/render-practice-voice.mjs` into `public/narration/pr-<id>-*.ogg` + `data/practiceNarration.js`: an intro, one line per step or breath phase (short cues on later breath rounds), a closing line. `PracticePlayer.jsx` plays them through `services/narration.js`, with a voice toggle (`localStorage` `wellness_practice_voice`, on by default) and Skip on the intro. Re-run the script after editing a practice.
