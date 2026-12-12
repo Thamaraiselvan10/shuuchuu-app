@@ -2,7 +2,7 @@
 
 ### Focus on what matters. Grow a little every day.
 
-![Version](https://img.shields.io/badge/version-0.9.0--beta.1-blue.svg) ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg) ![Price](https://img.shields.io/badge/price-free-brightgreen.svg) ![Offline](https://img.shields.io/badge/works-offline-orange.svg) ![License](https://img.shields.io/badge/license-MIT-green.svg)
+![Version](https://img.shields.io/badge/version-0.9.0--beta.2-blue.svg) ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg) ![Price](https://img.shields.io/badge/price-free-brightgreen.svg) ![Offline](https://img.shields.io/badge/works-offline-orange.svg) ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 **Shuuchuu** (集中, Japanese for *concentration*) is a free desktop app that puts your tasks, goals, habits, focus timer, notes and private diary in one calm place. You do not need an account, and you do not need an internet connection.
 

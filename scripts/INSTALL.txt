@@ -8,7 +8,7 @@ This is an early test version (0.9.0 beta). Thank you for trying it.
 
 1. Install it
 
-  a. Double-click  Shuuchuu-Setup-0.9.0-beta.1.exe
+  a. Double-click  Shuuchuu-Setup-0.9.0-beta.2.exe
   b. Windows will probably show a blue box that says "Windows protected your PC".
      This is normal. It appears because the app is new and not yet signed with a paid
      certificate. It does not mean anything is wrong with the file.
@@ -20,7 +20,7 @@ This is an early test version (0.9.0 beta). Thank you for trying it.
 If your antivirus asks about it, it is the same reason: new, unsigned program.
 
 To check the file is the real one, compare its SHA-256 checksum. In PowerShell run:
-  Get-FileHash .\Shuuchuu-Setup-0.9.0-beta.1.exe
+  Get-FileHash .\Shuuchuu-Setup-0.9.0-beta.2.exe
 It should match this:
   SHA-256: @@SHA256@@
 
